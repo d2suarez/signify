@@ -9,12 +9,15 @@ import { When } from "./When";
  * for a student or parent, overdue and upcoming work. Each group says what
  * it is in words (colour and shape only back that up).
  */
-export function TodoPanel({ teacher, student, d, L, headingId = "todo-title" }: { teacher: TeacherTasks | null; student: StudentTasks; d: Dict; L: Lang; headingId?: string }) {
+export function TodoPanel({ teacher, student, d, L, headingId = "todo-title", quiet }: { teacher: TeacherTasks | null; student: StudentTasks; d: Dict; L: Lang; headingId?: string;
+  /** Under the home To do cards: this heading instead of "To do", and nothing at all when empty. */
+  quiet?: string }) {
   const hasStudent = student.overdue.length + student.upcoming.length > 0;
   const hasTeacher = !!teacher && teacher.grade.length + teacher.due.length + teacher.drafts.length + teacher.lessons.length > 0;
+  if (quiet && !hasStudent && !hasTeacher) return null;
   return (
     <section className="card side-card todo" aria-labelledby={headingId}>
-      <h2 id={headingId} className="label">{d.todoTitle}</h2>
+      <h2 id={headingId} className="label">{quiet ?? d.todoTitle}</h2>
       {!hasStudent && !hasTeacher && <p className="muted todo-empty">{d.todoNothing}</p>}
 
       {teacher && teacher.grade.length > 0 && (

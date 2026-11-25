@@ -832,11 +832,82 @@ html[data-contrast="high"] .sbg-l1, html[data-contrast="high"] .sbg-l4 { backgro
 @media (min-width: 900px) {
   .home-grid { grid-template-columns: minmax(0, 1fr) 290px; grid-template-areas: "feed todo" "feed classes"; grid-template-rows: auto 1fr; }
 }
+/* No left column (parents, admins who don't teach): updates | the right column. */
+@media (min-width: 900px) { .home-grid:not(:has(> .home-todo)) { grid-template-columns: minmax(0, 1fr) 300px; grid-template-areas: "feed classes"; grid-template-rows: auto; } }
 @media (min-width: 1240px) {
   .home-grid { grid-template-columns: 280px minmax(0, 1fr) 300px; grid-template-areas: "todo feed classes"; grid-template-rows: auto; }
   .home-todo, .home-classes { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; padding-bottom: 4px; }
 }
 .home-feed { max-width: 720px; width: 100%; justify-self: center; }
+/* The redesigned homes (app/page.tsx): greeting, Updates heading, class tiles, To do cards, Your work, child cards. */
+.home-date { font-size: 13px; }
+.home-hello { font-size: 34px; margin-top: 2px; }
+.home-h2 { font-size: 26px; }
+.home-feed-head { gap: 10px; flex-wrap: wrap; }
+.home-feed-head .grow { flex: 1; }
+.pill-count { background: var(--p2); color: var(--p2-ink); font-weight: 700; }
+.home-markread { border: 0; background: none; min-height: 44px; padding: 0 4px; font: inherit; font-size: 14px; font-weight: 700; color: var(--link); cursor: pointer; }
+.home-markread:hover { text-decoration: underline; }
+.feed-cards .post.card.is-unread { box-shadow: 0 0 0 2px var(--p2), var(--shadow-3); }
+.feed-earlier { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.feed-earlier::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.post-short { padding: 14px 18px; display: flex; flex-direction: column; gap: 4px; }
+.post-short-who { font-size: 13px; }
+.post-short-who strong { color: var(--ink); }
+.post-short-title { font-weight: 700; color: var(--ink); text-decoration: none; overflow-wrap: break-word; min-height: 24px; }
+.post-short-title:hover { text-decoration: underline; }
+.post-short-line { font-size: 14px; overflow-wrap: break-word; }
+.class-tiles { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.class-tile-row { display: flex; flex-direction: column; gap: 6px; }
+.class-tile { display: flex; align-items: center; gap: 12px; padding: 10px 12px; color: inherit; text-decoration: none; min-height: 64px; }
+.class-tile:hover { box-shadow: var(--shadow-3); }
+.class-tile-mark { width: 44px; height: 44px; flex: none; border-radius: var(--r-sm); font: 800 20px/1 var(--display); display: grid; place-items: center; }
+.t-blue { background: var(--p2); color: var(--p2-ink); } .t-teal { background: var(--p4); color: var(--p4-ink); } .t-yellow { background: var(--p3); color: var(--p3-ink); }
+.class-tile-row .btn-live { align-self: flex-start; }
+.todo-card { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--r-lg); background: var(--surface); color: var(--ink); text-decoration: none; box-shadow: var(--shadow-1); }
+.todo-card:hover { box-shadow: var(--shadow-3); }
+.todo-card.is-grade { background: var(--p3); color: var(--p3-ink); }
+.todo-card-n { font: 800 36px/1 var(--display); min-width: 40px; text-align: center; }
+.todo-card-score { font-size: 24px; color: var(--good); white-space: nowrap; }
+.todo-card-icon { width: 40px; display: grid; place-items: center; }
+.todo-card-icon .shape { width: 20px; height: 20px; }
+.todo-card-title { display: block; font-weight: 800; }
+.todo-card-sub { display: block; font-size: 13px; overflow-wrap: break-word; }
+.todo-card:not(.is-grade) .todo-card-sub { color: var(--muted); }
+.todo-card .grow { flex: 1; min-width: 0; }
+.work-card { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; color: inherit; text-decoration: none; }
+.work-card:hover { box-shadow: var(--shadow-3); }
+.work-when { font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.work-late { color: var(--bad); }
+.work-title { overflow-wrap: break-word; }
+.work-foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.work-foot .grow { flex: 1; min-width: 8em; }
+.kid-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); gap: 16px; margin: 4px 0 8px; }
+.kid-card { padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; box-shadow: var(--shadow-3); }
+.kid-avatar { width: 52px; height: 52px; flex: none; border-radius: 50%; background: var(--ink); color: var(--bg); font: 800 22px/1 var(--display); display: grid; place-items: center; }
+.kid-name { font-size: 24px; }
+.kid-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 110px), 1fr)); gap: 8px; }
+.kid-tile { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: var(--r-md); background: var(--bg); color: var(--ink); text-decoration: none; }
+.kid-tile.is-bad { background: color-mix(in srgb, var(--bad) 14%, var(--surface)); }
+.kid-tile.is-bad .kid-tile-n { color: var(--bad); }
+.kid-tile-n { font: 800 28px/1 var(--display); overflow-wrap: anywhere; }
+.kid-tile-n.is-good { color: var(--good); }
+.kid-tile-w { font-size: 13px; font-weight: 700; }
+.kid-note { margin: 0; font-size: 14px; }
+.coming-list { list-style: none; margin: 0; padding: 0; }
+.coming-row { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.coming-row:first-child { border-top: 0; }
+.coming-day { width: 5.5em; flex: none; font-weight: 700; font-size: 13px; }
+.coming-what { display: flex; align-items: center; gap: 6px; overflow-wrap: break-word; }
+.coming-who { display: block; font-size: 13px; }
+.att-today-row { display: flex; align-items: center; gap: 10px; min-height: 36px; font-size: 14px; flex-wrap: wrap; }
+.att-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+.att-dot.att-present { background: var(--good); box-shadow: none; }
+.att-dot.att-absent { background: var(--bad); box-shadow: none; border-radius: 2px; }
+.att-dot.att-tardy { background: var(--p3); box-shadow: none; clip-path: polygon(50% 0, 100% 100%, 0 100%); border-radius: 0; }
+.att-dot.att-excused { background: var(--faint); box-shadow: none; }
+.att-today-word { font-weight: 700; }
+html[data-contrast="high"] .todo-card, html[data-contrast="high"] .kid-tile, html[data-contrast="high"] .class-tile { border: 2px solid var(--ink); }
 .side-card { padding: 16px 18px; display: flex; flex-direction: column; gap: 8px; }
 .class-list, .todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .class-link, .todo-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; margin: 0 -8px; border-radius: var(--r-sm); color: inherit; text-decoration: none; }
@@ -1204,3 +1275,4 @@ html[data-contrast="high"] .subfolder { border-left-color: var(--ink); }
   .plans-page a { color: #000 !important; text-decoration: none !important; }
   .muted { color: #333 !important; }
 }
+.home-todo .card.empty, .home-classes .card.empty { padding: 14px 16px; }

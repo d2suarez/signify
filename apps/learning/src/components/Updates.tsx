@@ -42,11 +42,25 @@ export function UpdateErrorNote({ code, d }: { code?: string; d: Dict }) {
  * each post its own card (the home page); otherwise rows
  * inside the caller's card (a class page).
  */
-export function Feed({ posts, back, L, d, showWhere = true, empty, cards = false }: {
+export function Feed({ posts, back, L, d, showWhere = true, empty, cards = false, split = false }: {
   posts: Post[]; back: string; L: Lang; d: Dict; showWhere?: boolean; empty?: string; cards?: boolean;
+  /** Home (the redesign): new posts whole, then "Earlier" with the read ones short; the caller shows the count and Mark all read. */
+  split?: boolean;
 }) {
   if (!posts.length) return <p className={cards ? "card empty" : "empty"} style={{ margin: 0 }}>{empty ?? d.updNone}</p>;
   const unread = posts.filter((p) => p.unread);
+  if (split) {
+    const read = posts.filter((p) => !p.unread);
+    return (
+      <div className="stack feed feed-cards" style={{ gap: 14 }}>
+        {unread.map((p) => <PostCard key={p.id} p={p} back={back} L={L} d={d} showWhere={showWhere} card />)}
+        {read.length > 0 && unread.length > 0 && (
+          <div className="feed-earlier" role="separator" aria-label={d.homeEarlier}><span aria-hidden="true">{d.homeEarlier}</span></div>
+        )}
+        {read.map((p) => <ShortPost key={p.id} p={p} L={L} d={d} showWhere={showWhere} />)}
+      </div>
+    );
+  }
   return (
     <div className={`stack feed${cards ? " feed-cards" : ""}`} style={{ gap: cards ? 14 : 6 }}>
       {unread.length > 0 && (
@@ -59,6 +73,40 @@ export function Feed({ posts, back, L, d, showWhere = true, empty, cards = false
       )}
       {posts.map((p) => <PostCard key={p.id} p={p} back={back} L={L} d={d} showWhere={showWhere} card={cards} />)}
     </div>
+  );
+}
+
+/** The new-updates count and Mark all read, for the heading above a split feed. */
+export function MarkAllRead({ posts, back, d }: { posts: Post[]; back: string; d: Dict }) {
+  const unread = posts.filter((p) => p.unread);
+  if (!unread.length) return null;
+  return (
+    <>
+      <span className="pill pill-count">{unread.length} {d.homeNewShort}</span>
+      <span className="grow" />
+      <form action={markAllRead}>
+        <input type="hidden" name="back" value={back} />
+        {unread.flatMap((p) => p.places.map((pl) => <input key={pl.postId} type="hidden" name="postId" value={pl.postId} />))}
+        <button className="home-markread" type="submit">{d.updMarkRead}</button>
+      </form>
+    </>
+  );
+}
+
+/** A read post, short: who, where, when, its title and first line; opens the post. */
+function ShortPost({ p, L, d, showWhere }: { p: Post; L: Lang; d: Dict; showWhere: boolean }) {
+  const where = p.places.map((pl) => (pl.courseId ? pl.courseName : d.updWholeSchool)).join(", ");
+  const line = p.body.replace(/\s+/g, " ").trim();
+  return (
+    <article className="card post-short">
+      <span className="muted post-short-who">
+        <strong>{p.authorName || (p.authorKind === "student" ? d.updStudent : d.updStaff)}</strong>
+        {showWhere && <> · {where}</>} · <When iso={p.createdAt} lang={L} />
+        {p.comments > 0 && <> · {p.comments} {p.comments === 1 ? d.updComment : d.updComments}</>}
+      </span>
+      <Link href={`/updates/${p.id}`} className="post-short-title">{p.title || line.slice(0, 90) || d.pcOpen}</Link>
+      {p.title && line && <span className="muted post-short-line">{line.length > 160 ? `${line.slice(0, 160)}…` : line}</span>}
+    </article>
   );
 }
 
