@@ -72,9 +72,10 @@ export default async function SettingsPage({ params, searchParams }: {
   return (
     <>
       <TopBar below={<ClassHeader course={course} d={d} tab="settings" heading />} />
-      <main className="page stack" style={{ maxWidth: 860 }}>
+      <main className="page stack set-page">
+        <h2 className="set-h">{d.setThisClass}</h2>
         <section className="card stack" aria-labelledby="cp-title" style={{ gap: 10 }} id="picture">
-          <h2 id="cp-title" className="label">{d.cpTitle}</h2>
+          <h3 id="cp-title" className="label">{d.cpTitle}</h3>
           <div className="row" style={{ gap: 14, alignItems: "center", flexWrap: "wrap" }}>
             <div className="class-pic" style={{ width: 72, height: 72 }}>
               {course.pictureFileId
@@ -87,6 +88,7 @@ export default async function SettingsPage({ params, searchParams }: {
           </div>
         </section>
 
+        <h2 className="set-h">{d.setGrading}</h2>
         <form action={act} className="card stack" style={{ gap: 10 }}>
           <input type="hidden" name="courseId" value={course.id} />
           <input type="hidden" name="op" value="method" />
@@ -104,7 +106,7 @@ export default async function SettingsPage({ params, searchParams }: {
 
         <section className="card" aria-labelledby="stds">
           <div className="row">
-            <h2 className="label grow" id="stds">{d.standards}</h2>
+            <h3 className="label grow" id="stds">{d.standards}</h3>
             <Link className="btn btn-sm" href={`/courses/${course.id}/standards`}>{d.csOpenTab}</Link>
           </div>
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{sbg ? d.standardsHint : d.standardsHintPoints} {d.csMovedHint}</p>
@@ -123,7 +125,7 @@ export default async function SettingsPage({ params, searchParams }: {
         {sbg && grading.courseSettingsAllowed && <StandardsSettingsForm courseId={course.id} initial={grading.settings} scale={setup.band.rows} action={act} d={d} />}
         {sbg && !grading.courseSettingsAllowed && (
           <section className="card stack" style={{ gap: 6 }} aria-labelledby="school-scale">
-            <h2 id="school-scale" className="label">{d.proficiencyScale}</h2>
+            <h3 id="school-scale" className="label">{d.proficiencyScale}</h3>
             <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.stdSchoolSetsScale}</p>
             <ul className="list">
               {grading.settings.labels.map((_, k) => {
@@ -175,7 +177,7 @@ export default async function SettingsPage({ params, searchParams }: {
         </section>}
 
         <section className="card stack" style={{ gap: 8 }} aria-labelledby="scale-title">
-          <h2 className="label" id="scale-title">{d.gradeScaleTitle}</h2>
+          <h3 className="label" id="scale-title">{d.gradeScaleTitle}</h3>
           {/* The school's scale for this class, read-only: only school admins change scales (/school/grading). */}
           <p style={{ margin: 0, fontSize: 14 }}>{d.usingScale}: <b>{setup.band.name}</b></p>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
@@ -202,7 +204,7 @@ export default async function SettingsPage({ params, searchParams }: {
         </section>
 
         {!sbg && <section className="card stack" style={{ gap: 8 }} aria-labelledby="late-title" id="late">
-          <h2 className="label" id="late-title">{d.lateCourseTitle}</h2>
+          <h3 className="label" id="late-title">{d.lateCourseTitle}</h3>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.schoolLateHere}:</p>
           {schoolRules.length === 0 ? <p style={{ margin: 0, fontSize: 14 }}>{d.noLateRules}</p> : (
             <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14 }}>
@@ -252,8 +254,9 @@ export default async function SettingsPage({ params, searchParams }: {
           )}
         </section>}
 
+        <h2 className="set-h">{d.setCourse}</h2>
         <section className="card stack" style={{ gap: 6 }} aria-labelledby="import-title">
-          <h2 className="label" id="import-title">{d.importCourse}</h2>
+          <h3 className="label" id="import-title">{d.importCourse}</h3>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.importCourseHint}</p>
           <Link className="btn" style={{ alignSelf: "flex-start" }} href={`/courses/${course.id}/import`}>{d.importChoose}</Link>
         </section>

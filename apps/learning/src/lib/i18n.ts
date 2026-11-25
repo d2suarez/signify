@@ -2259,6 +2259,9 @@ const en = {
   gbScale: "Grade scale",
   gbScaleBy: "Set by your school ({band}). Ask the office to change it.",
   attCounts: "Marks today",
+  setThisClass: "This class",
+  setGrading: "Grading",
+  setCourse: "Course and content",
 };
 
 export type Key = keyof typeof en;
@@ -4501,6 +4504,9 @@ const es: Partial<Record<Key, string>> = {
   gbScale: "Escala de calificaciones",
   gbScaleBy: "La fija tu escuela ({band}). Pide a la oficina que la cambie.",
   attCounts: "Marcas de hoy",
+  setThisClass: "Esta clase",
+  setGrading: "Calificaciones",
+  setCourse: "Curso y contenido",
 };
 
 const dicts = { en, es } as const;

@@ -1554,3 +1554,8 @@ html[data-contrast="high"] :is(.gb-rel, .gb-release) { border: 2px solid var(--i
 .att-counts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .att-counts li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--r-pill); background: var(--bg); font-size: 14px; }
 .att-counts b { font: 800 18px/1 var(--display); }
+
+/* ---------- Class settings (Phase 4i: canvas NewClassSettings, one calm column) ---------- */
+.set-page { max-width: 780px; }
+.set-h { font: 800 24px/1.15 var(--display); margin: 14px 0 -4px; }
+.set-h:first-child { margin-top: 0; }
