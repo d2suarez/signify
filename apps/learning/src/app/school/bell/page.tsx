@@ -10,6 +10,7 @@ import { TopBar } from "@/components/TopBar";
 export const dynamic = "force-dynamic";
 
 const EXTRA_ROWS = 3;
+const rowName = (d: Dict, i: number) => d.bellRow.replace("{n}", String(i + 1)).replace(/:$/, "");
 
 async function save(formData: FormData) {
   "use server";
@@ -61,11 +62,11 @@ export default async function BellPage({ searchParams }: { searchParams: Promise
             <span className="label" aria-hidden="true">{d.bellEnds}</span>
             {rows.map((p, i) => (
               <fieldset key={p?.id ?? `new-${i}`} className="bell-row">
-                <legend className="sr-only">{d.bellRow.replace("{n}", String(i + 1))}</legend>
+                <legend className="sr-only">{rowName(d, i)}</legend>
                 {p && <input type="hidden" name={`id:${i}`} value={p.id} />}
-                <input name={`name:${i}`} className="field" maxLength={BELL_LIMITS.name} defaultValue={p?.name ?? ""} placeholder={i === 0 ? d.bellNamePlaceholder : ""} aria-label={`${d.name}, ${d.bellRow.replace("{n}", String(i + 1))}`} />
-                <input name={`start:${i}`} type="time" className="field" defaultValue={p?.startsAt ?? ""} aria-label={`${d.starts}, ${d.bellRow.replace("{n}", String(i + 1))}`} />
-                <input name={`end:${i}`} type="time" className="field" defaultValue={p?.endsAt ?? ""} aria-label={`${d.bellEnds}, ${d.bellRow.replace("{n}", String(i + 1))}`} />
+                <input name={`name:${i}`} className="field" maxLength={BELL_LIMITS.name} defaultValue={p?.name ?? ""} placeholder={i === 0 ? d.bellNamePlaceholder : ""} aria-label={`${d.name}, ${rowName(d, i)}`} />
+                <input name={`start:${i}`} type="time" className="field" defaultValue={p?.startsAt ?? ""} aria-label={`${d.starts}, ${rowName(d, i)}`} />
+                <input name={`end:${i}`} type="time" className="field" defaultValue={p?.endsAt ?? ""} aria-label={`${d.bellEnds}, ${rowName(d, i)}`} />
               </fieldset>
             ))}
           </div>
