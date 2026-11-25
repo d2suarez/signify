@@ -39,6 +39,10 @@ import { SelectAll, SelectedCount } from "@/components/Organize";
 import { listResources, updateResource, archiveResource, studentCanSee, type Resource } from "@/lib/resources";
 import { BLOCK_SHAPE } from "@/lib/block-kinds";
 import { materialKind } from "@/lib/material-kind";
+import { classWeek, countText, folderCounts, presentToday } from "@/lib/class-tree";
+import { teacherTasks } from "@/lib/tasks";
+import { FolderNode } from "@/components/FolderTree";
+import FolderTreeKeep from "@/components/FolderTreeKeep";
 
 export const dynamic = "force-dynamic";
 
@@ -233,6 +237,8 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const arrow = (dir: "up" | "down") => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d={dir === "up" ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"} /></svg>
   );
+  const counts = { item: d.ctItem, items: d.ctItems, folder: d.ctFolder, folders: d.ctFolders, empty: d.ctEmpty };
+  // One indented tree of folders, collapsed by default (redesign Phase 3; open while organizing).
   const renderFolder = (unit: Unit | null): ReactNode => {
     const items = (unit ? byId.get(unit.id)! : loose).items;
     if (!unit && items.length === 0) return null;
@@ -240,7 +246,6 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     const nested = !!unit && unit.depth > 0;
     const sibs = unit ? kidsOf(unit.parentId) : [];
     const si = unit ? sibs.findIndex((x) => x.id === unit.id) : 0;
-    const headId = `unit-${unit?.id || "loose"}`;
     const parent = unit?.parentId ? units.find((x) => x.id === unit.parentId) : null;
     // Where this folder may go: not inside itself, and not deeper than MAX_DEPTH.
     const inside = unit ? subtreeIds(units, unit.id) : new Set<string>();
@@ -248,23 +253,18 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
       const t = units.find((x) => x.id === c.id)!;
       return !inside.has(t.id) && t.depth + 1 + heightOf(unit) <= MAX_DEPTH;
     }) : [];
-    const Heading = nested ? "h3" : "h2";
+    const n = unit ? folderCounts(unit.id, units, (id) => byId.get(id)?.items.length ?? 0) : { items: items.length, folders: 0 };
     return (
-      <section key={unit?.id || "loose"} className={nested ? "subfolder" : "card"} aria-labelledby={headId}>
-        <div className="unit-head">
-          {nested && <span className="shape s-square" aria-hidden="true" />}
-          <Heading id={headId} className={nested ? "folder-title" : undefined}>{unit ? unit.title : d.noUnit}</Heading>
-          <span className="spacer" />
-          {unit && !organizing && <CreateMenu courseId={course.id} unitId={unit.id} club={isClub} tools={tools.length > 0} d={d} here />}
-          {unit && (
+      <FolderNode key={unit?.id || "loose"} id={unit?.id || "loose"} title={unit ? unit.title : d.noUnit} count={countText(n, counts)} open={organizing}>
+        {unit && (
+          <div className="folder-tools">
+            {!organizing && <CreateMenu courseId={course.id} unitId={unit.id} club={isClub} tools={tools.length > 0} d={d} here />}
             <form action={unitAction} className="row" style={{ gap: 6 }}>
               <input type="hidden" name="courseId" value={course.id} />
               <input type="hidden" name="unitId" value={unit.id} />
               <button className="icon-btn" name="op" value="up" aria-label={`${d.moveUp}: ${unit.title}`} disabled={si === 0}>{arrow("up")}</button>
               <button className="icon-btn" name="op" value="down" aria-label={`${d.moveDown}: ${unit.title}`} disabled={si === sibs.length - 1}>{arrow("down")}</button>
             </form>
-          )}
-          {unit && (
             <details className="menu">
               <summary className="btn btn-sm">{d.folderMenu}…</summary>
               <div className="menu-pop card">
@@ -293,72 +293,89 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                 </form>
               </div>
             </details>
-          )}
-        </div>
+          </div>
+        )}
         {organizing && items.length > 0 && <SelectAll group={unit?.id || "loose"} label={d.orgSelectAll} />}
-        {items.length === 0 ? (inner.length ? null : <p className="empty">{nested ? d.emptyFolder : d.emptyUnit}</p>) : (
+        {items.length === 0 ? (inner.length ? null : <p className="empty" style={{ padding: "4px 0 8px" }}>{nested ? d.emptyFolder : d.emptyUnit}</p>) : (
           <ul className="list">
             {items.map((i, ii) => {
               const org = organizing ? { group: unit?.id || "loose", first: ii === 0, last: ii === items.length - 1 } : null;
               return i.kind === "lesson"
-                ? <LessonRow key={i.lesson.id} l={i.lesson} live={live === i.lesson.id} d={d} place={placeOf(i)} org={org} />
+                ? <LessonRow key={i.lesson.id} l={i.lesson} live={live === i.lesson.id} d={d} place={placeOf(i)} org={org} day={dayLabel} />
                 : i.kind === "assignment"
-                  ? <AssignmentRow key={i.assignment.id} a={i.assignment} d={d} L={L} place={placeOf(i)} org={org} />
+                  ? <AssignmentRow key={i.assignment.id} a={i.assignment} d={d} L={L} place={placeOf(i)} org={org} toGrade={toGrade.get(i.assignment.id) ?? 0} />
                   : <MaterialRow key={i.resource.id} r={i.resource} courseId={course.id} d={d} org={org} />;
             })}
           </ul>
         )}
         {inner.map((x) => renderFolder(x))}
-      </section>
+      </FolderNode>
     );
   };
 
+  // The class header's one Present button and the side's This week (canvas NewClassPage).
+  const todayDay = todayIn(SCHOOL_TZ);
+  const locale = L === "es" ? "es" : "en-US";
+  const dayLabel = (day: string | null) => !day ? d.ctNothingPlanned
+    : day === todayDay ? d.today : new Date(`${day}T12:00:00Z`).toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+  const presenting = presentToday(lessons, todayDay, live);
+  const week = isClub ? [] : classWeek(todayDay, lessons, assignments);
+  const toGrade = new Map((await teacherTasks(c, [course.id], todayDay)).grade.map((t) => [t.id, t.kind === "grade" ? t.count : 0]));
+  const headerActions = (
+    <>
+      {presenting && (
+        <Link className="btn btn-primary" href={`/lessons/${presenting.lesson.id}/present`}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5l12 7-12 7z" /></svg>
+          {presenting.live ? d.ctPresentLive : d.ctPresentToday}
+          <span className="sr-only">: {presenting.lesson.title}</span>
+        </Link>
+      )}
+      <CourseMenu label={d.ctOptions} title={d.courseMoreTitle} iconOnly>
+        {previewable.length > 0 && (
+          <section className="stack" style={{ gap: 6 }} aria-labelledby="preview-title">
+            <h2 id="preview-title" className="label" style={{ margin: 0 }}>{d.previewAsStudent}</h2>
+            {previewable.map((p) => (
+              <Link key={p.id} className="btn" href={`/preview/${p.id}/courses/${course.id}`}>{p.display_name}</Link>
+            ))}
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.previewHint}</p>
+          </section>
+        )}
+        {catalog && <Link href={`/courses/${course.id}/copy`} className="btn">{d.secCopy}</Link>}
+        {!isClub && (
+          <div className="stack" style={{ gap: 4 }}>
+            <Link href={`/courses/${course.id}/import`} className="btn">{d.importCourse}</Link>
+            <span className="muted" style={{ fontSize: 13 }}>{d.importCourseHint}</span>
+          </div>
+        )}
+        <details>
+          <summary className="label" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>{d.secMoveTitle}</summary>
+          <form action={moveToCourse} className="stack" style={{ marginTop: 6, gap: 6 }}>
+            <input type="hidden" name="courseId" value={course.id} />
+            <label className="sr-only" htmlFor="move-course">{d.secMoveTitle}</label>
+            <select id="move-course" name="catalogId" className="field" defaultValue={catalog?.id || "new"}>
+              {allCourses.map((k) => <option key={k.id} value={k.id}>{k.name}{k.subject ? ` · ${k.subject}` : ""}</option>)}
+              <option value="new">{d.secMoveNew}</option>
+            </select>
+            <button className="btn" type="submit" style={{ alignSelf: "flex-start" }}>{d.secMoveGo}</button>
+          </form>
+          <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>{d.secMoveHint}</p>
+        </details>
+        <ClubSwitch courseId={course.id} club={isClub} d={d} />
+      </CourseMenu>
+    </>
+  );
+
   return (
     <>
-      <TopBar below={<ClassHeader course={course} d={d} tab="plan" heading />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="plan" heading students={roster.ok ? roster.students.length : null} actions={headerActions} />} />
       <main className="page stack">
-        <div className="row" style={{ alignItems: "center", flexWrap: "wrap", gap: 12 }}>
-          <div style={{ flex: "1 1 16em", minWidth: 0 }}>
-            {catalog && (
-              <p className="row" style={{ margin: 0, gap: 8, fontSize: 14 }}>
-                <span className="muted">{d.secOf}</span>
-                <Link href={`/catalog/${catalog.id}`}>{catalog.name}</Link>
-                <span className="muted">· {course.schoolYear || d.secNoYear}</span>
-              </p>
-            )}
-          </div>          <CourseMenu label={d.courseMore} title={d.courseMoreTitle}>
-            {previewable.length > 0 && (
-              <section className="stack" style={{ gap: 6 }} aria-labelledby="preview-title">
-                <h2 id="preview-title" className="label" style={{ margin: 0 }}>{d.previewAsStudent}</h2>
-                {previewable.map((p) => (
-                  <Link key={p.id} className="btn" href={`/preview/${p.id}/courses/${course.id}`}>{p.display_name}</Link>
-                ))}
-                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.previewHint}</p>
-              </section>
-            )}
-            {catalog && <Link href={`/courses/${course.id}/copy`} className="btn">{d.secCopy}</Link>}
-            {!isClub && (
-              <div className="stack" style={{ gap: 4 }}>
-                <Link href={`/courses/${course.id}/import`} className="btn">{d.importCourse}</Link>
-                <span className="muted" style={{ fontSize: 13 }}>{d.importCourseHint}</span>
-              </div>
-            )}
-            <details>
-              <summary className="label" style={{ cursor: "pointer", minHeight: 44, display: "flex", alignItems: "center" }}>{d.secMoveTitle}</summary>
-              <form action={moveToCourse} className="stack" style={{ marginTop: 6, gap: 6 }}>
-                <input type="hidden" name="courseId" value={course.id} />
-                <label className="sr-only" htmlFor="move-course">{d.secMoveTitle}</label>
-                <select id="move-course" name="catalogId" className="field" defaultValue={catalog?.id || "new"}>
-                  {allCourses.map((k) => <option key={k.id} value={k.id}>{k.name}{k.subject ? ` · ${k.subject}` : ""}</option>)}
-                  <option value="new">{d.secMoveNew}</option>
-                </select>
-                <button className="btn" type="submit" style={{ alignSelf: "flex-start" }}>{d.secMoveGo}</button>
-              </form>
-              <p className="muted" style={{ margin: "6px 0 0", fontSize: 13 }}>{d.secMoveHint}</p>
-            </details>
-            <ClubSwitch courseId={course.id} club={isClub} d={d} />
-          </CourseMenu>
-        </div>
+        {catalog && (
+          <p className="row" style={{ margin: 0, gap: 8, fontSize: 14 }}>
+            <span className="muted">{d.secOf}</span>
+            <Link href={`/catalog/${catalog.id}`}>{catalog.name}</Link>
+            <span className="muted">· {course.schoolYear || d.secNoYear}</span>
+          </p>
+        )}
         {suggested && (
           <div className="notice row" role="status" style={{ gap: 10 }}>
             <span className="grow">{fillName(d.secSuggest, suggested.name)}</span>
@@ -388,74 +405,104 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
           </section>
         )}
 
-        {updates}
-        {isClub && <ClubEvents courseId={course.id} events={events!} sponsor L={L} d={d} error={sp.eventError} />}
-        {isClub && <ClubMembers ok={clubRoster!.ok} members={clubRoster!.members} d={d} />}
+        <div className="class-cols">
+          <section className="class-main stack" aria-labelledby="work-title">
+            {/* A small Create button heads the tree (no "Folders" heading: Desmond, 2026-11-24). */}
+            <h2 id="work-title" className="sr-only">{d.orgMaterials}</h2>
+            <div className="work-head">
+              {!organizing && <CreateMenu courseId={course.id} club={isClub} tools={tools.length > 0} d={d} />}
+              <span className="spacer" />
+              {units.length > 0 && <FolderTreeKeep treeId="folder-tree" courseId={course.id} keepOpen={organizing} w={{ openAll: d.ctOpenAll, closeAll: d.ctCloseAll }} />}
+              {(lessons.length > 0 || assignments.length > 0 || resources.length > 0) && (
+                <Link className={organizing ? "btn btn-primary" : "link-btn"} href={organizing ? here : `${here}?organize=1`} scroll={false}>
+                  {organizing ? d.orgDone : d.orgStart}
+                </Link>
+              )}
+            </div>
+            {organizing && (
+              <form id="org" action={organize} className="card org-bar stack" style={{ gap: 8 }} aria-label={d.orgStart}>
+                <input type="hidden" name="courseId" value={course.id} />
+                <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.orgHint}</p>
+                <SelectedCount template={d.orgSelected} />
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <label className="label" htmlFor="org-unit" style={{ margin: 0 }}>{d.orgMoveTo}</label>
+                  <select id="org-unit" name="toUnit" className="field" style={{ width: "auto", flex: "0 1 240px" }} defaultValue={units[0]?.id || "none"}>
+                    {choices.map((u) => <option key={u.id} value={u.id} title={u.title}>{u.label}</option>)}
+                    <option value="none">{d.noUnit}</option>
+                  </select>
+                  <button className="btn btn-sm" name="op" value="move">{d.orgMove}</button>
+                </div>
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <label className="label" htmlFor="org-view" style={{ margin: 0 }}>{d.svLabel}</label>
+                  <select id="org-view" name="view" className="field" style={{ width: "auto", flex: "0 1 320px" }} defaultValue="list">
+                    <option value="hidden">{d.svHidden}</option>
+                    <option value="list">{d.svList}</option>
+                    <option value="thread">{d.svThread}</option>
+                  </select>
+                  <button className="btn btn-sm" name="op" value="view">{d.orgApply}</button>
+                </div>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.orgAssignNote}</p>
+                <div className="row" style={{ gap: 8, flexWrap: "wrap", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+                  <label className="label" htmlFor="org-ptitle" style={{ margin: 0 }}>{d.resPresentTitle}</label>
+                  <input id="org-ptitle" name="title" className="field" style={{ flex: "1 1 200px", width: "auto" }} maxLength={200} placeholder={`${d.resPresentation} · ${today}`} />
+                  <input type="hidden" name="fallback" value={`${d.resPresentation} · ${today}`} />
+                  <button className="btn btn-sm btn-primary" name="op" value="present">{d.resPresentSel}</button>
+                  <button className="btn btn-sm" name="op" value="makepage">{d.crMakePageSel}</button>
+                </div>
+                <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.crPresentHint}</p>
+                {sp.none && <p className="notice" role="alert" style={{ margin: 0 }}>{d.resNoneTicked}</p>}
+              </form>
+            )}
 
-        <div className="row materials-head" style={{ gap: 10, flexWrap: "wrap" }}>
-          <h2 className="grow" style={{ margin: 0, fontSize: 22 }}>{d.orgMaterials}</h2>
-          {!organizing && <CreateMenu courseId={course.id} club={isClub} tools={tools.length > 0} d={d} />}
-          {(lessons.length > 0 || assignments.length > 0 || resources.length > 0) && (
-            <Link className={`btn${organizing ? " btn-primary" : ""}`} href={organizing ? here : `${here}?organize=1`} scroll={false}>
-              {organizing ? d.orgDone : d.orgStart}
-            </Link>
-          )}
+            <div className="card folder-tree" id="folder-tree">
+              {lessons.length === 0 && assignments.length === 0 && units.length === 0 && resources.length === 0 && <p className="empty">{d.crEmpty}</p>}
+              {[...units.filter((u) => u.depth === 0), null].map((u) => renderFolder(u))}
+            </div>
+
+            {archivedMaterials.length > 0 && (
+              <details className="card">
+                <summary className="label">{d.resArchived} ({archivedMaterials.length})</summary>
+                <ul className="list" style={{ marginTop: 8 }}>
+                  {archivedMaterials.map((r) => (
+                    <li key={r.id}>
+                      <span className="grow">{r.title} <span className="muted" style={{ fontSize: 13 }}>· {r.kind === "lesson" ? d.lesson : r.block ? materialKind(r.block, d) : d.matMaterial}</span></span>
+                      <form action={restoreMaterial}>
+                        <input type="hidden" name="courseId" value={course.id} />
+                        <input type="hidden" name="id" value={r.id} />
+                        <button className="btn btn-sm" name="op" value="restore">{d.resRestore}</button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </section>
+
+          <div className="class-side stack">
+            {!isClub && (
+              <section className="card" aria-labelledby="week-title" style={{ padding: "18px 20px" }}>
+                <div className="side-head">
+                  <h2 id="week-title" className="label">{d.thisWeek}</h2>
+                  <Link href={`/courses/${course.id}/planner`}>{d.ctPlanWeek}</Link>
+                </div>
+                <ol className="week-list">
+                  {week.map((w) => {
+                    const what = [...w.lessons.map((l) => l.title), ...w.due.map((a) => d.ctWeekDue.replace("{title}", a.title))];
+                    return (
+                      <li key={w.day} className={w.today ? "is-today" : undefined} aria-current={w.today ? "date" : undefined}>
+                        <b>{new Date(`${w.day}T12:00:00Z`).toLocaleDateString(locale, { weekday: "short", timeZone: "UTC" })}</b>
+                        <span>{w.today ? `${d.today}: ` : ""}{what.length ? what.join(" · ") : d.ctNothingPlanned}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </section>
+            )}
+            {updates}
+            {isClub && <ClubEvents courseId={course.id} events={events!} sponsor L={L} d={d} error={sp.eventError} />}
+            {isClub && <ClubMembers ok={clubRoster!.ok} members={clubRoster!.members} d={d} />}
+          </div>
         </div>
-        {lessons.length === 0 && assignments.length === 0 && units.length === 0 && resources.length === 0 && <p className="empty">{d.crEmpty}</p>}
-        {organizing && (
-          <form id="org" action={organize} className="card org-bar stack" style={{ gap: 8 }} aria-label={d.orgStart}>
-            <input type="hidden" name="courseId" value={course.id} />
-            <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.orgHint}</p>
-            <SelectedCount template={d.orgSelected} />
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <label className="label" htmlFor="org-unit" style={{ margin: 0 }}>{d.orgMoveTo}</label>
-              <select id="org-unit" name="toUnit" className="field" style={{ width: "auto", flex: "0 1 240px" }} defaultValue={units[0]?.id || "none"}>
-                {choices.map((u) => <option key={u.id} value={u.id} title={u.title}>{u.label}</option>)}
-                <option value="none">{d.noUnit}</option>
-              </select>
-              <button className="btn btn-sm" name="op" value="move">{d.orgMove}</button>
-            </div>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <label className="label" htmlFor="org-view" style={{ margin: 0 }}>{d.svLabel}</label>
-              <select id="org-view" name="view" className="field" style={{ width: "auto", flex: "0 1 320px" }} defaultValue="list">
-                <option value="hidden">{d.svHidden}</option>
-                <option value="list">{d.svList}</option>
-                <option value="thread">{d.svThread}</option>
-              </select>
-              <button className="btn btn-sm" name="op" value="view">{d.orgApply}</button>
-            </div>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.orgAssignNote}</p>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
-              <label className="label" htmlFor="org-ptitle" style={{ margin: 0 }}>{d.resPresentTitle}</label>
-              <input id="org-ptitle" name="title" className="field" style={{ flex: "1 1 200px", width: "auto" }} maxLength={200} placeholder={`${d.resPresentation} · ${today}`} />
-              <input type="hidden" name="fallback" value={`${d.resPresentation} · ${today}`} />
-              <button className="btn btn-sm btn-primary" name="op" value="present">{d.resPresentSel}</button>
-              <button className="btn btn-sm" name="op" value="makepage">{d.crMakePageSel}</button>
-            </div>
-            <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.crPresentHint}</p>
-            {sp.none && <p className="notice" role="alert" style={{ margin: 0 }}>{d.resNoneTicked}</p>}
-          </form>
-        )}
-
-        {[...units.filter((u) => u.depth === 0), null].map((u) => renderFolder(u))}
-
-        {archivedMaterials.length > 0 && (
-          <details className="card">
-            <summary className="label">{d.resArchived} ({archivedMaterials.length})</summary>
-            <ul className="list" style={{ marginTop: 8 }}>
-              {archivedMaterials.map((r) => (
-                <li key={r.id}>
-                  <span className="grow">{r.title} <span className="muted" style={{ fontSize: 13 }}>· {r.kind === "lesson" ? d.lesson : r.block ? materialKind(r.block, d) : d.matMaterial}</span></span>
-                  <form action={restoreMaterial}>
-                    <input type="hidden" name="courseId" value={course.id} />
-                    <input type="hidden" name="id" value={r.id} />
-                    <button className="btn btn-sm" name="op" value="restore">{d.resRestore}</button>
-                  </form>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
       </main>
     </>
   );
@@ -485,14 +532,14 @@ function ViewPill({ view, d }: { view: Place["studentView"]; d: Dict }) {
   return <span className="pill" style={{ marginLeft: 6 }}>{view === "thread" ? d.svPillThread : d.svPillList}</span>;
 }
 
-function LessonRow({ l, live, d, place, org }: { l: LessonSummary; live: boolean; d: Dict; place: Place; org: Org }) {
+function LessonRow({ l, live, d, place, org, day }: { l: LessonSummary; live: boolean; d: Dict; place: Place; org: Org; day: (d: string | null) => string }) {
   return (
     <li>
       {org ? <OrgControls k={`lesson:${l.id}`} title={l.title} org={org} d={d} /> : <span className="shape s-arch" aria-hidden="true" />}
       <div className="grow">
         <h3><Link href={`/lessons/${l.id}`} style={{ color: "inherit" }}>{l.title}</Link></h3>
         <span className="muted" style={{ fontSize: 13 }}>
-          {l.plannedFor ? `${l.plannedFor} · ` : ""}{l.durationMin} min · {l.blockCount} {d.blocks}
+          {l.plannedFor ? `${day(l.plannedFor)} · ` : ""}{l.durationMin} min · {l.blockCount} {d.blocks}
         </span>
         <ViewPill view={place.studentView} d={d} />
         {live && <span style={{ marginLeft: 6 }}><LiveJoin href={`/lessons/${l.id}/present`} label={`${d.joinLive}: ${l.title}`} text={d.liveNowJoin} /></span>}
@@ -503,7 +550,7 @@ function LessonRow({ l, live, d, place, org }: { l: LessonSummary; live: boolean
   );
 }
 
-function AssignmentRow({ a, d, L, place, org }: { a: Assignment; d: Dict; L: Lang; place: Place; org: Org }) {
+function AssignmentRow({ a, d, L, place, org, toGrade }: { a: Assignment; d: Dict; L: Lang; place: Place; org: Org; toGrade: number }) {
   return (
     <li>
       {org ? <OrgControls k={`assignment:${a.id}`} title={a.title} org={org} d={d} /> : <span className="shape s-tri" aria-hidden="true" />}
@@ -517,7 +564,9 @@ function AssignmentRow({ a, d, L, place, org }: { a: Assignment; d: Dict; L: Lan
         {a.published && place.threadPostId && <span className="pill" style={{ marginLeft: 6 }}>{d.svPillThread}</span>}
       </div>
       {!org && <Link className="btn" href={`/assignments/${a.id}`}>{d.edit}</Link>}
-      {!org && <Link className="btn btn-primary" href={`/assignments/${a.id}/grade`}>{d.openGrading}</Link>}
+      {!org && (toGrade > 0
+        ? <Link className="btn btn-grade" href={`/assignments/${a.id}/grade`}>{d.ctToGrade.replace("{n}", String(toGrade))}<span className="sr-only">: {a.title}</span></Link>
+        : <Link className="btn btn-primary" href={`/assignments/${a.id}/grade`}>{d.openGrading}</Link>)}
     </li>
   );
 }

@@ -16,6 +16,9 @@ import { listResources } from "@/lib/resources";
 import { myGroups } from "@/lib/group-sets";
 import { shownLessons, itemPlaces } from "@/lib/organize";
 import { materialKind } from "@/lib/material-kind";
+import { countText, doneText, dueSoon } from "@/lib/class-tree";
+import { FolderNode } from "./FolderTree";
+import FolderTreeKeep from "./FolderTreeKeep";
 
 type Ctx = { tenantId: string; userId: string };
 
@@ -77,105 +80,144 @@ export async function StudentCourse({ course, c, person, L, previewBase, updates
     const inside = subtreeIds(units, id);
     return groups.some((g) => g.id && inside.has(g.id) && g.items.length > 0);
   };
-  const folder = (g: (typeof groups)[number]): ReactNode => {
-    const nested = g.depth > 0;
-    const Heading = nested ? "h3" : "h2";
-    return (
-      <section key={g.id || "loose"} id={g.id ? `unit-${g.id}` : undefined} className={nested ? "subfolder" : "card"}>
-        <div className="unit-head">
-          {nested && <span className="shape s-square" aria-hidden="true" />}
-          <Heading className={nested ? "folder-title" : undefined}>{g.title}</Heading>
-        </div>
-        {g.items.length > 0 && (
-          <ul className="list">
-            {g.items.map((it) => {
-              if (it.kind === "material") {
-                const href = previewing ? null : `/courses/${course.id}/materials/${it.id}`;
-                return (
-                  <li key={it.id}>
-                    <span className="shape s-circle" aria-hidden="true" />
-                    <div className="grow">
-                      <h3>{href ? <Link href={href} style={{ color: "inherit" }}>{it.title}</Link> : it.title}</h3>
-                      <span className="muted" style={{ fontSize: 13 }}>{it.what}</span>
-                    </div>
-                    {href && <Link className="btn btn-sm" href={href}>{d.readerOpen}</Link>}
-                  </li>
-                );
-              }
-              if (it.kind === "lesson") {
-                return (
-                  <li key={it.id}>
-                    <span className="shape s-arch" aria-hidden="true" />
-                    <div className="grow">
-                      <h3>{previewing ? it.title : <Link href={`/lessons/${it.id}`} style={{ color: "inherit" }}>{it.title}</Link>}</h3>
-                      <span className="muted" style={{ fontSize: 13 }}>{d.pcKindLesson}</span>
-                    </div>
-                    {!previewing && <Link className="btn btn-sm" href={`/lessons/${it.id}`}>{d.readerOpen}</Link>}
-                  </li>
-                );
-              }
-              const a = it.a;
-              const s = subBy.get(a.id) || null;
-              const cell = row.cells[a.id];
+  // Done = handed in, graded or exempt (offline work: graded or exempt).
+  const isDone = (a: Assignment) => {
+    const cell = row.cells[a.id];
+    return !!(cell && (cell.score !== null || cell.leveled || cell.flag === "exempt")) || (a.kind !== "offline" && !!subBy.get(a.id)?.submittedAt);
+  };
+  const statusOf = (a: Assignment) => {
+    const s = subBy.get(a.id) || null;
+    const cell = row.cells[a.id];
+    return <StudentStatus a={a} handedIn={!!s?.submittedAt} started={!!s} late={isLate(a, s) || cell?.flag === "late"}
+      overdue={isOverdue(a, s)} cell={cell} dropped={row.grade.dropped.includes(a.id)} d={d} />;
+  };
+  const counts = { item: d.ctItem, items: d.ctItems, folder: d.ctFolder, folders: d.ctFolders, empty: d.ctEmpty };
+  const doneWords = { of: d.ctDoneOf, allDone: d.ctAllDone };
+  // A folder's summary: "2 of 4 done" for the work in it and inside it, else what it holds.
+  const summaryOf = (g: (typeof groups)[number]) => {
+    const inside = g.id ? subtreeIds(units, g.id) : null;
+    const work = groups.filter((x) => (inside ? !!x.id && inside.has(x.id) : !x.id)).flatMap((x) => x.items).filter((it) => it.kind === "assignment");
+    const done = doneText(work.map((it) => isDone((it as { a: Assignment }).a)), doneWords);
+    const shownFolders = g.id ? groups.filter((x) => x.id && x.parentId === g.id && hasWork(x.id)).length : 0;
+    return done ?? countText({ items: g.items.length, folders: shownFolders }, counts);
+  };
+
+  // One indented tree, collapsed by default (redesign Phase 3, canvas NewStudentClass).
+  const folder = (g: (typeof groups)[number]): ReactNode => (
+    <FolderNode key={g.id || "loose"} id={g.id || "loose"} title={g.title} count={summaryOf(g)}>
+      {g.items.length > 0 && (
+        <ul className="list">
+          {g.items.map((it) => {
+            if (it.kind === "material") {
+              const href = previewing ? null : `/courses/${course.id}/materials/${it.id}`;
               return (
-                <li key={a.id}>
-                  <span className="shape s-tri" aria-hidden="true" />
+                <li key={it.id}>
+                  <span className="shape s-circle" aria-hidden="true" />
                   <div className="grow">
-                    <h3><Link href={href(a)} style={{ color: "inherit" }}>{a.title}</Link></h3>
-                    <span className="muted" style={{ fontSize: 13 }}>
-                      {a.dueAt ? <>{d.due} <When iso={a.dueAt} lang={L} /></> : d.noDue}
-                    </span>
+                    <h3>{href ? <Link href={href} style={{ color: "inherit" }}>{it.title}</Link> : it.title}</h3>
+                    <span className="muted" style={{ fontSize: 13 }}>{it.what}</span>
                   </div>
-                  <StudentStatus a={a} handedIn={!!s?.submittedAt} started={!!s} late={isLate(a, s) || cell?.flag === "late"}
-                    overdue={isOverdue(a, s)} cell={cell} dropped={row.grade.dropped.includes(a.id)} d={d} />
+                  {href && <Link className="btn btn-sm" href={href}>{d.readerOpen}</Link>}
                 </li>
               );
-            })}
-          </ul>
-        )}
-        {groups.filter((x) => x.id && x.parentId === g.id && g.id && hasWork(x.id)).map((x) => folder(x))}
-      </section>
-    );
-  };
+            }
+            if (it.kind === "lesson") {
+              return (
+                <li key={it.id}>
+                  <span className="shape s-arch" aria-hidden="true" />
+                  <div className="grow">
+                    <h3>{previewing ? it.title : <Link href={`/lessons/${it.id}`} style={{ color: "inherit" }}>{it.title}</Link>}</h3>
+                    <span className="muted" style={{ fontSize: 13 }}>{d.pcKindLesson}</span>
+                  </div>
+                  {!previewing && <Link className="btn btn-sm" href={`/lessons/${it.id}`}>{d.readerOpen}</Link>}
+                </li>
+              );
+            }
+            const a = it.a;
+            return (
+              <li key={a.id}>
+                <span className="shape s-tri" aria-hidden="true" />
+                <div className="grow">
+                  <h3><Link href={href(a)} style={{ color: "inherit" }}>{a.title}</Link></h3>
+                  <span className="muted" style={{ fontSize: 13 }}>
+                    {a.dueAt ? <>{d.due} <When iso={a.dueAt} lang={L} /></> : d.noDue}
+                  </span>
+                </div>
+                {statusOf(a)}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {groups.filter((x) => x.id && x.parentId === g.id && g.id && hasWork(x.id)).map((x) => folder(x))}
+    </FolderNode>
+  );
+  const due = dueSoon(assignments.map((a) => ({ id: a.id, dueAt: a.dueAt, done: isDone(a), a })), new Date());
+  const tops = groups.filter((g) => g.depth === 0 && hasWork(g.id));
 
   return (
     <>
-      <div className="row" style={{ alignItems: "flex-end" }}>
-        <div className="grow" style={{ flex: 1 }}>
-          {/* The class header (ClassHeader.tsx) names the class on its own page; a preview still has its own title. */}
-          {previewing && <p className="muted" style={{ margin: 0, fontSize: 14 }}>{course.subject}</p>}
-          {previewing && <h1 style={{ fontSize: 34 }}>{course.name}</h1>}
-        </div>
-        <div className="card grade-badge">
-          <span className="label">{d.courseGrade}</span>
-          {row.whole === null ? <span className="muted">{d.noGradeYet}</span> : <b>{row.whole}% · {row.letter}{row.gpa === null ? "" : ` · ${d.gpaShort.replace("{n}", gpaText(row.gpa))}`}</b>}
-        </div>
-      </div>
-      {sv && (
-        <div className="card">
-          <p className="muted" style={{ fontSize: 13, margin: 0 }}>{d.convertedNote}</p>
-          <StandardsList view={sv} d={d} id="my-standards" />
+      {/* The class header (ClassHeader.tsx) names the class on its own page; a preview still has its own title. */}
+      {previewing && (
+        <div>
+          <p className="muted" style={{ margin: 0, fontSize: 14 }}>{course.subject}</p>
+          <h1 style={{ fontSize: 34 }}>{course.name}</h1>
         </div>
       )}
-      {!previewing && (
+      {!previewing && (live || myGroupCount > 0) && (
         <div className="row">
           {live && <Link className="btn btn-primary" href={`/courses/${course.id}/live`}><span className="live-dot" />{d.joinLive}</Link>}
-          <Link className="btn" href={`/courses/${course.id}/calendar`}>{d.calendar}</Link>
-          <Link className="btn" href={`/courses/${course.id}/my-attendance`}>{d.attMine}</Link>
           {myGroupCount > 0 && <Link className="btn" href={`/courses/${course.id}/groups`}>{d.grpYourGroups} ({myGroupCount})</Link>}
         </div>
       )}
-
-      {updates}
-      {!updates && announcements.length > 0 && (
-        <section className="card" aria-labelledby="ann-title">
-          <h2 id="ann-title" className="label" style={{ marginBottom: 6 }}>{d.announcements}</h2>
-          <Announcements list={announcements} L={L} d={d} courseId={course.id} />
-        </section>
-      )}
-
-      {assignments.length === 0 && lessons.length === 0 && <p className="empty">{d.noAssignmentsStudent}</p>}
-      {groups.filter((g) => g.depth === 0 && hasWork(g.id)).map((g) => folder(g))}
+      <div className="class-cols">
+        <div className="class-main stack">
+          {due.length > 0 && (
+            <section aria-labelledby="due-title" className="stack" style={{ gap: 10 }}>
+              <h2 id="due-title" className="label">{d.ctDueHere}</h2>
+              <div className="due-cards">
+                {due.map(({ a }) => (
+                  <Link key={a.id} href={href(a)} className="card due-card">
+                    <span className="due-card-when"><span className="shape s-tri" aria-hidden="true" style={{ marginRight: 6, verticalAlign: "-1px" }} />{d.due} <When iso={a.dueAt!} lang={L} /></span>
+                    <b>{a.title}</b>
+                    <span className="due-card-foot"><span>{a.points} {d.pts}</span>{statusOf(a)}</span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+          <section aria-labelledby="all-title" className="stack" style={{ gap: 10 }}>
+            <div className="work-head">
+              <h2 id="all-title" className="label">{d.ctEverything}</h2>
+              <span className="spacer" />
+              {tops.length > 1 && <FolderTreeKeep treeId="folder-tree" courseId={course.id} w={{ openAll: d.ctOpenAll, closeAll: d.ctCloseAll }} />}
+            </div>
+            <div className="card folder-tree" id="folder-tree">
+              {assignments.length === 0 && lessons.length === 0 && <p className="empty">{d.noAssignmentsStudent}</p>}
+              {tops.map((g) => folder(g))}
+            </div>
+          </section>
+        </div>
+        <div className="class-side stack">
+          <div className="card grade-badge">
+            <span className="label">{d.courseGrade}</span>
+            {row.whole === null ? <span className="muted">{d.noGradeYet}</span> : <b>{row.whole}% · {row.letter}{row.gpa === null ? "" : ` · ${d.gpaShort.replace("{n}", gpaText(row.gpa))}`}</b>}
+          </div>
+          {sv && (
+            <div className="card">
+              <p className="muted" style={{ fontSize: 13, margin: 0 }}>{d.convertedNote}</p>
+              <StandardsList view={sv} d={d} id="my-standards" />
+            </div>
+          )}
+          {updates}
+          {!updates && announcements.length > 0 && (
+            <section className="card" aria-labelledby="ann-title">
+              <h2 id="ann-title" className="label" style={{ marginBottom: 6 }}>{d.announcements}</h2>
+              <Announcements list={announcements} L={L} d={d} courseId={course.id} />
+            </section>
+          )}
+        </div>
+      </div>
     </>
   );
 }

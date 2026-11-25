@@ -31,8 +31,11 @@ export function CreateMenu({ courseId, unitId, club, tools, d, here = false }: {
   const q = (k: CreateKind) => `/courses/${courseId}/new?what=${k}${unitId ? `&in=${unitId}` : ""}`;
   return (
     <details className="menu create-menu">
-      <summary className={here ? "btn btn-sm" : "btn btn-primary"}>
-        <span aria-hidden="true">+</span> {here ? d.crCreateHere : d.crCreate}
+      {/* The class's Create is the small dark button that heads the folder tree (redesign Phase 3, where "Folders" was). */}
+      <summary className={here ? "btn btn-sm" : "btn btn-dark create-btn"}>
+        {here ? <span aria-hidden="true">+</span>
+          : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>}
+        {" "}{here ? d.crCreateHere : d.crCreate}
       </summary>
       <div className="menu-pop card create-pop">
         <ul className="create-list">

@@ -1201,6 +1201,83 @@ html[data-class-small="1"] .class-pic-edit { display: none; }
   .top:has(.class-head) .brand-name { display: none; }
 }
 
+/* Redesign Phase 3: the class page (canvas NewClassPage / NewStudentClass). */
+.class-head-text { flex: 1 1 auto; }
+.class-head-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; flex: 0 1 auto; min-width: 0; }
+.class-head-actions .course-menu > .menu-pop { max-height: min(70vh, 640px); overflow: auto; }
+html[data-class-small="1"] .class-head-actions .btn { min-height: 40px; }
+.icon-summary { width: 44px; padding: 0; }
+.class-cols { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.class-main { flex: 999 1 560px; min-width: 0; gap: 12px; }
+.class-side { flex: 1 1 300px; min-width: 0; gap: 20px; }
+.work-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
+.work-head .spacer { flex: 1; }
+.create-btn { min-height: 44px; padding: 0 14px; font-size: 14px; }
+.create-btn svg { flex: none; }
+.link-btn { border: 0; background: none; padding: 0 6px; min-height: 44px; font: inherit; font-size: 14px; font-weight: 700; color: var(--link); cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.link-btn:hover { text-decoration: underline; }
+/* The menu opens under the row, as wide as the column allows (100vw would overflow once Larger zooms main). */
+.work-head { position: relative; }
+.work-head .create-menu { position: static; }
+.work-head .create-menu > .menu-pop { right: auto; left: 0; z-index: 6; width: min(400px, 100%); }
+/* The folder tree: one card, folders are <details>, collapsed by default. */
+.folder-tree { padding: 6px 0; }
+.folder-tree .empty { padding: 14px 20px; }
+.folder { border-top: 1px solid var(--line); }
+.folder-tree > .folder:first-child { border-top: 0; }
+.folder > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 20px; cursor: pointer; }
+.folder > summary::-webkit-details-marker { display: none; }
+.folder > summary:hover .folder-name { text-decoration: underline; }
+.folder-chev { flex: none; color: var(--muted); transition: transform .15s var(--ease); }
+.folder[open] > summary .folder-chev { transform: rotate(90deg); }
+.folder-shape { width: 14px; height: 14px; flex: none; border-radius: 3px; background: var(--p2); }
+.folder-shape.is-loose { background: none; box-shadow: inset 0 0 0 2px var(--muted); }
+.folder-name { flex: 1 1 auto; min-width: 0; font-family: var(--display); font-weight: 800; font-size: 20px; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.folder.is-loose > summary .folder-name { color: var(--muted); }
+.folder-count { font-size: 13px; color: var(--muted); flex: 0 1 auto; text-align: right; }
+.folder-body { padding: 0 20px 10px 46px; }
+.folder-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding: 2px 0 8px; }
+.folder-tools { position: relative; }
+.folder-tools > .create-menu, .folder-tools > .menu { position: static; }
+.folder-tools > .create-menu > .menu-pop, .folder-tools > .menu > .menu-pop { left: auto; right: 0; width: min(400px, 100%); }
+/* Folders inside folders: smaller, and the indent is the body's own padding. */
+.folder .folder { border-top-color: color-mix(in srgb, var(--line) 60%, transparent); }
+.folder .folder > summary { min-height: 48px; padding: 4px 0; }
+.folder .folder .folder-name { font-size: 17px; }
+.folder .folder .folder-shape { width: 12px; height: 12px; }
+.folder .folder .folder-body { padding: 0 0 6px 34px; }
+.folder .folder .folder .folder-name { font-family: inherit; font-weight: 700; font-size: 16px; letter-spacing: 0; }
+.folder-body > .list > li { padding: 10px 0; }
+.folder-body > .list > li:first-child { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.folder-body > .list .grow { min-width: min(200px, 100%); }
+.folder-body > .list h3 { font-size: 16px; }
+.btn-grade { background: var(--p3); color: var(--p3-ink); }
+html[data-contrast="high"] .folder, html[data-contrast="high"] .folder .folder { border-top-color: var(--ink); }
+@media (prefers-reduced-motion: reduce) { .folder-chev { transition: none; } }
+@media print { .folder-body { display: block !important; } .folder-chev, .folder-tools, .work-head { display: none !important; } }
+@media (max-width: 600px) {
+  .folder > summary { padding: 6px 14px; }
+  .folder-body { padding: 0 14px 10px 24px; }
+  .folder .folder .folder-body { padding-left: 14px; }
+}
+/* This week (teacher) and Due in this class (student). */
+.week-list { list-style: none; margin: 0; padding: 0; }
+.week-list li { display: flex; gap: 12px; padding: 8px 10px; margin: 0 -10px; border-radius: var(--r-sm); font-size: 14px; }
+.week-list li b { width: 3.2em; flex: none; }
+.week-list li span { color: var(--muted); min-width: 0; overflow-wrap: anywhere; }
+.week-list li.is-today { background: color-mix(in srgb, var(--p2) 12%, var(--surface)); }
+.week-list li.is-today span { color: var(--ink); }
+html[data-contrast="high"] .week-list li.is-today { background: none; outline: 2px solid var(--ink); }
+.side-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.side-head h2 { flex: 1; }
+.side-head a { font-size: 14px; font-weight: 700; }
+.due-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr)); gap: 12px; }
+.due-card { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px; color: inherit; text-decoration: none; }
+.due-card:hover b { text-decoration: underline; }
+.due-card-when { font-size: 13px; color: var(--muted); }
+.due-card-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: 13px; color: var(--muted); }
+.class-side .grade-badge { width: 100%; }
+
 /* Phone width (375px) with Larger text and the dyslexia font: nothing may push the page wider.
    Screen-reader-only text inside a sideways scroller is placed against the body unless the
    scroller is positioned, and then makes the whole page scroll. */
