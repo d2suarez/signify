@@ -389,3 +389,20 @@ export async function undoImport(v: Viewer, courseId: string, importId: string):
   for (const p of posts) await dropPost(v, p);
   return out;
 }
+
+/**
+ * Lessons students may see (list/thread) planned for a day between `from`
+ * and `to` in any of these courses: the This week grid (Phase 4c).
+ */
+export async function shownLessonsBetween(ctx: Pick<Ctx, "tenantId">, courseIds: string[], from: string, to: string): Promise<{ id: string; courseId: string; title: string; day: string }[]> {
+  if (!courseIds.length) return [];
+  const db = await getDb();
+  const rows = await db.query(
+    `SELECT id, course_id, title, planned_for FROM lessons
+      WHERE tenant_id = $1 AND course_id = ANY($2::uuid[]) AND archived = false AND student_view IN ('list', 'thread')
+        AND planned_for >= $3 AND planned_for <= $4
+      ORDER BY planned_for, position NULLS LAST, created_at`,
+    [ctx.tenantId, courseIds, from, to],
+  );
+  return rows.map((r) => ({ id: String(r.id), courseId: String(r.course_id), title: String(r.title), day: r.planned_for instanceof Date ? r.planned_for.toISOString().slice(0, 10) : String(r.planned_for).slice(0, 10) }));
+}

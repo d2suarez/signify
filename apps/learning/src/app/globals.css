@@ -1420,3 +1420,44 @@ html[data-contrast="high"] :is(.gr-person, .gr-banner, .gr-bar span) { border: 2
   .gr-table td:nth-child(2) { grid-row: 2; font-size: 13px; }
   .gr-table td:nth-child(3) { grid-row: 1 / span 2; grid-column: 2; align-self: center; }
 }
+
+/* ---------- This week grid (Phase 4c, /week: canvas NewStudentWeek + NewParentWeek) ---------- */
+.wk-head { flex-wrap: wrap; gap: 12px 16px; align-items: center; }
+.wk-head .grow { flex: 1 1 260px; min-width: 0; }
+.wk-head h1 { font-size: 34px; margin-top: 2px; }
+.wk-arrows .icon-btn { width: 44px; height: 44px; min-height: 44px; font-size: 22px; padding: 0; }
+.wk-head .seg-link { min-height: 40px; }
+.wk-grid-card { padding: 0; overflow: hidden; box-shadow: var(--shadow-3); }
+.wk-scroll { position: relative; overflow-x: auto; }
+.wk-grid { width: 100%; min-width: 900px; border-collapse: collapse; table-layout: fixed; }
+.wk-grid th, .wk-grid td { border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+.wk-grid th:first-child, .wk-grid td:first-child { border-left: 0; }
+.wk-grid thead th { padding: 12px; font-size: 13px; font-weight: 700; }
+.wk-grid thead th.wk-class-col { width: 220px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.wk-grid thead th.is-today { background: var(--p2); color: var(--p2-ink); }
+.wk-dayname { text-transform: uppercase; letter-spacing: .06em; }
+.wk-date { font-weight: 400; }
+.wk-grid td.is-today { background: color-mix(in srgb, var(--p2) 7%, var(--surface)); }
+.wk-grid tbody th { padding: 10px 12px; font-weight: 400; }
+.wk-class { display: flex; align-items: center; gap: 10px; color: var(--ink); text-decoration: none; min-height: 44px; }
+.wk-class .gr-initial { width: 36px; height: 36px; font-size: 17px; }
+.wk-class .grow { min-width: 0; }
+.wk-class b { display: block; font-size: 14px; line-height: 1.2; overflow-wrap: anywhere; }
+.wk-class .muted { display: block; font-size: 12px; }
+.wk-cell { display: flex; flex-direction: column; gap: 6px; min-height: 92px; padding: 10px; }
+.wk-lesson { display: flex; gap: 6px; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.wk-lesson a { color: var(--ink); }
+.wk-lesson .shape, .wk-work-title .shape { width: 10px; height: 10px; flex: none; margin-top: 4px; }
+.wk-work { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; padding: 7px 8px; border-radius: var(--r-sm); background: var(--surface); border: 1px solid var(--line); color: var(--ink); text-decoration: none; }
+a.wk-work:hover { box-shadow: var(--shadow-1); border-color: var(--muted); }
+.wk-work-title { display: flex; gap: 6px; font-size: 13px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.wk-work .chip { font-size: 12px; white-space: normal; }
+.wk-events th, .wk-events td { background: var(--bg); font-size: 13px; }
+.wk-events th { font-weight: 700; }
+.wk-events td { padding: 10px 12px; }
+.wk-events .shape { width: 10px; height: 10px; display: inline-block; }
+.wk-event { display: block; }
+.wk-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; font-size: 13px; color: var(--muted); }
+.wk-legend .shape { width: 10px; height: 10px; display: inline-block; vertical-align: middle; }
+html[data-contrast="high"] .wk-work { border: 2px solid var(--ink); }
+@media (max-width: 560px) { .wk-head h1 { font-size: 28px; } }

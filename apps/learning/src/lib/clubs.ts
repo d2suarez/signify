@@ -79,3 +79,14 @@ export async function archiveEvent(ctx: Ctx, courseId: string, id: string): Prom
     [ctx.tenantId, courseId, id]);
   return rows.length > 0;
 }
+
+/** Club dates between two days in any of these clubs (This week's events row, Phase 4c). */
+export async function eventsBetween(ctx: Pick<Ctx, "tenantId">, courseIds: string[], from: string, to: string): Promise<ClubEvent[]> {
+  if (!courseIds.length) return [];
+  const db = await getDb();
+  const rows = await db.query(
+    "SELECT * FROM club_events WHERE tenant_id = $1 AND course_id = ANY($2::uuid[]) AND archived = false AND on_day >= $3 AND on_day <= $4 ORDER BY on_day, start_time, id LIMIT 200",
+    [ctx.tenantId, courseIds, from, to],
+  );
+  return rows.map(toEvent);
+}
