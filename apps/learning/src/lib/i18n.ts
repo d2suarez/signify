@@ -2284,6 +2284,9 @@ const en = {
   bellClassPeriodHint: "When this class meets, from the school's bell schedule. Now and Up next show it.",
   bellNone: "No period",
   bellNoSchedule: "Your school hasn't set its bell schedule yet.",
+  aePosted: "Posted",
+  aeSaveDraft: "Save draft",
+  aeSaveChanges: "Save changes",
 };
 
 export type Key = keyof typeof en;
@@ -4551,6 +4554,9 @@ const es: Partial<Record<Key, string>> = {
   bellClassPeriodHint: "Cuándo se reúne esta clase, según el horario de timbres de la escuela. Ahora y Lo siguiente lo muestran.",
   bellNone: "Sin período",
   bellNoSchedule: "Tu escuela aún no ha fijado su horario de timbres.",
+  aePosted: "Publicada",
+  aeSaveDraft: "Guardar borrador",
+  aeSaveChanges: "Guardar cambios",
 };
 
 const dicts = { en, es } as const;

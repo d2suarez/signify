@@ -113,11 +113,13 @@ export default function AssignmentEditor({ initial, units, categories, standards
 
   return (
     <form className="stack" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <div className="row">
-        <Link href={`/courses/${a.courseId}`} className="muted" style={{ fontSize: 14 }}>← {d.backToCourse}</Link>
-        <span className="spacer" style={{ flex: 1 }} />
-        <span className="save-state" role="status" aria-live="polite">{stateText}</span>
-        <button className="btn btn-primary" type="submit" disabled={status === "saving" || status === "conflict"}>{d.save}</button>
+      <div className="le-head ae-head">
+        <div className="grow">
+          <Link href={`/courses/${a.courseId}`} className="le-back">← {d.backToCourse}</Link>
+          <p className="muted le-meta"><span className="save-state" role="status" aria-live="polite">{stateText}</span></p>
+        </div>
+        <span className={`pill ${a.published ? "pill-posted" : "pill-draft"}`}>{a.published ? d.aePosted : d.draft}</span>
+        <button className="btn btn-primary le-present" type="submit" disabled={status === "saving" || status === "conflict"}>{a.published ? d.aeSaveChanges : d.aeSaveDraft}</button>
         {a.kind === "quiz" && <Link className="btn" href={`/assignments/${a.id}/results`}>{d.quizResults}</Link>}
         <Link className="btn" href={`/assignments/${a.id}/grade`}>{d.openGrading}</Link>
       </div>

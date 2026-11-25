@@ -1578,3 +1578,7 @@ html[data-contrast="high"] .live-strip { border: 2px solid var(--ink); }
 /* ---------- Bell schedule (Phase 4n, /school/bell) ---------- */
 .bell-rows { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; align-items: center; }
 .bell-row { display: contents; }
+
+/* ---------- Assignment editor head (Phase 4k: canvas NewAssignmentEditor) ---------- */
+.ae-head .le-present { font-size: 16px; padding: 0 22px; }
+.pill-posted { background: color-mix(in srgb, var(--good) 16%, var(--surface)); color: color-mix(in srgb, var(--good) 75%, var(--ink)); }
