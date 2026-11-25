@@ -8,23 +8,8 @@ import type { WidgetKind } from "@/lib/widgets";
 import { KindList } from "./KindList";
 import { DeskFrame, DeskMark } from "./DeskFrame";
 import { DESK_ORIGIN } from "@/lib/desk";
+import { hasRail } from "@/lib/rail-paths";
 
-/**
- * Pages that need the whole screen or have a layout of their own get no
- * rail: presenting, the projector view, the live student view, the lesson
- * editor, the gradebook grid, grading one student at a time, the week
- * planner's five days, previews (they show someone else's view), LTI and
- * launch pages. A quiz being taken hides it too (QuizTaker marks the page
- * with data-no-rail).
- */
-const NO_RAIL = [
-  /^\/lessons\/[^/]+\/(present|project|edit)(\/|$)/,
-  /^\/courses\/[^/]+\/(live|gradebook)(\/|$)/,
-  /^\/assignments\/[^/]+\/grade(\/|$)/,
-  /^\/planner(\/|$)/,
-  /^\/(preview|lti|launch|files|dev)(\/|$)/,
-];
-export const hasRail = (path: string) => !NO_RAIL.some((re) => re.test(path));
 
 /**
  * Wraps every page: the page, then the Desk tools drawer (the redesign: a

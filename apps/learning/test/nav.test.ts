@@ -42,3 +42,9 @@ test("i18n: the top bar, Now strip and Grading strings have Spanish", () => {
   for (const k of keys) assert.notEqual(es[k], en[k], `${k} has no Spanish`);
   for (const s of SCHOOL_SETTINGS) assert.ok(en[s.word] && es[s.word], s.word);
 });
+
+test("tools drawer: on planner, gradebook and grading one student; not while presenting or previewing", async () => {
+  const { hasRail } = await import("../src/lib/rail-paths");
+  for (const p of ["/", "/planner", "/courses/c1/gradebook", "/assignments/a1/grade", "/courses/c1/planner", "/grading"]) assert.equal(hasRail(p), true, p);
+  for (const p of ["/lessons/l1/present", "/lessons/l1/edit", "/lessons/l1/project", "/courses/c1/live", "/preview/x", "/lti/launch", "/files/f1", "/dev/as/teacher"]) assert.equal(hasRail(p), false, p);
+});
