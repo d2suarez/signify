@@ -14,7 +14,7 @@ const DRAWER_KEYS = ["cdButton", "cdTitle", "cdHint", "cdFilter", "cdNoMatch", "
   "teaching", "learning", "clubsTitle", "yourChildren", "seeAllWork", "liveNow", "joinLive", "liveNowJoin", "covering", "clubSponsors", "clubLabel",
   "noCourses", "childrenFailed"] as const;
 const NAV_KEYS = ["navMain", "navNow", "navNowLive", "navNowLiveTitle", "navNowQuietTitle", "navNowNothing", "navNowToday", "navNowRecent",
-  "navNowPresent", "navNowJoin", "navNowOpen", "navNowOpenLesson", "navNowLiveSub", "navNowSlide", "navSettings", "cdLoading", "cdFailed", "tryAgain"] as const;
+  "navNowPresent", "navNowJoin", "navNowOpen", "navNowOpenLesson", "navNowLiveSub", "navNowSlide", "navSettings", "bellClock", "cdLoading", "cdFailed", "tryAgain"] as const;
 
 export function Marks() {
   return (

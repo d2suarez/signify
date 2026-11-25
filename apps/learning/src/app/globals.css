@@ -1574,3 +1574,7 @@ html[data-contrast="high"] :is(.gb-rel, .gb-release) { border: 2px solid var(--i
 .live-strip .island { background: var(--surface); color: var(--ink); }
 .live-strip .btn:not(.btn-dark) { background: var(--surface); color: var(--ink); }
 html[data-contrast="high"] .live-strip { border: 2px solid var(--ink); }
+
+/* ---------- Bell schedule (Phase 4n, /school/bell) ---------- */
+.bell-rows { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px 10px; align-items: center; }
+.bell-row { display: contents; }

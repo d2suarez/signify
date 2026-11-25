@@ -15,8 +15,21 @@ import { LATE_KINDS, ruleText, type LateKind } from "@/lib/late-policy";
 import { TopBar } from "@/components/TopBar";
 import { ClassHeader } from "@/components/ClassHeader";
 import ClassPicture from "@/components/ClassPicture";
+import { listBell, periodsOf, setClassPeriod } from "@/lib/bell-store";
+import { spanText } from "@/lib/bell";
 
 export const dynamic = "force-dynamic";
+
+/** The class's bell period (Phase 4n): its teacher picks one of the school's periods, or none. */
+async function setPeriod(formData: FormData) {
+  "use server";
+  const access = await courseAccess(String(formData.get("courseId") || ""));
+  if (!access || access.course.role !== "teacher") return;
+  const pick = String(formData.get("period") || "");
+  await setClassPeriod(access.me.tenantId, access.course.id, pick || null);
+  revalidatePath(`/courses/${access.course.id}/settings`);
+  redirect(`/courses/${access.course.id}/settings#bell`);
+}
 
 async function act(formData: FormData) {
   "use server";
@@ -59,9 +72,11 @@ export default async function SettingsPage({ params, searchParams }: {
   const access = await courseAccess(id);
   if (!access || access.course.role !== "teacher") notFound();
   const { me, course } = access;
-  const [weighted, categories, grading, setup] = await Promise.all([
+  const [weighted, categories, grading, setup, bell, mine] = await Promise.all([
     isWeighted(ctx(me), course.id), listCategories(ctx(me), course.id), courseGrading(ctx(me), course.id), courseSetup(ctx(me), course.id),
+    listBell(me.tenantId), periodsOf(me.tenantId, [course.id]),
   ]);
+  const myPeriod = mine.get(course.id) ?? null;
   const own = setup.coursePolicy;
   const limits = setup.late.limits;
   // The school's policies that can apply in this band, in words.
@@ -86,6 +101,21 @@ export default async function SettingsPage({ params, searchParams }: {
             <ClassPicture courseId={course.id} has={!!course.pictureFileId}
               w={{ cpChange: d.cpChange, cpAdd: d.cpAdd, cpRemove: d.cpRemove, cpBusy: d.cpBusy, cpFailed: d.cpFailed, cpRefused: d.cpRefused, cpOff: d.cpOff, cpHint: d.cpHint }} />
           </div>
+        </section>
+
+        <section className="card stack" aria-labelledby="bell-title" style={{ gap: 8 }} id="bell">
+          <h3 id="bell-title" className="label">{d.bellClassPeriod}</h3>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.bellClassPeriodHint}</p>
+          {bell.length === 0 ? <p className="muted" style={{ margin: 0 }}>{d.bellNoSchedule}</p> : (
+            <form action={setPeriod} className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <input type="hidden" name="courseId" value={course.id} />
+              <select name="period" className="field" defaultValue={myPeriod?.id ?? ""} aria-labelledby="bell-title" style={{ flex: "1 1 220px", minWidth: 0 }}>
+                <option value="">{d.bellNone}</option>
+                {bell.map((p) => <option key={p.id} value={p.id}>{p.name} · {spanText(p, d.bellClock === "24" ? "es" : "en")}</option>)}
+              </select>
+              <button className="btn btn-primary">{d.save}</button>
+            </form>
+          )}
         </section>
 
         <h2 className="set-h">{d.setGrading}</h2>

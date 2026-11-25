@@ -5,11 +5,12 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NavTab } from "@/lib/nav";
 import { tabIsCurrent } from "@/lib/nav";
-import type { NowData } from "@/lib/now";
+import type { NowData, NowPeriod } from "@/lib/now";
+import { spanText } from "@/lib/bell";
 
 export type NavWords = Record<
   "navMain" | "navNow" | "navNowLive" | "navNowLiveTitle" | "navNowQuietTitle" | "navNowNothing" | "navNowToday" | "navNowRecent"
-  | "navNowPresent" | "navNowJoin" | "navNowOpen" | "navNowOpenLesson" | "navNowLiveSub" | "navNowSlide" | "navSettings" | "cdLoading" | "cdFailed" | "tryAgain",
+  | "navNowPresent" | "navNowJoin" | "navNowOpen" | "navNowOpenLesson" | "navNowLiveSub" | "navNowSlide" | "navSettings" | "bellClock" | "cdLoading" | "cdFailed" | "tryAgain",
   string
 >;
 
@@ -63,6 +64,7 @@ export function MainNav({ tabs, now, w, words }: { tabs: NavTab[]; now: boolean;
 }
 
 function NowMenu({ w, path }: { w: NavWords; path: string }) {
+  const when = (p: NowPeriod) => `${p.name} · ${spanText(p, w.bellClock === "24" ? "es" : "en")}`;
   const { open, setOpen, wrap, button } = useMenu();
   const [data, setData] = useState<NowData | null>(null);
   const [failed, setFailed] = useState(false);
@@ -138,7 +140,7 @@ function NowMenu({ w, path }: { w: NavWords; path: string }) {
               {data.today.map((l) => (
                 <li key={l.lessonId} className="now-row">
                   <span className="now-tile is-quiet" aria-hidden="true">{l.courseName.slice(0, 1)}</span>
-                  <span className="grow"><b className="now-name">{l.courseName}</b><span className="now-sub">{l.title}</span></span>
+                  <span className="grow"><b className="now-name">{l.courseName}</b><span className="now-sub">{l.period ? `${when(l.period)} · ` : ""}{l.title}</span></span>
                   <Link className="btn btn-sm" href={l.editHref} onClick={() => setOpen(false)}>{w.navNowOpenLesson}<span className="sr-only">: {l.title}</span></Link>
                 </li>
               ))}
@@ -152,7 +154,7 @@ function NowMenu({ w, path }: { w: NavWords; path: string }) {
               {rest.map((c) => (
                 <li key={c.courseId} className="now-row">
                   <span className="now-tile is-quiet" aria-hidden="true">{c.name.slice(0, 1)}</span>
-                  <span className="grow"><b className="now-name">{c.name}</b></span>
+                  <span className="grow"><b className="now-name">{c.name}</b>{c.period && <span className="now-sub">{when(c.period)}</span>}</span>
                   <Link className="btn btn-sm" href={c.href} onClick={() => setOpen(false)}>{w.navNowOpen}<span className="sr-only">: {c.name}</span></Link>
                 </li>
               ))}

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Dict } from "@/lib/i18n";
 import type { NowData } from "@/lib/now";
+import { spanText } from "@/lib/bell";
 
 const fill = (s: string, v: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (_, k) => String(v[k] ?? ""));
 
@@ -42,7 +43,7 @@ export function NowStrip({ now, d }: { now: NowData; d: Dict }) {
     <section className="now-strip" aria-labelledby="now-strip-title">
       <span className="now-strip-tile is-quiet" aria-hidden="true">{next.courseName.slice(0, 1)}</span>
       <div className="now-strip-text">
-        <p className="now-strip-eyebrow"><span className="now-ring" aria-hidden="true" />{d.upNextTitle}</p>
+        <p className="now-strip-eyebrow"><span className="now-ring" aria-hidden="true" />{d.upNextTitle}{next.period && <> · {next.period.name} · {spanText(next.period, d.bellClock === "24" ? "es" : "en")}</>}</p>
         <h2 id="now-strip-title" className="now-strip-title">{next.courseName}<span className="now-strip-lesson"> · {next.title}</span></h2>
       </div>
       <div className="now-strip-actions">
