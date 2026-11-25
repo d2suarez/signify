@@ -60,3 +60,14 @@ test("hand-in steps: each status lands on its step", async () => {
   assert.equal(handInStep("graded"), 3);
   assert.equal(handInStep("exempt"), 3);
 });
+
+test("grading queue: grouped by class, most waiting first, oldest due first", async () => {
+  const { gradingGroups } = await import("../src/lib/grading-view");
+  const t = (id: string, courseId: string, count: number, dueAt: string | null) => ({ kind: "grade" as const, id, title: id, courseId, courseName: courseId.toUpperCase(), count, dueAt });
+  const r = gradingGroups([t("a", "c1", 2, "2026-11-20T00:00:00Z"), t("b", "c2", 5, null), t("c", "c1", 1, "2026-11-10T00:00:00Z"), t("d", "c2", 1, "2026-11-01T00:00:00Z")]);
+  assert.equal(r.total, 9);
+  assert.deepEqual(r.groups.map((g) => [g.courseId, g.count]), [["c2", 6], ["c1", 3]]);
+  assert.deepEqual(r.groups[0].tasks.map((x) => x.id), ["d", "b"]);
+  assert.deepEqual(r.groups[1].tasks.map((x) => x.id), ["c", "a"]);
+  assert.deepEqual(gradingGroups([]), { total: 0, groups: [] });
+});

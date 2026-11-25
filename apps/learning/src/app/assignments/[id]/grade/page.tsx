@@ -10,6 +10,7 @@ import { dict } from "@/lib/i18n";
 import { courseGrading, listStandards } from "@/lib/standards";
 import { alignedStandards, levelLabel, levelWords, topLevel } from "@/lib/standards-math";
 import { TopBar } from "@/components/TopBar";
+import { When } from "@/components/When";
 import { ClassHeader } from "@/components/ClassHeader";
 import GradeDesk, { type DeskStandards, type DeskStudent } from "@/components/GradeDesk";
 import { placements } from "@/lib/lti-dl";
@@ -88,9 +89,11 @@ export default async function GradePage({ params, searchParams }: {
       <TopBar crumbs={<><Link href={`/assignments/${a.id}`}>{a.title}</Link></>} below={<ClassHeader course={course} d={d} />} />
       <main className="page stack">
         {/* Sorted by group on a group assignment, so a group's members sit together. */}
-        <div className="row">
-          <h1 style={{ fontSize: 30 }} className="grow">{a.title}</h1>
-          <span className="muted">{a.points} {d.pts}</span>
+        <div className="row gd-head">
+          <div className="grow">
+            <p className="label" style={{ margin: 0 }}><span className="shape s-tri" aria-hidden="true" /> {course.name}{a.dueAt && <> · {d.due} <When iso={a.dueAt} lang={L} /></>} · {a.points} {d.pts}</p>
+            <h1>{a.title}</h1>
+          </div>
           {a.kind === "quiz" && <Link className="btn" href={`/assignments/${a.id}/results`}>{d.quizResults}</Link>}
           <Link className="btn" href={`/courses/${course.id}/gradebook`}>{d.gradebook}</Link>
           {a.kind === "online" && <a className="btn" href={`/api/assignments/${a.id}/download`} download>⬇ {d.zipAll}</a>}

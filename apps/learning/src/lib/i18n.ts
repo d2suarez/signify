@@ -2238,6 +2238,8 @@ const en = {
   hiWhere: "Where your work is",
   hiWhatToDo: "What to do",
   hiYourWork: "Your work",
+  gqTotal: "{n} pieces of work to grade",
+  gqTotalOne: "1 piece of work to grade",
 };
 
 export type Key = keyof typeof en;
@@ -4459,6 +4461,8 @@ const es: Partial<Record<Key, string>> = {
   hiWhere: "Dónde está tu trabajo",
   hiWhatToDo: "Qué hacer",
   hiYourWork: "Tu trabajo",
+  gqTotal: "{n} trabajos por calificar",
+  gqTotalOne: "1 trabajo por calificar",
 };
 
 const dicts = { en, es } as const;

@@ -1488,3 +1488,18 @@ html[data-contrast="high"] .wk-work { border: 2px solid var(--ink); }
 .hi-rubric[open] > summary { margin-bottom: 8px; }
 html[data-contrast="high"] .hi-steps li { border: 2px solid var(--ink); }
 @media (max-width: 560px) { .hi-head h1 { font-size: 28px; } .hi-steps li { flex-basis: 40%; } }
+
+/* ---------- Grading queue (Phase 4e, /grading) ---------- */
+.gq-page { max-width: 960px; }
+.gq-total { margin: 0; font-size: 16px; }
+.gq-class { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; }
+.gq-class-head { gap: 12px; align-items: center; flex-wrap: wrap; }
+.gq-class-head h2 { font-size: 22px; min-width: 0; }
+.gq-class-head h2 a { color: var(--ink); text-decoration: none; }
+.gq-class-head h2 a:hover { text-decoration: underline; }
+.grading-title .shape { width: 12px; height: 12px; display: inline-block; vertical-align: baseline; margin-right: 2px; }
+.gd-head { flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
+.gd-head .grow { flex: 1 1 320px; min-width: 0; }
+.gd-head h1 { font-size: 30px; margin-top: 2px; }
+.gd-head .label .shape { width: 10px; height: 10px; display: inline-block; }
+.grading-row > .grow { flex: 1 1 220px; }
