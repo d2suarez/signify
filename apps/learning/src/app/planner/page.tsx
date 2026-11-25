@@ -37,7 +37,7 @@ export default async function PlannerPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+      <TopBar />
       <main className="page page-wide stack">
         <div className="row">
           <div className="grow">

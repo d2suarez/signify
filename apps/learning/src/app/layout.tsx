@@ -32,8 +32,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     // The person's reading supports, on the first paint (globals.css reads them).
     <html lang={L} {...prefsAttrs(await myPrefs())}>
       <body>
-        {/* To do and the person's Desk tools on the left of the normal pages (src/components/rail). */}
-        <RailShell d={railDict(dict(L))} lang={L} signedIn={!!me}>{children}</RailShell>
+        {/* The person's Desk tools, in a drawer from the left of the normal pages (src/components/rail). Not for parents. */}
+        <RailShell d={railDict(dict(L))} lang={L} signedIn={!!me} tools={!!me && me.role !== "guardian"}
+          label={me?.role === "student" ? dict(L).wgTools : dict(L).navDeskTools}>{children}</RailShell>
         {/* The Signify app switcher and "Report a problem", shared by every app. */}
         <Script src="/vendor/signify-switcher.js" strategy="afterInteractive" />
       </body>

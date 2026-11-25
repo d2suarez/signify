@@ -42,7 +42,7 @@ export default async function ReadLesson({ params }: { params: Promise<{ id: str
   if (!teacher && (course.role !== "student" || lesson.studentView === "hidden" || !lesson.studentView)) notFound();
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} />} />
+      <TopBar below={<ClassHeader course={course} d={d} />} />
       <main className="page stack" style={{ maxWidth: 900 }}>
         <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
           <div style={{ flex: "1 1 16em", minWidth: 0 }}>

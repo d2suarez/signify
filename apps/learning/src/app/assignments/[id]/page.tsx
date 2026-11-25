@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { ltiToolMode } from "@/lib/lti-switch";
 import { isParts, partsScore } from "@/lib/rubric";
 import { assignmentPenalties } from "@/lib/gradebook";
@@ -54,7 +53,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
   if (!access) notFound();
   const { me, course, assignment: a } = access;
   const c = ctx(me);
-  const crumbs = <Link href="/">{d.myCourses}</Link>;
+  const crumbs = null;
   const below = <ClassHeader course={course} d={d} />;
 
   if (course.role === "teacher") {

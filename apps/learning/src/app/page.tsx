@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { ltiToolMode } from "@/lib/lti-switch";
 import { noteTeacherName } from "@/lib/school-plans";
 import { requireMe, myClasses, myChildren } from "@/lib/auth";
 import { myCourses } from "@/lib/courses";
@@ -20,14 +19,15 @@ import { todayIn } from "@/lib/planner";
 import { SCHOOL_TZ } from "@/lib/school-grading";
 import { TodoPanel } from "@/components/Todo";
 import { LiveJoin } from "@/components/LiveJoin";
+import { NowStrip } from "@/components/NowStrip";
+import { nowFor } from "@/lib/now";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Home: updates down the middle (write one at the top), what needs doing on
- * the left (in the left rail with the person's tools on wide screens),
- * classes and clubs on the right. On a narrow screen: to do, updates, then
- * classes (the rail with the tools comes after).
+ * Home: the Now strip, then updates down the middle (write one at the top),
+ * what needs doing on the left, classes and clubs on the right. On a narrow
+ * screen: to do, updates, then classes. Desk tools are in the drawer.
  */
 export default async function Home() {
   const me = await requireMe();
@@ -51,7 +51,7 @@ export default async function Home() {
   const viewer = await updatesViewer();
   const now = new Date();
   const ownClasses = classes.filter((k) => k.role === "student");
-  const [updates, setup, toAnswer, tTasks, sTasks] = await Promise.all([
+  const [updates, setup, toAnswer, tTasks, sTasks, now_] = await Promise.all([
     viewer ? feed(viewer, {}, 20) : Promise.resolve([]),
     viewer ? composerSetup(viewer, courses, d.updWholeSchool) : Promise.resolve(null),
     teaching.length > 0 || isSchoolAdmin(me) ? requestsToAnswer({ ...ctx(me), admin: isSchoolAdmin(me) }) : Promise.resolve([]),
@@ -66,23 +66,15 @@ export default async function Home() {
         studentTasks(await studentWork(ctx(me), p.classes, p.id, now), now, 14, p.name ? { id: p.id, name: p.name } : undefined)));
       return { overdue: each.flatMap((t) => t.overdue) as StudentTask[], upcoming: each.flatMap((t) => t.upcoming) as StudentTask[] };
     })(),
+    nowFor(me.tenantId, courses, todayIn(SCHOOL_TZ)),
   ]);
 
+  // Planner, This week, the school's weekly plans, attendance (admins) and
+  // every school setting are in the top bar now (one entry point each).
   const buttons = [
-    (learning.length > 0 || isParent) && <Link key="w" className="btn btn-sm" href="/week">{d.thisWeek}</Link>,
-    teaching.length > 0 && <Link key="p" className="btn btn-sm" href="/planner">{d.planner}</Link>,
-    // No "Courses" button here: the Courses drawer in the top bar and the class list already lead there (Desmond, 2026-11-23).
     (teaching.length > 0 || isSchoolAdmin(me)) && <Link key="s" className="btn btn-sm" href="/standards">{d.standardsLibrary}</Link>,
-    isSchoolAdmin(me) && <Link key="sp" className="btn btn-sm" href="/school/plans">{d.spTitle}</Link>,
-    // Attendance: a teacher picks a class and is on today's attendance (Desmond, 2026-11-23); an admin who doesn't teach gets the school's.
-    (courses.some((c) => c.role === "teacher") || isSchoolAdmin(me)) &&
-      <Link key="att" className="btn btn-sm" href={courses.some((c) => c.role === "teacher") ? "/attendance" : "/school/attendance"}>{d.attSchoolTitle}</Link>,
-    isSchoolAdmin(me) && <a key="pe" className="btn btn-sm" href="/school/periods">{d.periods}</a>,
-    isSchoolAdmin(me) && <a key="g" className="btn btn-sm" href="/school/grading">{d.gradingSetupLink}</a>,
-    // Schoology (tool mode) only while it is on (src/lib/lti-switch.ts); outside tools always.
-    isSchoolAdmin(me) && ltiToolMode() && <a key="l" className="btn btn-sm" href="/school/lti">{d.ltiTitle}</a>,
-    isSchoolAdmin(me) && <a key="ot" className="btn btn-sm" href="/school/tools">{d.toolsTitle}</a>,
-    isSchoolAdmin(me) && <a key="wg" className="btn btn-sm" href="/school/widgets">{d.wgSchoolLink}</a>,
+    // Attendance: a teacher picks a class and is on today's attendance (Desmond, 2026-11-23).
+    courses.some((c) => c.role === "teacher") && <Link key="att" className="btn btn-sm" href="/attendance">{d.attSchoolTitle}</Link>,
   ].filter(Boolean);
 
   const ClassLink = ({ c, sub }: { c: (typeof courses)[number]; sub?: string }) => {
@@ -105,7 +97,7 @@ export default async function Home() {
 
   return (
     <>
-      <TopBar crumbs={<span>{me.tenantName || me.name}</span>} right={<span className="muted" style={{ fontSize: 14 }}>{me.name}</span>} />
+      <TopBar right={<span className="muted top-name">{me.name}</span>} />
       <main className="page page-wide home">
         <div className="row home-top">
           {/* The word "Home" isn't shown (Desmond, 2026-11-23); screen readers still get the page's heading. */}
@@ -113,6 +105,8 @@ export default async function Home() {
           {!onlyParent && <span className="grow" />}
           {buttons.length > 0 && <nav className="row" aria-label={d.homeTools} style={{ gap: 6 }}>{buttons}</nav>}
         </div>
+        {/* The slim Now strip (a class is live) or Up next (today's next planned lesson). */}
+        {!onlyParent && <NowStrip now={now_} d={d} />}
         {!ok && (
           <div className="notice notice-bad" role="alert">
             {d.classesFailed} <a href="/">{d.tryAgain}</a>
@@ -120,7 +114,7 @@ export default async function Home() {
         )}
 
         <div className="home-grid">
-          {/* On wide screens To do is in the left rail (with the person's tools); here only on narrow ones. */}
+          {/* To do lives on home only (the redesign): counts here, not in the top bar. */}
           <aside className="home-todo stack" aria-label={d.todoTitle}>
             <TodoPanel teacher={tTasks} student={sTasks} d={d} L={L} />
           </aside>

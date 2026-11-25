@@ -43,7 +43,7 @@ export default async function GradebookPage({ params, searchParams }: {
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="gradebook" />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="gradebook" />} />
       <main className="page page-wide stack">
         <div className="row" style={{ alignItems: "flex-end" }}>
           <div className="grow" style={{ flex: 1 }}>

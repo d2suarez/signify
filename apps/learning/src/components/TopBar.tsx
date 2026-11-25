@@ -1,14 +1,20 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { readMe } from "@/lib/auth";
-import { lang, myPrefs } from "@/lib/access";
+import { readMe, myClasses } from "@/lib/auth";
+import { lang, myPrefs, isSchoolAdmin } from "@/lib/access";
+import { roleInClass } from "@/lib/courses";
 import { dict } from "@/lib/i18n";
+import { navFor, SCHOOL_SETTINGS } from "@/lib/nav";
+import { ltiToolMode } from "@/lib/lti-switch";
 import Supports from "./Supports";
 import CourseDrawer, { type DrawerWords } from "./CourseDrawer";
+import { MainNav, SchoolSettingsMenu, type NavWords } from "./MainNav";
 
 const DRAWER_KEYS = ["cdButton", "cdTitle", "cdHint", "cdFilter", "cdNoMatch", "cdLoading", "cdFailed", "cdHere", "cdGoHome", "close", "tryAgain",
   "teaching", "learning", "clubsTitle", "yourChildren", "seeAllWork", "liveNow", "joinLive", "liveNowJoin", "covering", "clubSponsors", "clubLabel",
   "noCourses", "childrenFailed"] as const;
+const NAV_KEYS = ["navMain", "navNow", "navNowLive", "navNowLiveTitle", "navNowQuietTitle", "navNowNothing", "navNowToday", "navNowRecent",
+  "navNowPresent", "navNowJoin", "navNowOpen", "navNowOpenLesson", "navNowLiveSub", "navNowSlide", "navSettings", "cdLoading", "cdFailed", "tryAgain"] as const;
 
 export function Marks() {
   return (
@@ -21,28 +27,48 @@ export function Marks() {
   );
 }
 
-/** `below` sits under the bar and stays with it (the preview banner). */
+/**
+ * One top bar on every page (the redesign): the role's tabs on the left
+ * (Now, Home, Planner, Grading for a teacher; see lib/nav.ts), My classes,
+ * reading supports and, for admins, School settings on the right. `crumbs`
+ * (where a page is deeper than its tab) sit in a slim line under the bar.
+ * `below` sits under the bar and stays with it (the class header, the
+ * preview banner).
+ */
 export async function TopBar({ crumbs, right, below }: { crumbs?: ReactNode; right?: ReactNode; below?: ReactNode }) {
-  // Reading supports are on every signed-in page, so a student never has to hunt for them.
   const me = await readMe();
   const d = dict(await lang());
   const supports = me ? <Supports initial={await myPrefs()} d={d} /> : null;
+  let nav = null;
+  if (me) {
+    const { classes } = await myClasses();
+    const roles = new Set(classes.map(roleInClass));
+    nav = navFor({ teaches: roles.has("teacher"), learns: roles.has("student"), parent: me.role === "guardian", admin: isSchoolAdmin(me) });
+  }
+  const settings = nav?.settings
+    ? [...SCHOOL_SETTINGS, ...(ltiToolMode() ? [{ href: "/school/lti", word: "ltiTitle" as const }] : [])].map((s) => ({ href: s.href, text: d[s.word] }))
+    : [];
   return (
     <header className="top">
       <div className="top-in">
-        {/* Every class, club and child, from any page (asked for when it opens). */}
-        {me && <CourseDrawer w={Object.fromEntries(DRAWER_KEYS.map((k) => [k, d[k]])) as DrawerWords} />}
         <Link href="/" className="brand">
           <Marks />
-          <span className="brand-name">Signify Learning</span>
+          <span className="brand-name">Learning</span>
+          <span className="sr-only">Signify Learning</span>
         </Link>
-        {crumbs ? <nav className="crumbs" aria-label={d.whereYouAre}>{crumbs}</nav> : null}
+        {nav && (
+          <MainNav tabs={nav.tabs} now={nav.now}
+            w={Object.fromEntries(NAV_KEYS.map((k) => [k, d[k]])) as NavWords}
+            words={Object.fromEntries(nav.tabs.map((t) => [t.word, d[t.word]]))} />
+        )}
         <span className="spacer" />
-        {/* On narrow screens the rail is below the page; this goes straight to it (hidden where there's no rail). */}
-        {me && <a className="btn btn-sm rail-jump" href="#rail" aria-label={d.wgJump}>{d.wgTools} ↓</a>}
+        {/* Every class, club and child, from any page (asked for when it opens). */}
+        {me && <CourseDrawer w={Object.fromEntries(DRAWER_KEYS.map((k) => [k, d[k]])) as DrawerWords} />}
+        {settings.length > 0 && <SchoolSettingsMenu label={d.navSettings} links={settings} />}
         {supports}
         {right}
       </div>
+      {crumbs ? <div className="top-crumbs"><nav className="crumbs" aria-label={d.whereYouAre}>{crumbs}</nav></div> : null}
       {below}
     </header>
   );

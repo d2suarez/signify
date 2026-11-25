@@ -49,7 +49,7 @@ export default async function LtiPage({ searchParams }: { searchParams: Promise<
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {me.tenantName}</>} />
+      <TopBar />
       <main className="page stack" style={{ maxWidth: 820 }}>
         <h1 style={{ fontSize: 34 }}>{d.ltiTitle}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.ltiHint}</p>

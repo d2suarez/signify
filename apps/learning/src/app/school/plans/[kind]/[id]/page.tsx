@@ -28,7 +28,7 @@ export default async function PrincipalMaterialPage({ params }: { params: Promis
   if (!v) notFound();
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · <Link href="/school/plans">{d.spTitle}</Link></>} />
+      <TopBar crumbs={<><Link href="/school/plans">{d.spTitle}</Link></>} />
       <main className="page stack" style={{ maxWidth: 860 }}>
         <div>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>

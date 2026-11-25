@@ -53,7 +53,7 @@ export default async function MaterialPage({ params, searchParams }: { params: P
   const folder = r.unitId ? (await listUnits(who, course.id)).find((u) => u.id === r.unitId) : null;
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} />} />
+      <TopBar below={<ClassHeader course={course} d={d} />} />
       <main className="page stack" style={{ maxWidth: 900 }}>
         <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap", gap: 10 }}>
           <div style={{ flex: "1 1 16em", minWidth: 0 }}>

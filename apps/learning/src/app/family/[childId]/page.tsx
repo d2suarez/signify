@@ -26,7 +26,7 @@ export default async function ChildPage({ params }: { params: Promise<{ childId:
   if (!ok) {
     return (
       <>
-        <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+        <TopBar />
         <main className="page stack">
           <div className="notice notice-bad" role="alert">{d.childrenFailed} <a href={`/family/${childId}`}>{d.tryAgain}</a></div>
         </main>

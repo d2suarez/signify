@@ -54,7 +54,7 @@ export default async function GroupSetPage({ params }: { params: Promise<{ id: s
   const { ok, students } = await studentsOf(access);
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · <Link href={`/courses/${course.id}/groups`}>{d.grpTitle}</Link></>} below={<ClassHeader course={course} d={d} />} />
+      <TopBar crumbs={<><Link href={`/courses/${course.id}/groups`}>{d.grpTitle}</Link></>} below={<ClassHeader course={course} d={d} />} />
       <main className="page stack">
         {!ok && <p className="notice" role="alert">{d.grpRosterFailed}</p>}
         <GroupsEditor courseId={course.id} initial={set} people={ok ? students.map((s) => ({ id: s.id, name: s.name })) : null} d={d} />

@@ -85,7 +85,7 @@ export default async function GradePage({ params, searchParams }: {
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · <Link href={`/assignments/${a.id}`}>{a.title}</Link></>} below={<ClassHeader course={course} d={d} />} />
+      <TopBar crumbs={<><Link href={`/assignments/${a.id}`}>{a.title}</Link></>} below={<ClassHeader course={course} d={d} />} />
       <main className="page stack">
         {/* Sorted by group on a group assignment, so a group's members sit together. */}
         <div className="row">

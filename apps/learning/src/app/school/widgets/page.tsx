@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireMe } from "@/lib/auth";
 import { isSchoolAdmin, lang } from "@/lib/access";
 import { dict } from "@/lib/i18n";
@@ -19,7 +18,7 @@ export default async function SchoolWidgetsPage() {
   const names = (k: string[]) => (k.length ? k.map((x) => (d as Record<string, string>)[`wg_${x}`] ?? x).join(", ") : d.wgEmptyList);
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {me.tenantName}</>} />
+      <TopBar />
       <main className="page stack" style={{ maxWidth: 900 }}>
         <h1 style={{ fontSize: 34 }}>{d.wgSchoolTitle}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.wgSchoolHint}</p>

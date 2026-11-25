@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { courseAccess, lang } from "@/lib/access";
 import { requireMe } from "@/lib/auth";
@@ -22,7 +21,7 @@ export default async function MyAttendancePage({ params }: { params: Promise<{ i
   const a = (await studentAttendance(me.tenantId, [course.id], me.id)).get(course.id)!;
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} />} />
+      <TopBar below={<ClassHeader course={course} d={d} />} />
       <main className="page stack" style={{ maxWidth: 720 }}>
         <h1 style={{ fontSize: 30 }}>{d.attMine}</h1>
         <section className="card"><AttendanceSummary a={a} d={d} L={L} /></section>

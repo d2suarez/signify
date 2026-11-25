@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import type { Dict, Lang } from "@/lib/i18n";
 import type { RailData } from "@/lib/rail";
 import type { WidgetKind } from "@/lib/widgets";
-import { TodoPanel } from "../Todo";
 import { KindList } from "./KindList";
 import { DeskFrame, DeskMark } from "./DeskFrame";
 import { DESK_ORIGIN } from "@/lib/desk";
@@ -27,35 +26,71 @@ const NO_RAIL = [
 ];
 export const hasRail = (path: string) => !NO_RAIL.some((re) => re.test(path));
 
-/** Wraps every page: the page, then the rail (shown on the left on wide screens, below the page on narrow ones). */
-export function RailShell({ children, d, lang, signedIn }: { children: ReactNode; d: Dict; lang: Lang; signedIn: boolean }) {
+/**
+ * Wraps every page: the page, then the Desk tools drawer (the redesign: a
+ * tab on the left edge slides the person's tools out over the page, on
+ * every page that has them). The drawer's insides load on its first open
+ * and then stay mounted while it is closed, so a running Desk timer keeps
+ * going from page to page. To do is on home only now.
+ */
+export function RailShell({ children, d, lang, signedIn, tools, label }: { children: ReactNode; d: Dict; lang: Lang; signedIn: boolean; tools: boolean; label: string }) {
   const path = usePathname() || "/";
-  const on = signedIn && hasRail(path);
+  const on = signedIn && tools && hasRail(path);
   return (
     <div className={`shell ${on ? "has-rail" : ""}`}>
       {children}
-      {on && <Rail d={d} lang={lang} path={path} />}
+      {on && <ToolsDrawer d={d} lang={lang} path={path} label={label} />}
     </div>
   );
 }
 
-function Rail({ d, lang, path }: { d: Dict; lang: Lang; path: string }) {
+function ToolsDrawer({ d, lang, path, label }: { d: Dict; lang: Lang; path: string; label: string }) {
+  const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const tab = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLElement>(null);
+  const close = useCallback((focusTab: boolean) => { setOpen(false); if (focusTab) tab.current?.focus(); }, []);
+  // A new page closes it (the tools stay loaded).
+  useEffect(() => { setOpen(false); }, [path]);
+  useEffect(() => {
+    if (!open) return;
+    panel.current?.querySelector<HTMLElement>(".tools-close")?.focus();
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") close(true); };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, [open, close]);
+  return (
+    <>
+      <button ref={tab} type="button" className="tools-tab" aria-expanded={open} aria-controls="rail"
+        onClick={() => { setMounted(true); setOpen(!open); }}>
+        <span className="marks marks-sm" aria-hidden="true">
+          <span className="shape s-circle" /><span className="shape s-square" /><span className="shape s-tri" /><span className="shape s-arch" />
+        </span>
+        <span className="tools-tab-word">{label}</span>
+      </button>
+      {open && <div className="tools-scrim" aria-hidden="true" onClick={() => close(false)} />}
+      <aside ref={panel} className={`rail tools-drawer${open ? " is-open" : ""}`} id="rail" aria-label={label} inert={!open} aria-hidden={!open}>
+        <div className="row" style={{ gap: 8 }}>
+          <h2 className="label grow">{label}</h2>
+          <button type="button" className="btn btn-sm tools-close" onClick={() => close(true)}>{d.close}</button>
+        </div>
+        {mounted && <Rail d={d} lang={lang} path={path} />}
+      </aside>
+    </>
+  );
+}
+
+function Rail({ d, path }: { d: Dict; lang: Lang; path: string }) {
   const [data, setData] = useState<RailData | null>(null);
-  const [todo, setTodo] = useState<RailData["todo"]>(undefined);
   const [failed, setFailed] = useState(false);
   const [editing, setEditing] = useState(false);
   const [saveBad, setSaveBad] = useState(false);
-  const todoAt = useRef(0);
 
   const load = useCallback(async (p: string) => {
-    // To do is the same on every page; ask for it again at most once a minute (and always on home).
-    const wantTodo = p === "/" || Date.now() - todoAt.current > 60_000;
     try {
-      const res = await fetch(`/api/rail?path=${encodeURIComponent(p)}${wantTodo ? "&todo=1" : ""}`, { cache: "no-store" });
+      const res = await fetch(`/api/rail?path=${encodeURIComponent(p)}`, { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
-      const j = (await res.json()) as RailData;
-      setData(j);
-      if (j.todo) { setTodo(j.todo); todoAt.current = Date.now(); }
+      setData((await res.json()) as RailData);
       setFailed(false);
     } catch { setFailed(true); }
   }, []);
@@ -77,21 +112,12 @@ function Rail({ d, lang, path }: { d: Dict; lang: Lang; path: string }) {
     setData((cur) => (cur && cur.context === before.context ? { ...cur, ...j } : cur));
   };
 
-  const isHome = path === "/";
   const teacherHere = data?.course?.role === "teacher";
 
   return (
-    <aside className="rail" id="rail" aria-label={d.wgRail} data-home={isHome ? "" : undefined}>
-      {todo ? <TodoPanel teacher={todo.teacher} student={todo.student} d={d} L={lang} headingId="rail-todo-title" /> : (
-        <section className="card side-card todo" aria-labelledby="rail-todo-wait">
-          <h2 id="rail-todo-wait" className="label">{d.todoTitle}</h2>
-          <p className="muted todo-empty">{failed ? <>{d.wgFailed} <button type="button" className="btn btn-sm" onClick={() => load(path)}>{d.tryAgain}</button></> : d.wgLoading}</p>
-        </section>
-      )}
-
-      <section className="card side-card rail-tools" aria-labelledby="rail-tools-title">
+      <section className="rail-tools stack" aria-label={d.wgTools} style={{ gap: 8 }}>
         <div className="row" style={{ gap: 8 }}>
-          <h2 id="rail-tools-title" className="label grow">{d.wgTools}</h2>
+          <span className="grow" />
           <a className="btn btn-sm desk-link" href={`${DESK_ORIGIN}/`} target="_blank" rel="noopener" aria-label={d.wgOpenDesk} title={d.wgOpenDesk}>
             <DeskMark />
           </a>
@@ -127,7 +153,6 @@ function Rail({ d, lang, path }: { d: Dict; lang: Lang; path: string }) {
           <DeskFrame d={d} kinds={data.widgets} idClassId={data.course?.idClassId ?? null} hidden={editing} />
         )}
       </section>
-    </aside>
   );
 }
 

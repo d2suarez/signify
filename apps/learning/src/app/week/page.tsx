@@ -41,7 +41,7 @@ export default async function WeekPage() {
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+      <TopBar />
       <main className="page stack">
         <div>
           <h1 style={{ fontSize: 34 }}>{d.thisWeek}</h1>

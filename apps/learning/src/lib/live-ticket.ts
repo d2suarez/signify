@@ -42,3 +42,10 @@ export function liveJoinHref(courseId: string, role: "teacher" | "student"): str
   if (!lesson) return null;
   return role === "teacher" ? `/lessons/${lesson}/present` : `/courses/${courseId}/live`;
 }
+
+/** Where the live lesson is in a course right now (slide index from 0, slide count), or null. */
+export function liveProgress(courseId: string): { lessonId: string; index: number; count: number } | null {
+  const sessions = (globalThis as unknown as { __learningLive?: Map<string, LiveSession> }).__learningLive;
+  const s = sessions?.get(courseId);
+  return s ? { lessonId: s.lessonId, index: s.index, count: s.count } : null;
+}

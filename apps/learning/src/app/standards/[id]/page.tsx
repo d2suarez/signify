@@ -72,7 +72,7 @@ export default async function FrameworkPage({ params, searchParams }: { params: 
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · <Link href="/standards">{d.standardsLibrary}</Link></>} />
+      <TopBar crumbs={<><Link href="/standards">{d.standardsLibrary}</Link></>} />
       <main className="page stack" style={{ maxWidth: 1000 }}>
         <h1 style={{ fontSize: 30 }} lang={f.language}>{f.title}</h1>
         {f.archived && <p className="notice">{d.stdArchivedSet}</p>}

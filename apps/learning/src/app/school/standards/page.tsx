@@ -65,7 +65,7 @@ export default async function SchoolStandardsPage({ searchParams }: { searchPara
   if (!admin) {
     return (
       <>
-        <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {me.tenantName}</>} />
+        <TopBar />
         <main className="page stack" style={{ maxWidth: 760 }}><h1 style={{ fontSize: 34 }}>{d.schoolStandards}</h1><p className="notice">{d.onlyAdmins}</p></main>
       </>
     );
@@ -86,7 +86,7 @@ export default async function SchoolStandardsPage({ searchParams }: { searchPara
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {me.tenantName}</>} />
+      <TopBar />
       <main className="page stack" style={{ maxWidth: 900 }}>
         <div className="row">
           <h1 style={{ fontSize: 34 }} className="grow">{d.schoolStandards}</h1>

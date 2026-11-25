@@ -27,7 +27,7 @@ export default async function PreviewIndex({ searchParams }: { searchParams: Pro
   const parents = shown.filter((p) => !p.mock && p.kind === "parent");
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+      <TopBar />
       <main className="page stack" style={{ maxWidth: 860 }}>
         <h1 style={{ fontSize: 34 }}>{d.previewTitle}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.previewIntro}</p>

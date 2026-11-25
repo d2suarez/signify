@@ -60,7 +60,7 @@ export default async function GroupsPage({ params, searchParams }: {
   const access = await courseAccess(id);
   if (!access) notFound();
   const { me, course } = access;
-  const crumbs = <Link href="/">{d.myCourses}</Link>;
+  const crumbs = null;
   const below = <ClassHeader course={course} d={d} />;
 
   if (course.role !== "teacher") {

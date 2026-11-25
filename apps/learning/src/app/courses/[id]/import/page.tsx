@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
@@ -35,7 +34,7 @@ export default async function ImportPage({ params }: { params: Promise<{ id: str
   const past = await listImports(ctx(access.me), course.id);
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="settings" />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="settings" />} />
       <main className="page stack" style={{ maxWidth: 860 }}>
         <h1 style={{ fontSize: 34 }}>{d.importCourse}</h1>
         <ImportCourse courseId={course.id} courseName={course.name} maxBytes={MAX_UPLOAD} d={d} />

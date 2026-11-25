@@ -20,7 +20,7 @@ export default async function CatalogPage() {
   const [courses, toAnswer, granted] = await Promise.all([myCatalog(c), requestsToAnswer(c), grantedShares(c)]);
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+      <TopBar />
       <main className="page stack">
         <h1 style={{ fontSize: 34 }}>{d.secCatalogTitle}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.secCatalogHint}</p>

@@ -166,7 +166,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
     // A club as a member sees it: its updates and dates. No grades, no work.
     return (
       <>
-        <TopBar crumbs={<Link href="/">{dict(L).myCourses}</Link>} below={<ClassHeader course={access.course} d={dict(L)} tab="plan" heading />} />
+        <TopBar below={<ClassHeader course={access.course} d={dict(L)} tab="plan" heading />} />
         <main className="page stack">
           {await updatesSection(false)}
           <ClubEvents courseId={access.course.id} events={events!} sponsor={false} L={L} d={dict(L)} />
@@ -177,7 +177,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   if (access.course.role === "student") {
     return (
       <>
-        <TopBar crumbs={<Link href="/">{dict(L).myCourses}</Link>} below={<ClassHeader course={access.course} d={dict(L)} tab="plan" heading />} />
+        <TopBar below={<ClassHeader course={access.course} d={dict(L)} tab="plan" heading />} />
         <main className="page stack">
           <StudentCourse course={access.course} c={ctx(access.me)} person={{ id: access.me.id, name: access.me.name }} L={L} updates={await updatesSection(false)} />
         </main>
@@ -315,7 +315,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="plan" heading />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="plan" heading />} />
       <main className="page stack">
         <div className="row" style={{ alignItems: "center", flexWrap: "wrap", gap: 12 }}>
           <div style={{ flex: "1 1 16em", minWidth: 0 }}>

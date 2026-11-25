@@ -60,7 +60,7 @@ export default async function LaunchPage({ params, searchParams }: {
   if (placed !== undefined) {
     return (
       <>
-        <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+        <TopBar />
         <main className="page stack" style={{ maxWidth: 640 }}>
           <h1 style={{ fontSize: 30 }}>{d.ltiDlTitle}</h1>
           <p className="notice" role="status">{Number(placed) > 0 ? d.ltiDlDone : d.ltiDlDoneNone}</p>
@@ -79,7 +79,7 @@ export default async function LaunchPage({ params, searchParams }: {
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+      <TopBar />
       <main className="page stack" style={{ maxWidth: 640 }}>
         <h1 style={{ fontSize: 30 }}>{r.kind === "error" ? d.ltiRefusedTitle : r.kind === "deepLink" ? d.ltiDlTitle : r.launch.contextTitle || d.ltiFromSchoology}</h1>
         {e && <p className="notice" role="alert">{d[e as Key] ?? d.ltiBadToken}</p>}

@@ -71,7 +71,7 @@ export default async function SettingsPage({ params, searchParams }: {
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="settings" heading />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="settings" heading />} />
       <main className="page stack" style={{ maxWidth: 860 }}>
         <section className="card stack" aria-labelledby="cp-title" style={{ gap: 10 }} id="picture">
           <h2 id="cp-title" className="label">{d.cpTitle}</h2>

@@ -24,7 +24,7 @@ export default async function SchoolPlansPage({ searchParams }: { searchParams: 
   const L = await lang();
   const d = dict(L);
   const { week, teacher } = await searchParams;
-  const crumbs = <><Link href="/">{d.myCourses}</Link> · {me.tenantName}</>;
+  const crumbs = null;
   if (!isSchoolAdmin(me)) {
     return (
       <>

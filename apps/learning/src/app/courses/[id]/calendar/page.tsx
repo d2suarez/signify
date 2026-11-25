@@ -48,7 +48,7 @@ export default async function CalendarPage({ params, searchParams }: { params: P
   ];
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="calendar" heading />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="calendar" heading />} />
       <main className="page stack">
         {teacher && course.kind !== "club" && (
           <p style={{ margin: 0 }}>

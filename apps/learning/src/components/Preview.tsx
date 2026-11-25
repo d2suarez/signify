@@ -38,7 +38,7 @@ export function PreviewFrame({ p, d, crumbs, children }: { p: Preview; d: Dict; 
 export function PreviewFailed({ d, retry }: { d: Dict; retry: string }) {
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} />
+      <TopBar />
       <main className="page stack">
         <div className="notice notice-bad" role="alert">{d.previewFailed} <a href={retry}>{d.tryAgain}</a></div>
       </main>

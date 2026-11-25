@@ -50,7 +50,7 @@ export default async function UpdateThread({ params, searchParams }: { params: P
   );
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link>{post.courseId && <> · <Link href={`/courses/${post.courseId}`}>{post.courseName}</Link></>}</>} />
+      <TopBar crumbs={post.courseId ? <Link href={`/courses/${post.courseId}`}>{post.courseName}</Link> : undefined} />
       <main className="page stack updates-page">
         <UpdateErrorNote code={sp.updateError} d={d} />
         {setup && (

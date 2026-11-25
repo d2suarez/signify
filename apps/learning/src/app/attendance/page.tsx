@@ -32,7 +32,7 @@ export default async function TakeAttendancePage() {
   const admin = isSchoolAdmin(me);
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {d.attTitle}</>} />
+      <TopBar />
       <main className="page stack" style={{ maxWidth: 760 }}>
         <div className="row" style={{ flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
           <h1 style={{ fontSize: 34, flex: "1 1 12em", minWidth: 0 }}>{d.attHubTitle}</h1>

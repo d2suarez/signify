@@ -27,7 +27,7 @@ export default async function SchoolAttendancePage({ searchParams }: { searchPar
   const me = await requireMe();
   const L = await lang();
   const d = dict(L);
-  const crumbs = <><Link href="/">{d.myCourses}</Link> · {me.tenantName}</>;
+  const crumbs = null;
   if (!isSchoolAdmin(me)) {
     return (
       <>

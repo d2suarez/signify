@@ -22,7 +22,7 @@ export default async function SchoolGradingPage() {
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {me.tenantName} · <Link href="/school/periods">{d.periods}</Link></>} />
+      <TopBar crumbs={<><Link href="/school/periods">{d.periods}</Link></>} />
       <main className="page stack" style={{ maxWidth: 900 }}>
         <h1 style={{ fontSize: 34 }}>{d.gradingSetup}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.gradingSetupHint}</p>

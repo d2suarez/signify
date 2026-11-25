@@ -23,7 +23,7 @@ export default async function CatalogCourse({ params }: { params: Promise<{ id: 
   const open = new Set((await myCourses(me.tenantId, classes, me.id)).map((c) => c.id));
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · <Link href="/catalog">{d.secCatalogTitle}</Link></>} />
+      <TopBar crumbs={<><Link href="/catalog">{d.secCatalogTitle}</Link></>} />
       <main className="page stack">
         <div>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{course.subject}</p>

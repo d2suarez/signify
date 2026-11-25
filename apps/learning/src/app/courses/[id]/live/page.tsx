@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMe } from "@/lib/auth";
 import { courseAccess, lang } from "@/lib/access";
-import { dict, t } from "@/lib/i18n";
+import { dict } from "@/lib/i18n";
 import { signTicket } from "@/lib/live-ticket";
 import { TopBar } from "@/components/TopBar";
 import { ClassHeader } from "@/components/ClassHeader";
@@ -22,7 +21,7 @@ export default async function FollowLive({ params }: { params: Promise<{ id: str
   const ticket = signTicket({ sub: me.id, name: me.name, course: course.id, role: "student" });
   return (
     <>
-      <TopBar crumbs={<Link href="/">{t("myCourses", L)}</Link>} below={<ClassHeader course={course} d={dict(L)} tabs={false} />} />
+      <TopBar below={<ClassHeader course={course} d={dict(L)} tabs={false} />} />
       <main className="page">
         <Follower courseId={course.id} courseName={course.name} ticket={ticket} d={dict(L)} L={L} />
       </main>

@@ -88,7 +88,7 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {me.tenantName}</>} />
+      <TopBar />
       <main className="page stack" style={{ maxWidth: 760 }}>
         <h1 style={{ fontSize: 34 }}>{d.periods}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.periodsHint}</p>

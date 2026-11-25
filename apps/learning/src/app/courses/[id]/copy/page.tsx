@@ -46,7 +46,7 @@ export default async function CopyPage({ params, searchParams }: {
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} />} />
+      <TopBar below={<ClassHeader course={course} d={d} />} />
       <main className="page stack">
         <h1 style={{ fontSize: 30 }}>{fill(d.secCopyTitle, { name: course.name })}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.secCopyHint}</p>

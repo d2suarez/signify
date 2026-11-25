@@ -100,7 +100,7 @@ export default async function StandardsLibrary({ searchParams }: { searchParams:
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · {courseId ? <Link href={`/courses/${courseId}/standards`}>{course?.name}</Link> : me.tenantName}</>} />
+      <TopBar crumbs={courseId ? <Link href={`/courses/${courseId}/standards`}>{course?.name}</Link> : undefined} />
       <main className="page stack" style={{ maxWidth: 1000 }}>
         <div className="row">
           <h1 style={{ fontSize: 34 }} className="grow">{d.standardsLibrary}</h1>

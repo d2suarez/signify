@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireMe } from "@/lib/auth";
 import { lessonAccess, lang, studentsOf } from "@/lib/access";
-import { dict, t } from "@/lib/i18n";
+import { dict } from "@/lib/i18n";
 import { signTicket } from "@/lib/live-ticket";
 import { teacherBlocks } from "@/lib/lesson-assignments";
 import { TopBar } from "@/components/TopBar";
@@ -25,7 +24,7 @@ export default async function PresentLesson({ params }: { params: Promise<{ id: 
     : null;
   return (
     <>
-      <TopBar crumbs={<Link href="/">{t("myCourses", L)}</Link>} below={<ClassHeader course={course} d={dict(L)} tabs={false} />} />
+      <TopBar below={<ClassHeader course={course} d={dict(L)} tabs={false} />} />
       <main className="page">
         <Presenter
           lesson={{ id: lesson.id, title: lesson.title, version: lesson.version, blocks: await teacherBlocks(me.tenantId, course.id, lesson.blocks, lesson.id) }}

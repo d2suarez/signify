@@ -57,7 +57,7 @@ export default async function AttendancePage({ params, searchParams }: {
   const view = asView(askedView);
   const head = (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="attendance" heading />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="attendance" heading />} />
     </>
   );
   if (view !== "day") {

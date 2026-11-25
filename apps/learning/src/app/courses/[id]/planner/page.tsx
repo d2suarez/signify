@@ -33,7 +33,7 @@ export default async function ClassPlannerPage({ params, searchParams }: { param
   const range = `${new Date(`${days[0]}T12:00:00Z`).toLocaleDateString(locale, { month: "long", day: "numeric", timeZone: "UTC" })} – ${new Date(`${days[4]}T12:00:00Z`).toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}`;
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="planner" heading />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="planner" heading />} />
       <main className="page page-wide stack">
         <div className="row">
           <div className="grow">

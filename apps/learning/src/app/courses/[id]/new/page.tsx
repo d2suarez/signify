@@ -101,7 +101,7 @@ export default async function CreatePage({ params, searchParams }: {
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} />} />
+      <TopBar below={<ClassHeader course={course} d={d} />} />
       <main className="page stack" style={{ maxWidth: 860 }}>
         <div className="row" style={{ gap: 10, alignItems: "center" }}>
           <span className={`shape ${CREATE_SHAPE[what]}`} aria-hidden="true" />

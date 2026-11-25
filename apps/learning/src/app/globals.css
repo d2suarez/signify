@@ -65,6 +65,68 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .marks { display: grid; grid-template-columns: repeat(2, 10px); gap: 3px; }
 .brand-name { font-family: var(--display); font-weight: 800; font-size: 19px; letter-spacing: -0.02em; }
 .crumbs { font-size: 13px; color: var(--muted); min-width: 0; }
+.top-crumbs { max-width: 1280px; margin: -6px auto 0; padding: 0 20px 8px; }
+.top-name { font-size: 14px; }
+/* The redesign's tabs: Now, Home, Planner, Grading (lib/nav.ts). */
+.main-nav { display: flex; flex-wrap: wrap; gap: 2px; align-self: stretch; margin: -12px 0; }
+.nav-tab { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 12px; border: 0; border-bottom: 3px solid transparent; background: none;
+  font: inherit; font-weight: 700; color: var(--muted); text-decoration: none; cursor: pointer; white-space: nowrap; }
+.nav-tab:hover { color: var(--ink); }
+.nav-tab[aria-current="page"] { color: var(--ink); border-bottom-color: var(--p2); }
+.now-btn { color: var(--ink); }
+.now-dot { width: 10px; height: 10px; flex: none; border-radius: 50%; background: var(--faint); }
+.now-dot.is-live { background: var(--p1); animation: nowpulse 2.4s ease-in-out infinite; }
+.now-dot.is-white { background: #fff; width: 9px; height: 9px; }
+.now-ring { width: 9px; height: 9px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--muted); }
+@keyframes nowpulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(236,48,19,.55); } 50% { box-shadow: 0 0 0 7px rgba(236,48,19,0); } }
+.now-wrap { position: relative; display: flex; align-self: stretch; align-items: center; }
+.now-menu { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; width: min(400px, calc(100vw - 24px)); padding: 8px; border-radius: var(--r-lg);
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); display: flex; flex-direction: column; gap: 2px; }
+.now-menu[hidden] { display: none; }
+.settings-menu { left: auto; right: 0; width: min(300px, calc(100vw - 24px)); }
+.now-menu-title { margin: 0; padding: 8px 10px 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.now-menu-note { margin: 0; padding: 6px 10px 10px; font-size: 14px; }
+.now-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.now-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--r-md); }
+.now-row.is-live { background: color-mix(in srgb, var(--p2) 10%, var(--surface)); }
+.now-row .grow { flex: 1; min-width: 0; }
+.now-row .btn { min-height: 44px; flex: none; }
+.now-tile { width: 40px; height: 40px; flex: none; border-radius: var(--r-sm); background: var(--p2); color: var(--p2-ink); font: 800 18px/1 var(--display); display: grid; place-items: center; }
+.now-tile.is-quiet { background: var(--desk); color: var(--ink); }
+.now-name { display: block; line-height: 1.2; overflow-wrap: anywhere; }
+.now-sub { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.now-row.is-live .now-sub { color: var(--link); }
+.settings-btn { min-height: 44px; }
+.settings-btn.is-here { box-shadow: inset 0 -3px 0 var(--p2); }
+.settings-link { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--r-md); color: var(--ink); text-decoration: none; font-weight: 600; }
+.settings-link:hover { background: var(--desk); }
+.settings-link[aria-current="page"] { background: var(--desk); box-shadow: inset 3px 0 0 var(--p2); }
+.drawer-btn, .top .btn-sm { min-height: 44px; }
+html[data-contrast="high"] .nav-tab[aria-current="page"] { border-bottom-width: 4px; text-decoration: underline; }
+html[data-contrast="high"] .now-menu { border: 2px solid var(--ink); }
+/* Home's slim Now strip and Up next strip (components/NowStrip.tsx). */
+.now-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 12px 14px 12px 18px; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); margin-bottom: 4px; }
+.now-strip.is-live { background: var(--p2); color: var(--p2-ink); box-shadow: var(--shadow-3); }
+.now-strip-tile { width: 52px; height: 52px; flex: none; border-radius: var(--r-md); background: #fff; color: var(--p2); font: 800 26px/1 var(--display); display: grid; place-items: center; }
+.now-strip-tile.is-quiet { background: var(--p4); color: var(--p4-ink); }
+.now-strip-text { flex: 1 1 240px; min-width: 0; }
+.now-strip-eyebrow { margin: 0; display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.now-strip.is-live .now-strip-eyebrow { color: inherit; }
+.now-strip-title { margin: 2px 0 0; font-size: 24px; overflow-wrap: break-word; }
+.now-strip-lesson { font-family: var(--body); font-weight: 400; font-size: 16px; letter-spacing: 0; color: var(--muted); }
+.now-strip.is-live .now-strip-lesson { color: inherit; }
+.now-strip-slide { flex: none; padding: 4px 10px; border-radius: var(--r-pill); background: rgba(255,255,255,.18); font-size: 13px; font-weight: 700; }
+.now-strip-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.now-strip .now-strip-go { background: #fff; color: #1f4fd1; font-weight: 800; }
+.now-strip .now-strip-ghost { background: transparent; color: #fff; box-shadow: inset 0 0 0 2px #fff; }
+.now-strip-more { flex-basis: 100%; margin: 0; font-size: 13px; }
+html[data-contrast="high"] .now-strip.is-live { background: var(--ink); color: var(--bg); }
+/* Grading: the queue across classes (app/grading). */
+.grading-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.grading-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; }
+.grading-count { font: 800 30px/1 var(--display); min-width: 44px; text-align: center; padding: 8px 6px; border-radius: var(--r-md); background: var(--p3); color: var(--p3-ink); }
+.grading-title { display: block; overflow-wrap: anywhere; }
+.grading-sub { display: block; font-size: 14px; }
 .crumbs a { color: inherit; }
 .spacer { flex: 1; }
 .page { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
@@ -912,29 +974,48 @@ a.post-mat:hover { background: var(--desk); }
 .composer-note.is-bad { color: var(--bad); }
 .post-mat .grow, .post-head .grow, .post-foot .grow, .class-link .grow, .todo-item .grow, .rt-materials .grow, .composer-actions .grow, .home-top .grow, .feed-unread .grow, .home-feed .row .grow { flex: 1; min-width: 0; }
 
-/* ---------- left rail: To do + Desk tools (components/rail) ----------
-   The rail comes after the page in the document. Wide screens: a sticky
-   column on the left, beside the page (the top bar spans both). Narrow:
-   below the page, with "To do and tools" in the top bar going to it. */
-.rail { display: grid; gap: 16px; align-content: start; max-width: 1280px; margin: 0 auto; padding: 0 20px 48px; }
-.rail-jump { display: none; }
-@media (max-width: 1099px) {
-  .shell.has-rail:not(:has([data-no-rail])) .rail-jump { display: inline-flex; min-height: 44px; }
-  .rail { grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); }
-  .rail[data-home] > .todo { display: none; } /* home shows its own To do at the top */
+/* ---------- Desk tools drawer (components/rail) ----------
+   The redesign: a tab on the left edge slides the person's tools out over
+   the page. Closed, the drawer stays in the page (inert, off-screen) so a
+   running Desk timer keeps going. */
+.tools-tab { position: fixed; left: 0; top: max(240px, 42vh); z-index: 12; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 44px; padding: 14px 0;
+  border: 0; border-radius: 0 var(--r-md) var(--r-md) 0; background: var(--ink); color: var(--bg); font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: var(--shadow-3); }
+.tools-tab[aria-expanded="true"] { left: min(360px, calc(100vw - 44px)); }
+.tools-tab-word { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.marks-sm { grid-template-columns: repeat(2, 8px); }
+.marks-sm .shape { width: 8px; height: 8px; }
+.tools-drawer { position: fixed; left: 0; top: 0; bottom: 0; z-index: 13; width: min(360px, calc(100vw - 44px)); max-width: none; margin: 0; padding: 18px 18px 32px;
+  display: flex; flex-direction: column; gap: 14px; overflow-y: auto; overscroll-behavior: contain; background: var(--bg); border-right: 1px solid var(--line);
+  box-shadow: 10px 0 30px -12px rgba(32,30,29,.35); transform: translateX(-102%); visibility: hidden; transition: transform .2s var(--ease), visibility 0s linear .2s; }
+.tools-drawer.is-open { transform: none; visibility: visible; transition: transform .2s var(--ease); }
+.tools-drawer .tools-close { min-height: 44px; }
+.tools-scrim { position: fixed; inset: 0; z-index: 11; background: rgba(32,30,29,.25); }
+.shell:has([data-no-rail]) :is(.tools-tab, .tools-drawer, .tools-scrim) { display: none; }
+/* Pages leave the tab a gutter on the left. */
+@media (min-width: 700px) { .shell.has-rail .page { padding-left: max(20px, 64px); } }
+@media print { .tools-tab, .tools-drawer, .tools-scrim { display: none; } }
+/* Phones: the tab would cover the page's left edge, so it is a button in the bottom corner (the phone design's Tools sheet comes later). */
+@media (max-width: 699px) {
+  .tools-tab, .tools-tab[aria-expanded="true"] { top: auto; bottom: 14px; left: 14px; flex-direction: row; width: auto; min-height: 44px; padding: 0 14px; border-radius: var(--r-pill); }
+  .tools-tab-word { writing-mode: horizontal-tb; transform: none; }
+  html .tools-tab[aria-expanded="true"] { left: 14px; opacity: 0; pointer-events: none; } /* the drawer's own Close takes over */
+  .tools-drawer { width: min(360px, 100vw); bottom: 0; padding-bottom: 80px; }
+  html[data-size="large"] .tools-drawer { width: min(360px, calc(100vw / 1.2)); }
+  html[data-size="larger"] .tools-drawer { width: min(360px, calc(100vw / 1.45)); }
+  .main-nav { margin: 0 -4px; }
+  .nav-tab { padding: 0 8px; min-height: 44px; }
+  .top-name { display: none; }
+  .now-strip-title { font-size: 19px; }
+  .now-strip-tile { width: 44px; height: 44px; font-size: 22px; }
 }
-@media (min-width: 1100px) {
-  .shell.has-rail:not(:has([data-no-rail])) { display: grid; grid-template-columns: 300px minmax(0, 1fr); }
-  .shell.has-rail > * { grid-column: 2; min-width: 0; }
-  .shell.has-rail > .top { grid-column: 1 / -1; }
-  .shell.has-rail > .rail { grid-column: 1; grid-row: 2 / span 30; position: sticky; top: 64px; max-height: calc(100vh - 64px); overflow: auto; margin: 0; padding: 24px 4px 24px 20px; align-self: start; }
-  .shell.has-rail .home-todo { display: none; }
-  .shell.has-rail .home-grid { grid-template-columns: minmax(0, 1fr) 290px; grid-template-areas: "feed classes"; grid-template-rows: auto; }
-  .shell.has-rail .home-classes { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; padding-bottom: 4px; }
-}
-.shell:has([data-no-rail]) > .rail { display: none; }
+html[data-contrast="high"] .tools-tab { border: 2px solid var(--bg); }
 html[data-size="large"] .rail { zoom: 1.2; }
 html[data-size="larger"] .rail { zoom: 1.45; }
+/* Zoom scales the fixed drawer's width too: keep it inside the screen. */
+html[data-size="large"] .tools-drawer { width: min(360px, calc((100vw - 44px) / 1.2)); }
+html[data-size="larger"] .tools-drawer { width: min(360px, calc((100vw - 44px) / 1.45)); }
+html[data-size="large"] .tools-tab[aria-expanded="true"] { left: min(432px, calc(100vw - 44px)); }
+html[data-size="larger"] .tools-tab[aria-expanded="true"] { left: min(522px, calc(100vw - 44px)); }
 .rail .btn-sm, .kind-list .btn-sm { min-height: 44px; }
 .kind-list .icon-btn { width: 44px; height: 44px; font-size: 18px; }
 .wg-small { font-size: 13.5px; }
@@ -959,13 +1040,13 @@ html[data-size="larger"] .rail { zoom: 1.45; }
 .wg-school-list { padding: 14px 16px; box-shadow: none; border: 1px solid var(--line); }
 #rail { scroll-margin-top: 120px; }
 
-/* Courses drawer from the top bar (CourseDrawer.tsx): over the page, from the left. */
+/* My classes drawer from the top bar (CourseDrawer.tsx): over the page, from the right (its button is on the right). */
 .drawer-btn { white-space: nowrap; min-height: 44px; }
-.drawer { margin: 0; inset: 0 auto 0 0; height: 100dvh; max-height: 100dvh; width: min(380px, calc(100vw - 40px)); max-width: none; border: 0; padding: 0;
-  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); border-radius: 0 var(--r-lg) var(--r-lg) 0; overflow-y: auto; overscroll-behavior: contain; }
+.drawer { margin: 0; inset: 0 0 0 auto; height: 100dvh; max-height: 100dvh; width: min(380px, calc(100vw - 40px)); max-width: none; border: 0; padding: 0;
+  background: var(--surface); color: var(--ink); box-shadow: var(--shadow-3); border-radius: var(--r-lg) 0 0 var(--r-lg); overflow-y: auto; overscroll-behavior: contain; }
 .drawer::backdrop { background: rgba(32,30,29,.45); }
 .drawer[open] { animation: drawer-in .18s ease-out; }
-@keyframes drawer-in { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
 @media (prefers-reduced-motion: reduce) { .drawer[open] { animation: none; } }
 .drawer-in { padding: 18px 20px 28px; display: flex; flex-direction: column; gap: 14px; }
 .drawer-group { display: flex; flex-direction: column; gap: 4px; }

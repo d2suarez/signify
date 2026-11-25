@@ -68,7 +68,7 @@ export default async function CourseStandardSets({ params, searchParams }: { par
 
   return (
     <>
-      <TopBar crumbs={<><Link href="/">{d.myCourses}</Link> · <Link href={`/catalog/${course.id}`}>{course.name}</Link></>} />
+      <TopBar crumbs={<><Link href={`/catalog/${course.id}`}>{course.name}</Link></>} />
       <main className="page stack" style={{ maxWidth: 860 }}>
         <div>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.csCourseWord}</p>

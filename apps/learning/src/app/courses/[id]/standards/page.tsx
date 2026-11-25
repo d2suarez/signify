@@ -91,7 +91,7 @@ export default async function ClassStandards({ params, searchParams }: { params:
 
   return (
     <>
-      <TopBar crumbs={<Link href="/">{d.myCourses}</Link>} below={<ClassHeader course={course} d={d} tab="standards" heading />} />
+      <TopBar below={<ClassHeader course={course} d={d} tab="standards" heading />} />
       <main className="page stack" style={{ maxWidth: 1000 }}>
         <div className="row">
           {/* The class header is the title on screen; printed, the top bar is left out, so the name prints here. */}
