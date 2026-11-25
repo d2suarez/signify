@@ -104,7 +104,7 @@ export default async function GradebookPage({ params, searchParams }: {
             periodLabel={period ? period.name : d.wholeYear}
             weighted={gb.weighted}
             categories={gb.categories}
-            assignments={gb.assignments.map((a) => ({ id: a.id, title: a.title, points: a.points, categoryId: a.categoryId, dueOn: a.dueOn, published: a.published }))}
+            assignments={gb.assignments.map((a) => ({ id: a.id, title: a.title, points: a.points, categoryId: a.categoryId, dueOn: a.dueOn, published: a.published, gradesReleased: a.gradesReleased, version: a.version }))}
             rows={gb.rows.map((r) => ({ id: r.student.id, name: r.student.name, factsName: r.student.factsName, guessed: !r.student.official, cells: r.cells }))}
             noDueDate={gb.checks.noDueDate}
             uncategorized={gb.checks.uncategorized}

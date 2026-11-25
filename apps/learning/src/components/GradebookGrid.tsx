@@ -11,7 +11,8 @@ type Cell = {
   score: number | null; flag: Flag | null; comment: string; late: boolean; handedIn: boolean;
   autoDays: number | null; lateOverride: LateOverride | null;
 };
-type A = { id: string; title: string; points: number; categoryId: string | null; dueOn: string | null; published: boolean };
+type A = { id: string; title: string; points: number; categoryId: string | null; dueOn: string | null; published: boolean; gradesReleased?: boolean; version?: number };
+type Show = "all" | "missing" | "toGrade";
 type R = { id: string; name: string; factsName: string; guessed?: boolean; cells: Record<string, Cell> };
 type Cat = { id: string; name: string; weight: number; dropLowest?: number };
 
@@ -36,6 +37,12 @@ export default function GradebookGrid(props: {
   const [copied, setCopied] = useState(false);
   const [ticked, setTicked] = useState<Record<string, boolean>>({});
   const grid = useRef<HTMLTableElement>(null);
+  // Phase 4e/4g (canvas NewTeacherGradebook): which students to show, and each column's release switch.
+  const [show, setShow] = useState<Show>("all");
+  const [released, setReleased] = useState<Record<string, { on: boolean; version: number }>>(() =>
+    Object.fromEntries(assignments.map((a) => [a.id, { on: !!a.gradesReleased, version: a.version ?? 0 }])));
+  const [releasing, setReleasing] = useState<Record<string, boolean>>({});
+  const [releaseBad, setReleaseBad] = useState(false);
   const tickKey = `sl_facts_${courseId}_${periodKey}`;
   const catName = new Map(categories.map((c) => [c.id, c.name]));
 
@@ -81,6 +88,48 @@ export default function GradebookGrid(props: {
   }
   const below70 = totals.filter((t) => t.whole !== null && t.whole < 70).length;
 
+  const isMissing = (c: Cell) => c.flag === "missing" && c.score === null;
+  const isToGrade = (c: Cell) => c.handedIn && c.score === null && c.flag !== "exempt" && c.flag !== "missing";
+  const visible = rows.map((r) => show === "all" || assignments.some((a) => {
+    const c = r.cells[a.id];
+    return show === "missing" ? isMissing(c) : isToGrade(c);
+  }));
+  const counts = {
+    missing: rows.filter((r) => assignments.some((a) => isMissing(r.cells[a.id]))).length,
+    toGrade: rows.filter((r) => assignments.some((a) => isToGrade(r.cells[a.id]))).length,
+  };
+  // Only published work can be released; a draft's grades wait for it.
+  const hidden = assignments.filter((a) => a.version !== undefined && a.published && !released[a.id]?.on);
+
+  async function setRelease(a: A, on: boolean): Promise<boolean> {
+    const send = (v: number) => fetch(`/api/assignments/${a.id}`, {
+      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ baseVersion: v, gradesReleased: on }),
+    });
+    setReleasing((x) => ({ ...x, [a.id]: true }));
+    try {
+      let res = await send(released[a.id]?.version ?? 0);
+      // Saved elsewhere since this page loaded: the release switch is one field, so try again on the newest version.
+      if (res.status === 409) res = await send((await res.json()).assignment?.version ?? 0);
+      if (!res.ok) throw new Error(String(res.status));
+      const { assignment } = await res.json();
+      setReleased((x) => ({ ...x, [a.id]: { on: !!assignment.gradesReleased, version: assignment.version } }));
+      return true;
+    } catch {
+      setReleaseBad(true);
+      return false;
+    } finally {
+      setReleasing((x) => ({ ...x, [a.id]: false }));
+    }
+  }
+  async function releaseAll() {
+    setReleaseBad(false);
+    for (const a of hidden) if (!(await setRelease(a, true))) break;
+  }
+
+  const step = (ri: number, by: number) => {
+    for (let i = ri + by; i >= 0 && i < rows.length; i += by) if (visible[i]) return i;
+    return ri;
+  };
   const focusCell = (ri: number, ai: number) => {
     const el = grid.current?.querySelector<HTMLInputElement>(`input[data-r="${ri}"][data-a="${ai}"]`);
     el?.focus();
@@ -120,11 +169,11 @@ export default function GradebookGrid(props: {
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, ri: number, ai: number) => {
     if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault();
-      const to = Math.max(0, Math.min(rows.length - 1, ri + (e.key === "Enter" && e.shiftKey ? -1 : 1)));
+      const to = step(ri, e.key === "Enter" && e.shiftKey ? -1 : 1);
       // Moving saves through blur; on the last row there is nowhere to move.
       if (to === ri) commit(ri, ai); else focusCell(to, ai);
     }
-    else if (e.key === "ArrowUp") { e.preventDefault(); focusCell(Math.max(0, ri - 1), ai); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); focusCell(step(ri, -1), ai); }
     else if (e.key === "Escape") {
       const k = key(rows[ri].id, assignments[ai].id);
       setDraft((x) => { const n = { ...x }; delete n[k]; return n; });
@@ -144,6 +193,22 @@ export default function GradebookGrid(props: {
 
   return (
     <div className="gb">
+      <div className="gb-bar">
+        <nav className="seg" aria-label={d.gbShow}>
+          {(["all", "missing", "toGrade"] as Show[]).map((k) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
+              {k === "all" ? d.gbAll : k === "missing" ? `${d.gbMissingWork} (${counts.missing})` : `${d.gbHasToGrade} (${counts.toGrade})`}
+            </button>
+          ))}
+        </nav>
+      </div>
+      {hidden.length > 0 && (
+        <div className="gb-release" role="region" aria-label={d.gbReleaseRegion}>
+          <span className="grow"><b>{(hidden.length === 1 ? d.gbHiddenOne : d.gbHiddenMany).replace("{n}", String(hidden.length))}</b> <span className="muted">{d.gbHiddenWhy}</span></span>
+          <button type="button" className="btn btn-primary" onClick={releaseAll} disabled={hidden.some((a) => releasing[a.id])}>{hidden.length === 1 ? d.gbReleaseOne : d.gbReleaseAll.replace("{n}", String(hidden.length))}</button>
+        </div>
+      )}
+      {releaseBad && <p className="notice notice-bad" role="alert" style={{ margin: 0, width: "100%" }}>{d.gbReleaseFailed}</p>}
       <section className="card gb-main" aria-label={d.gradebook}>
         <div className="row" style={{ padding: "4px 4px 10px" }}>
           <p className="label">{rows.length} {d.students}</p>
@@ -167,6 +232,13 @@ export default function GradebookGrid(props: {
                     {a.categoryId && <span className="cat">{catName.get(a.categoryId)}</span>}
                     <Link href={`/assignments/${a.id}/grade`} title={a.title}>{a.title}</Link>
                     <span className="gb-pts">/{a.points}{!a.published ? ` · ${d.draft}` : ""}</span>
+                    {a.published && a.version !== undefined && (
+                      <button type="button" className={`gb-rel${released[a.id]?.on ? " is-on" : ""}`} aria-pressed={!!released[a.id]?.on} disabled={!!releasing[a.id]}
+                        aria-label={`${released[a.id]?.on ? d.gbReleased : d.gbHidden}: ${a.title}. ${released[a.id]?.on ? d.gbHideHint : d.gbReleaseHint}`}
+                        onClick={() => { setReleaseBad(false); setRelease(a, !released[a.id]?.on); }}>
+                        {released[a.id]?.on ? d.gbReleased : d.gbHiddenRelease}
+                      </button>
+                    )}
                   </th>
                 ))}
                 <th scope="col" className="gb-total">{periodLabel}</th>
@@ -178,8 +250,8 @@ export default function GradebookGrid(props: {
                 const t = totalBy.get(r.id)!;
                 const low = t.whole !== null && t.whole < 70;
                 return (
-                  <tr key={r.id} className={low ? "gb-low" : undefined}>
-                    <th scope="row" className="gb-name">{r.name}</th>
+                  <tr key={r.id} className={low ? "gb-low" : undefined} hidden={!visible[ri]}>
+                    <th scope="row" className="gb-name">{r.name}<span className="gb-name-grade">{t.whole === null ? "—" : `${t.letter} · ${t.whole}%`}</span></th>
                     {assignments.map((a, ai) => {
                       const c = r.cells[a.id];
                       const k = key(r.id, a.id);
@@ -219,6 +291,15 @@ export default function GradebookGrid(props: {
       </section>
 
       <aside className="gb-side">
+        <div className="card">
+          <p className="label">{d.gbScale}</p>
+          <p className="muted" style={{ fontSize: 13, margin: "4px 0 8px" }}>{d.gbScaleBy.replace("{band}", props.bandName)}</p>
+          <div className="gb-scale">
+            {scale.map((s, i) => (
+              <span key={s.letter}><b>{s.letter}</b> <span className="muted">{i === 0 ? `${s.min}+` : `${s.min}–${scale[i - 1].min - 1}`}</span></span>
+            ))}
+          </div>
+        </div>
         <div className="card">
           <p className="label">{d.factsTitle}</p>
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{d.factsHint}</p>
