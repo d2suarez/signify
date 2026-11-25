@@ -49,3 +49,14 @@ test("grades page: ?who= picks only one of the viewer's own people", () => {
   assert.equal(pickPerson(people, undefined)?.id, "me");
   assert.equal(pickPerson([], "kid"), null);
 });
+
+test("hand-in steps: each status lands on its step", async () => {
+  const { handInStep } = await import("../src/lib/hand-in-view");
+  assert.equal(handInStep("notStarted"), 0);
+  assert.equal(handInStep("overdue"), 0);
+  assert.equal(handInStep("missing"), 0);
+  assert.equal(handInStep("working"), 1);
+  assert.equal(handInStep("handedIn"), 2);
+  assert.equal(handInStep("graded"), 3);
+  assert.equal(handInStep("exempt"), 3);
+});

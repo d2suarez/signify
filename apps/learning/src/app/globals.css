@@ -1461,3 +1461,30 @@ a.wk-work:hover { box-shadow: var(--shadow-1); border-color: var(--muted); }
 .wk-legend .shape { width: 10px; height: 10px; display: inline-block; vertical-align: middle; }
 html[data-contrast="high"] .wk-work { border: 2px solid var(--ink); }
 @media (max-width: 560px) { .wk-head h1 { font-size: 28px; } }
+
+/* ---------- Hand in (Phase 4d, student /assignments/[id]: canvas NewHandIn) ---------- */
+.hi-page { max-width: 1180px; }
+.hi-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; }
+.hi-head .grow { flex: 1 1 320px; min-width: 0; }
+.hi-head h1 { font-size: 34px; margin-top: 2px; }
+.hi-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.hi-chips .chip { font-size: 14px; padding: 6px 12px; white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+.hi-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; counter-reset: none; }
+.hi-steps li { flex: 1 1 130px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--r-md); background: var(--desk); color: var(--muted); font-weight: 700; font-size: 14px; }
+.hi-steps li.is-done { color: var(--ink); }
+.hi-steps li.is-now { background: var(--ink); color: var(--bg); }
+.hi-step-dot { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 13px; background: var(--surface); color: var(--ink); }
+.hi-steps li.is-done .hi-step-dot { background: var(--good); color: #fff; }
+.hi-cols { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+.hi-left { flex: 3 1 420px; min-width: 0; gap: 14px; }
+.hi-right { flex: 2 1 340px; min-width: 0; gap: 14px; }
+.hi-left:empty { display: none; }
+.hi-cols.is-quiz { flex-direction: column; align-items: stretch; }
+.hi-cols.is-quiz > * { flex: none; width: 100%; }
+.hi-h2 { font: 800 20px/1.2 var(--display); margin: 0; }
+.hi-rubric > summary { display: flex; align-items: center; gap: 12px; cursor: pointer; list-style: none; min-height: 44px; }
+.hi-rubric > summary::-webkit-details-marker { display: none; }
+.hi-rubric[open] .gr-chev { transform: rotate(45deg); }
+.hi-rubric[open] > summary { margin-bottom: 8px; }
+html[data-contrast="high"] .hi-steps li { border: 2px solid var(--ink); }
+@media (max-width: 560px) { .hi-head h1 { font-size: 28px; } .hi-steps li { flex-basis: 40%; } }

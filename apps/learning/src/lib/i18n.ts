@@ -2232,6 +2232,12 @@ const en = {
   wkClubDate: "Club date",
   wkNoteStudent: "Open a piece of work to hand it in. Your teachers add lessons as they plan them.",
   wkNoteParent: "You see what {name}'s teachers have planned. Statuses change as work is handed in and graded.",
+  hiAssignment: "Assignment",
+  hiQuiz: "Quiz",
+  hiPaper: "Work on paper",
+  hiWhere: "Where your work is",
+  hiWhatToDo: "What to do",
+  hiYourWork: "Your work",
 };
 
 export type Key = keyof typeof en;
@@ -4447,6 +4453,12 @@ const es: Partial<Record<Key, string>> = {
   wkClubDate: "Fecha del club",
   wkNoteStudent: "Abre un trabajo para entregarlo. Tus maestros agregan lecciones a medida que las planifican.",
   wkNoteParent: "Ves lo que los maestros de {name} han planificado. Los estados cambian cuando se entrega y califica el trabajo.",
+  hiAssignment: "Tarea",
+  hiQuiz: "Prueba",
+  hiPaper: "Trabajo en papel",
+  hiWhere: "Dónde está tu trabajo",
+  hiWhatToDo: "Qué hacer",
+  hiYourWork: "Tu trabajo",
 };
 
 const dicts = { en, es } as const;

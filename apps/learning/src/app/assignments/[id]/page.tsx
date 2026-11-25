@@ -5,7 +5,9 @@ import { finalScore } from "@/lib/late-policy";
 import { notFound } from "next/navigation";
 import { requireMe } from "@/lib/auth";
 import { assignmentAccess, ctx, lang } from "@/lib/access";
-import { getSubmission, isClosed, listSubmissions } from "@/lib/assignments";
+import { getSubmission, isClosed, isLate, listSubmissions } from "@/lib/assignments";
+import { workStatus, type WorkItem } from "@/lib/family";
+import { handInStep } from "@/lib/hand-in-view";
 import { listGroupSets } from "@/lib/group-sets";
 import { assignmentGroups, groupState, listGroupWork } from "@/lib/group-work";
 import GroupHandIn from "@/components/GroupHandIn";
@@ -29,7 +31,7 @@ import RubricView from "@/components/RubricView";
 import Instructions from "@/components/Instructions";
 import SchoologyScores from "@/components/SchoologyScores";
 import { placements } from "@/lib/lti-dl";
-import { StandardsList } from "@/components/Work";
+import { StandardsList, WorkChip } from "@/components/Work";
 import type { StandardsView } from "@/lib/gradebook";
 import { alignedStandards } from "@/lib/standards-math";
 import QuizTaker from "@/components/QuizTaker";
@@ -141,21 +143,58 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
       .map((s) => ({ id: s.id, code: s.code, description: s.description, level: shown?.flag === "exempt" ? null : shown?.levels?.[s.id] ?? null })),
   } : null;
 
+  // Where the work is (Phase 4d, canvas NewHandIn): Not started → Working on it → Handed in → Graded.
+  const status = workStatus(a, submission, shown ?? undefined);
+  const step = handInStep(status);
+  const kindWord = a.kind === "quiz" ? d.hiQuiz : a.kind === "offline" ? d.hiPaper : d.hiAssignment;
+
   return (
     <>
       <TopBar crumbs={crumbs} below={below} />
-      <main className="page stack" style={{ maxWidth: 860 }}>
-        <div>
-          <p className="muted" style={{ margin: 0, fontSize: 14 }}>
-            {a.dueAt ? <>{d.due} <When iso={a.dueAt} lang={L} /></> : d.noDue} · {a.points} {d.pts}
-          </p>
-          <h1 style={{ fontSize: 34 }}>{a.title}</h1>
+      <main className="page stack hi-page">
+        <div className="hi-head">
+          <div className="grow">
+            <p className="label" style={{ margin: 0 }}>{kindWord} · {a.points} {d.pts}</p>
+            <h1>{a.title}</h1>
+          </div>
+          <div className="hi-chips">
+            <span className="chip hi-due">{a.dueAt ? <>{d.due} <When iso={a.dueAt} lang={L} /></> : d.noDue}</span>
+            <WorkChip item={{ status, late: isLate(a, submission) || shown?.flag === "late", score: null, points: a.points, lateTaken: null } as unknown as WorkItem} d={d} />
+          </div>
         </div>
+        {a.kind !== "offline" && !toolLink && (
+          <ol className="hi-steps" aria-label={d.hiWhere}>
+            {[d.notStarted, d.workingOn, d.handedIn, d.graded].map((w, k) => (
+              <li key={k} className={k < step ? "is-done" : k === step ? "is-now" : undefined} aria-current={k === step ? "step" : undefined}>
+                <span className="hi-step-dot" aria-hidden="true">{k < step ? "✓" : k + 1}</span>{w}
+              </li>
+            ))}
+          </ol>
+        )}
         {!a.instructions && <ReadAloud text={a.title} d={d} />}
         {a.closesAt && (closed
           ? <p className="notice" role="status" style={{ margin: 0 }}><b>{d.lockClosedAt}</b> <When iso={a.closesAt} lang={L} /> {d.lockStudentClosed}</p>
           : <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.lockClosesAt} <When iso={a.closesAt} lang={L} /></p>)}
 
+        <div className={`hi-cols${quizView ? " is-quiz" : ""}`}>
+        <div className="hi-left stack">
+        {a.instructions && (
+          <section className="card stack" style={{ gap: 8 }}>
+            <h2 className="hi-h2">{d.hiWhatToDo}</h2>
+            <ReadAloud text={`${a.title}.\n${a.instructions}`} d={d} />
+            <Instructions text={a.instructions} doc={a.instructionsDoc} d={d} L={L} />
+          </section>
+        )}
+
+        {a.rubric && (
+          <details className="card hi-rubric" open={!!(shown?.rubric || shown?.parts)}>
+            <summary><span className="gr-chev" aria-hidden="true" /><span className="grow hi-h2" id="rubric-title">{shown?.rubric || shown?.parts ? d.rubricYours : d.rubricHowGraded}</span></summary>
+            <RubricView rubric={a.rubric} selection={shown?.rubric ?? null} marks={shown?.parts ?? null} d={d} />
+          </details>
+        )}
+
+        </div>
+        <div className="hi-right stack">
         {levelsView && <section className="card"><StandardsList view={levelsView} d={d} id="a-standards" /></section>}
         {shown && (shown.score !== null || shown.flag || shown.comment || partial) && (
           <section className="card" aria-labelledby="your-grade">
@@ -181,39 +220,28 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
           </section>
         )}
 
-        {a.instructions && (
-          <section className="card stack" style={{ gap: 8 }}>
-            <p className="label">{d.instructions}</p>
-            <ReadAloud text={`${a.title}.\n${a.instructions}`} d={d} />
-            <Instructions text={a.instructions} doc={a.instructionsDoc} d={d} L={L} />
-          </section>
-        )}
-
-        {a.rubric && (
-          <section className="card stack" style={{ gap: 8 }} aria-labelledby="rubric-title">
-            <p className="label" id="rubric-title">{shown?.rubric || shown?.parts ? d.rubricYours : d.rubricHowGraded}</p>
-            <RubricView rubric={a.rubric} selection={shown?.rubric ?? null} marks={shown?.parts ?? null} d={d} />
-          </section>
-        )}
-
+        <section className="hi-work stack" aria-label={d.hiYourWork}>
         {quizView
-          ? <QuizTaker assignmentId={a.id} initial={quizView} points={a.points} d={d} closed={closed} />
-          : a.kind === "online" && group
-          ? <section className="card"><GroupWorkEditor assignmentId={a.id} initial={group} myId={me.id} locked={locked || closed} d={d} text={text} files={files} /></section>
-          : a.kind === "online"
-          ? <section className="card"><SubmissionEditor assignmentId={a.id} initial={submission} locked={locked || closed} d={d} text={text} files={files} /></section>
-          : toolLink
-          ? <section className="card stack" style={{ gap: 8 }}><p style={{ margin: 0 }}>{d.toolStudentHint}</p>
-              <div><a className="btn btn-primary" href={`/lti/tool/launch?link=${toolLink.id}&target=window`} target="_blank" rel="noopener">{d.toolOpen} ↗</a></div></section>
-          : <>
-              {group && (
-                <section className="card">
-                  <p className="label" style={{ margin: 0 }}>{d.gaYourGroup}: {group.group.name}</p>
-                  <p className="muted" style={{ margin: "2px 0 0", fontSize: 14 }}>{group.group.members.map((m) => m.name).join(", ")}</p>
-                </section>
-              )}
-              <p className="notice">{d.paperAssignment}</p>
-            </>}
+            ? <QuizTaker assignmentId={a.id} initial={quizView} points={a.points} d={d} closed={closed} />
+            : a.kind === "online" && group
+            ? <section className="card"><GroupWorkEditor assignmentId={a.id} initial={group} myId={me.id} locked={locked || closed} d={d} text={text} files={files} /></section>
+            : a.kind === "online"
+            ? <section className="card"><SubmissionEditor assignmentId={a.id} initial={submission} locked={locked || closed} d={d} text={text} files={files} /></section>
+            : toolLink
+            ? <section className="card stack" style={{ gap: 8 }}><p style={{ margin: 0 }}>{d.toolStudentHint}</p>
+                <div><a className="btn btn-primary" href={`/lti/tool/launch?link=${toolLink.id}&target=window`} target="_blank" rel="noopener">{d.toolOpen} ↗</a></div></section>
+            : <>
+                {group && (
+                  <section className="card">
+                    <p className="label" style={{ margin: 0 }}>{d.gaYourGroup}: {group.group.name}</p>
+                    <p className="muted" style={{ margin: "2px 0 0", fontSize: 14 }}>{group.group.members.map((m) => m.name).join(", ")}</p>
+                  </section>
+                )}
+                <p className="notice">{d.paperAssignment}</p>
+              </>}
+        </section>
+        </div>
+        </div>
       </main>
     </>
   );
