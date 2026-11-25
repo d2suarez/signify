@@ -1582,3 +1582,5 @@ html[data-contrast="high"] .live-strip { border: 2px solid var(--ink); }
 /* ---------- Assignment editor head (Phase 4k: canvas NewAssignmentEditor) ---------- */
 .ae-head .le-present { font-size: 16px; padding: 0 22px; }
 .pill-posted { background: color-mix(in srgb, var(--good) 16%, var(--surface)); color: color-mix(in srgb, var(--good) 75%, var(--ink)); }
+.ag-of { font-size: 18px; color: var(--muted); }
+.todo-card.is-grade .ag-of { color: inherit; }

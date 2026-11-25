@@ -2287,6 +2287,13 @@ const en = {
   aePosted: "Posted",
   aeSaveDraft: "Save draft",
   aeSaveChanges: "Save changes",
+  agTitle: "The school at a glance",
+  agAttendance: "Attendance taken today",
+  agAttendanceSub: "{n} classes still to take",
+  agLive: "Live now",
+  agLiveSub: "Classes presenting a lesson (Now tab)",
+  agPlans: "Weekly plans",
+  agPlansSub: "Teachers with a lesson planned this week",
 };
 
 export type Key = keyof typeof en;
@@ -4557,6 +4564,13 @@ const es: Partial<Record<Key, string>> = {
   aePosted: "Publicada",
   aeSaveDraft: "Guardar borrador",
   aeSaveChanges: "Guardar cambios",
+  agTitle: "La escuela de un vistazo",
+  agAttendance: "Asistencia tomada hoy",
+  agAttendanceSub: "faltan {n} clases",
+  agLive: "En vivo ahora",
+  agLiveSub: "Clases presentando una lección (pestaña Ahora)",
+  agPlans: "Planes semanales",
+  agPlansSub: "Maestros con una lección planificada esta semana",
 };
 
 const dicts = { en, es } as const;

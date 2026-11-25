@@ -90,3 +90,10 @@ test("i18n: the home strings have Spanish", () => {
   assert.ok(keys.length >= 40);
   for (const k of keys) assert.notEqual(es[k], en[k], `${k} has no Spanish`);
 });
+
+test("admin glance: attendance taken of classes, live classes once each, teachers with a plan", async () => {
+  const { adminGlance } = await import("../src/lib/admin-glance");
+  assert.deepEqual(adminGlance([{ taken: true }, { taken: false }, { taken: true }], ["a", "a", "b"], [{ empty: false }, { empty: true }]),
+    { attendance: { taken: 2, of: 3 }, live: 2, plans: { done: 1, of: 2 } });
+  assert.deepEqual(adminGlance([], [], []), { attendance: { taken: 0, of: 0 }, live: 0, plans: { done: 0, of: 0 } });
+});

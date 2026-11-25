@@ -12,6 +12,11 @@ import { liveJoinHref } from "@/lib/live-ticket";
 import { TopBar } from "@/components/TopBar";
 import { ShareRequests } from "@/components/ShareRequests";
 import { requestsToAnswer } from "@/lib/sections";
+import { schoolDay } from "@/lib/attendance";
+import { schoolWeekPlans } from "@/lib/school-plans";
+import { schoolWeek } from "@/lib/planner";
+import { liveProgress } from "@/lib/live-ticket";
+import { adminGlance } from "@/lib/admin-glance";
 import { dict, type Dict, type Lang } from "@/lib/i18n";
 import { teacherTasks, studentTasks, type StudentTask, type TeacherTasks } from "@/lib/tasks";
 import { studentWork, weekSummary, type CourseWork } from "@/lib/family";
@@ -89,6 +94,11 @@ export default async function Home() {
   const self = people.find((p) => !p.name);
   const marks = mode === "parent" ? await attendanceToday(me.tenantId, kids.map((k) => ({ id: k.id, courseIds: k.work.map((w) => w.course.id) })), today) : new Map<string, DayMark>();
   const news = newByCourse(updates);
+  // School admins: the at-a-glance strip (Phase 4l, canvas NewAdminHome).
+  const glance = isSchoolAdmin(me) ? await (async () => {
+    const [day, weeks] = await Promise.all([schoolDay(me.tenantId, today, now), schoolWeekPlans(me.tenantId, schoolWeek(today), { now })]);
+    return adminGlance(day, day.map((c) => c.courseId).filter((id) => liveProgress(id)), weeks);
+  })() : null;
 
   // Planner, This week, the school's weekly plans, attendance (admins) and
   // every school setting are in the top bar now (one entry point each).
@@ -129,6 +139,22 @@ export default async function Home() {
         </div>
         {/* The slim Now strip (a class is live) or Up next (today's next planned lesson). */}
         {mode !== "parent" && <NowStrip now={now_} d={d} />}
+        {glance && (
+          <nav className="gr-tiles admin-glance" aria-label={d.agTitle}>
+            <Link className={`todo-card${glance.attendance.of && glance.attendance.taken < glance.attendance.of ? " is-grade" : ""}`} href="/school/attendance">
+              <span className="todo-card-n">{glance.attendance.taken}<span className="ag-of">/{glance.attendance.of}</span></span>
+              <span className="grow"><span className="todo-card-title">{d.agAttendance}</span><span className="todo-card-sub">{fill(d.agAttendanceSub, { n: glance.attendance.of - glance.attendance.taken })}</span></span>
+            </Link>
+            <div className="todo-card">
+              <span className="todo-card-n">{glance.live}</span>
+              <span className="grow"><span className="todo-card-title">{d.agLive}</span><span className="todo-card-sub">{d.agLiveSub}</span></span>
+            </div>
+            <Link className="todo-card" href="/school/plans">
+              <span className="todo-card-n">{glance.plans.done}<span className="ag-of">/{glance.plans.of}</span></span>
+              <span className="grow"><span className="todo-card-title">{d.agPlans}</span><span className="todo-card-sub">{d.agPlansSub}</span></span>
+            </Link>
+          </nav>
+        )}
         {!ok && (
           <div className="notice notice-bad" role="alert">
             {d.classesFailed} <a href="/">{d.tryAgain}</a>
