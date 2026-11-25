@@ -116,6 +116,17 @@ export default function WeekPlanner({ courses, days, today, L, d, addLesson, pla
     </div>
   );
 
+  const Unplanned = ({ course, unplanned }: { course: PlannerCourse; unplanned: PlannerLesson[] }) => (
+    <details className="plan-unplanned" {...dropProps(course.id, null)} open={dragging?.courseId === course.id || undefined}>
+      <summary>{d.notScheduled} ({unplanned.length})</summary>
+      {unplanned.length === 0
+        ? <p className="empty" style={{ margin: 0 }}>{d.notScheduledEmpty}</p>
+        : <div className="plan-unplanned-list">{unplanned.map((l) => <LessonCard key={l.id} course={course} lesson={l} />)}</div>}
+    </details>
+  );
+  // One grid for every class (the redesign, canvas NewPlanner): classes down, days across, day names once on top.
+  const grid = !single;
+
   return (
     <div className="stack">
       <p className="muted" style={{ margin: 0 }}>{d.plannerHint}</p>
@@ -124,11 +135,20 @@ export default function WeekPlanner({ courses, days, today, L, d, addLesson, pla
         {note?.bad && <> <button type="button" className="btn btn-sm" onClick={() => { setNote(null); router.refresh(); }}>{d.reload}</button></>}
       </p>
 
+      <div className={grid ? "card plan-grid" : "stack"}>
+      <div className={grid ? "plan-scroll" : "stack"}>
+      {grid && (
+        <div className="plan-grid-head" aria-hidden="true">
+          <span />
+          {days.map((day) => <span key={day} className={day === today ? "is-today" : undefined}><b>{dayName(day, "short")}</b></span>)}
+        </div>
+      )}
       {courses.map((course) => {
         const unplanned = course.lessons.filter((l) => !l.plannedFor);
         return (
-          <section key={course.id} className="card plan-course" aria-labelledby={`pc-${course.id}`}>
-            <div className="row">
+          <section key={course.id} className={grid ? "plan-row" : "card plan-course"} aria-labelledby={`pc-${course.id}`}>
+            <div className={grid ? "plan-row-head" : "row"}>
+              {grid && <span className="gr-initial" aria-hidden="true">{course.name.slice(0, 1).toUpperCase()}</span>}
               <h2 id={`pc-${course.id}`} className={single ? "grow sr-only" : "grow"} style={{ fontSize: 22 }}>
                 <Link href={`/courses/${course.id}`}>{course.name}</Link>
               </h2>
@@ -142,6 +162,7 @@ export default function WeekPlanner({ courses, days, today, L, d, addLesson, pla
                   if (!window.confirm(`${d.planUnitConfirm} ${plan.length}`)) return;
                   moves(plan.map((p) => ({ lesson: inUnit.find((l) => l.id === p.id)!, plannedFor: p.plannedFor })));
                 }} />
+              {grid && <Unplanned course={course} unplanned={unplanned} />}
             </div>
 
             <div className="plan-week">
@@ -153,7 +174,7 @@ export default function WeekPlanner({ courses, days, today, L, d, addLesson, pla
                   <div key={day} className={`plan-day${day === today ? " is-today" : ""}${dragging?.courseId === course.id ? " is-target" : ""}`}
                     {...dropProps(course.id, day)} aria-current={day === today ? "date" : undefined}>
                     <div className="plan-day-head">
-                      <b>{dayName(day, "short")}</b>
+                      <b className={grid ? "sr-only" : undefined}>{dayName(day, "short")}</b>
                       <button type="button" className="link-btn" disabled={busy} title={d.pushBackHint}
                         aria-label={`${d.pushBack}: ${course.name}, ${dayName(day, "long")}`}
                         onClick={() => {
@@ -208,15 +229,12 @@ export default function WeekPlanner({ courses, days, today, L, d, addLesson, pla
               })}
             </div>
 
-            <details className="plan-unplanned" {...dropProps(course.id, null)} open={dragging?.courseId === course.id || undefined}>
-              <summary>{d.notScheduled} ({unplanned.length})</summary>
-              {unplanned.length === 0
-                ? <p className="empty" style={{ margin: 0 }}>{d.notScheduledEmpty}</p>
-                : <div className="plan-unplanned-list">{unplanned.map((l) => <LessonCard key={l.id} course={course} lesson={l} />)}</div>}
-            </details>
+            {!grid && <Unplanned course={course} unplanned={unplanned} />}
           </section>
         );
       })}
+      </div>
+      </div>
     </div>
   );
 }

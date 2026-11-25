@@ -1503,3 +1503,25 @@ html[data-contrast="high"] .hi-steps li { border: 2px solid var(--ink); }
 .gd-head h1 { font-size: 30px; margin-top: 2px; }
 .gd-head .label .shape { width: 10px; height: 10px; display: inline-block; }
 .grading-row > .grow { flex: 1 1 220px; }
+
+/* ---------- Planner grid (Phase 4f, /planner: canvas NewPlanner) ---------- */
+.plan-grid { padding: 0; overflow: hidden; box-shadow: var(--shadow-3); }
+.plan-scroll { position: relative; overflow-x: auto; }
+.plan-grid-head, .plan-row { display: grid; grid-template-columns: 230px repeat(5, minmax(170px, 1fr)); min-width: 1080px; }
+.plan-grid-head > span { padding: 12px; font-size: 13px; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.plan-grid-head > span:first-child { border-left: 0; }
+.plan-grid-head b { text-transform: uppercase; letter-spacing: .06em; }
+.plan-grid-head .is-today { background: var(--p2); color: var(--p2-ink); }
+.plan-row { border-bottom: 1px solid var(--line); }
+.plan-row:last-child { border-bottom: 0; }
+.plan-row .plan-week { display: contents; }
+.plan-row-head { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; min-width: 0; }
+.plan-row-head h2 { font-size: 16px !important; line-height: 1.2; overflow-wrap: anywhere; }
+.plan-row-head h2 a { color: var(--ink); text-decoration: none; }
+.plan-row-head h2 a:hover { text-decoration: underline; }
+.plan-row-head .gr-initial { width: 36px; height: 36px; font-size: 17px; }
+.plan-row-head .plan-unplanned { width: 100%; font-size: 13px; }
+.plan-row-head .plan-unplanned-list { grid-template-columns: 1fr; }
+.plan-row .plan-day { border: 0; border-left: 1px solid var(--line); border-radius: 0; min-width: 0; }
+.plan-row .plan-day.is-today { box-shadow: none; background: color-mix(in srgb, var(--p2) 7%, var(--surface)); }
+.plan-row .plan-day-head { justify-content: flex-end; }
