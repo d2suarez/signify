@@ -1538,3 +1538,19 @@ html[data-contrast="high"] .hi-steps li { border: 2px solid var(--ink); }
 .gb-scale { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; font-size: 13px; }
 .gb-scale > span { padding: 4px 8px; border-radius: var(--r-sm); background: var(--bg); }
 html[data-contrast="high"] :is(.gb-rel, .gb-release) { border: 2px solid var(--ink); }
+
+/* ---------- Attendance marks (Phase 4h: canvas NewTeacherAttendance) ---------- */
+/* present = green circle ✓, absent = red square ✕, tardy = yellow triangle, excused = teal arch; always with the word. */
+.att-mark { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: none; font-style: normal; font-size: 12px; font-weight: 800; line-height: 1; }
+.att-mark.att-present { border-radius: 50%; background: var(--good); color: #fff; }
+.att-mark.att-present::after { content: "✓"; }
+.att-mark.att-absent { border-radius: 4px; background: var(--p1); color: #fff; }
+.att-mark.att-absent::after { content: "✕"; }
+.att-mark.att-tardy { background: var(--p3); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.att-mark.att-excused { border-radius: 10px 10px 0 0; background: var(--p4); }
+.att-marks .choice-opts span { gap: 8px; }
+.att-marks .choice-opts input:checked + span::before { content: none; }
+.att-marks .choice-opts input:checked + span .att-mark { box-shadow: 0 0 0 2px var(--bg); }
+.att-counts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.att-counts li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: var(--r-pill); background: var(--bg); font-size: 14px; }
+.att-counts b { font: 800 18px/1 var(--display); }

@@ -2258,6 +2258,7 @@ const en = {
   gbReleaseHint: "Press to show its grades to students and parents.",
   gbScale: "Grade scale",
   gbScaleBy: "Set by your school ({band}). Ask the office to change it.",
+  attCounts: "Marks today",
 };
 
 export type Key = keyof typeof en;
@@ -4499,6 +4500,7 @@ const es: Partial<Record<Key, string>> = {
   gbReleaseHint: "Pulsa para mostrar sus calificaciones a estudiantes y padres.",
   gbScale: "Escala de calificaciones",
   gbScaleBy: "La fija tu escuela ({band}). Pide a la oficina que la cambie.",
+  attCounts: "Marcas de hoy",
 };
 
 const dicts = { en, es } as const;

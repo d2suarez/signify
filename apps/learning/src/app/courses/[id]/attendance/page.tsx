@@ -100,10 +100,15 @@ export default async function AttendancePage({ params, searchParams }: {
             {day !== today && <Link className="btn btn-sm" href={`/courses/${course.id}/attendance`}>{d.attToday}</Link>}
           </div>
           <p className="muted" style={{ margin: 0 }} role="status">
-            {taken
-              ? <>{d.attTaken} <When iso={last} lang={L} /> · {STATUSES.map((s) => `${statusWord(s, d)} ${counts[s]}`).join(" · ")}</>
-              : d.attNotTaken}
+            {taken ? <>{d.attTaken} <When iso={last} lang={L} /></> : d.attNotTaken}
           </p>
+          {taken && (
+            <ul className="att-counts" aria-label={d.attCounts}>
+              {STATUSES.map((st) => (
+                <li key={st}><span className={`att-mark att-${st}`} aria-hidden="true" /><b>{counts[st]}</b> {statusWord(st, d)}</li>
+              ))}
+            </ul>
+          )}
           {m === "saved" && <p className="notice" role="status" style={{ margin: 0 }}>{d.attSaved}</p>}
           {m === "roster" && <p className="notice" role="alert" style={{ margin: 0 }}>{d.attRosterFailed}</p>}
           {(m === "day" || m === "future") && <p className="notice" role="alert" style={{ margin: 0 }}>{d.attBadDay}</p>}
@@ -113,7 +118,7 @@ export default async function AttendancePage({ params, searchParams }: {
             <form action={save} className="stack" style={{ gap: 10 }}>
               <input type="hidden" name="courseId" value={course.id} />
               <input type="hidden" name="day" value={day} />
-              <ul className="att-list">
+              <ul className="att-list att-marks">
                 {students.map((s) => {
                   const had = marks.get(s.id);
                   const now = had?.status ?? "present";
@@ -125,7 +130,7 @@ export default async function AttendancePage({ params, searchParams }: {
                           {STATUSES.map((st) => (
                             <label key={st}>
                               <input type="radio" name={`s:${s.id}`} value={st} defaultChecked={now === st} />
-                              <span>{statusWord(st, d)}</span>
+                              <span><i className={`att-mark att-${st}`} aria-hidden="true" />{statusWord(st, d)}</span>
                             </label>
                           ))}
                         </div>
