@@ -61,19 +61,18 @@ export default function Follower({ courseId, courseName, teacherName, ticket, d,
   return (
     // Text size, font, spacing and contrast come from the student's reading supports (globals.css).
     <div className="stack" style={{ fontSize: 17 }}>
-      <div className="row">
+      <div className={`row${state.live ? " live-strip" : ""}`}>
         <div style={{ minWidth: 0 }}>
-          <h1 style={{ fontSize: 22 }}>{courseName}</h1>
-          {lesson && <div className="muted" style={{ fontSize: 14 }}>{lesson.title}</div>}
+          {state.live && (
+            <div className="live-strip-kicker">
+              <span className="live-dot" aria-hidden="true" /> {pace === "self" ? d.paceSelfStudent : d.followingTeacher}{teacherName ? ` · ${teacherName}` : ""}
+            </div>
+          )}
+          <h1 style={{ fontSize: 22 }}>{courseName}{lesson ? <span className="live-strip-sub"> · {lesson.title}</span> : null}</h1>
         </div>
         <span style={{ flex: 1 }} />
-        {state.live && (
-          <span className="island" style={{ padding: "8px 14px", alignItems: "center", gap: 10 }}>
-            <span className="live-dot" />
-            <b style={{ fontSize: 14, fontFamily: "var(--body)" }}>{pace === "self" ? d.paceSelfStudent : d.followingTeacher}{teacherName ? ` · ${teacherName}` : ""}</b>
-            {state.count ? <span className="muted" style={{ fontSize: 14 }}>{index + 1} {d.of} {state.count}</span> : null}
-          </span>
-        )}
+        {state.live && state.count ? <span className="live-strip-count">{d.ljSlide.replace("{n}", String(index + 1)).replace("{m}", String(state.count))}</span> : null}
+        <a className="btn" href={`/courses/${courseId}`}>{d.ljLeave}</a>
       </div>
 
       {!connected && <div className="notice" role="status">{d.connectionLost}</div>}

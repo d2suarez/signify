@@ -217,9 +217,9 @@ export default function Presenter({ lesson, courseId, courseName, ticket, roster
 
   return (
     <div className="stack">
-      <div className="row">
+      <div className="row live-strip">
         <div style={{ minWidth: 0 }}>
-          <div className="muted" style={{ fontSize: 13 }}>{courseName}</div>
+          <div className="live-strip-kicker"><span className="live-dot" aria-hidden="true" /> {d.lpPresenting} · {courseName}</div>
           <h1 style={{ fontSize: 24 }}>{lesson.title}</h1>
         </div>
         <span style={{ flex: 1 }} />

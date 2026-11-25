@@ -180,11 +180,14 @@ export default function LessonEditor({ initial, courseId, units = [], tools = []
 
   return (
     <div className="stack">
-      <div className="row">
-        <Link href={`/courses/${courseId}`} className="muted" style={{ fontSize: 14 }}>← {d.backToCourse}</Link>
-        <span className="spacer" style={{ flex: 1 }} />
-        <span className="save-state" role="status" aria-live="polite">{stateText}</span>
-        <Link className="btn btn-primary" href={`/lessons/${initial.id}/present`}>{d.present}</Link>
+      <div className="le-head">
+        <div className="grow">
+          <Link href={`/courses/${courseId}`} className="le-back">← {d.backToCourse}</Link>
+          <p className="muted le-meta">
+            {(blocks.length === 1 ? d.leBlockOne : d.leBlocks).replace("{n}", String(blocks.length))} · <span className="save-state" role="status" aria-live="polite">{stateText}</span>
+          </p>
+        </div>
+        <Link className="btn btn-primary le-present" href={`/lessons/${initial.id}/present`}>▶ {d.present}</Link>
       </div>
 
       {status === "conflict" && (

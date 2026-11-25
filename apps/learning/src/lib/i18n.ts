@@ -2262,6 +2262,11 @@ const en = {
   setThisClass: "This class",
   setGrading: "Grading",
   setCourse: "Course and content",
+  leBlocks: "{n} blocks",
+  leBlockOne: "1 block",
+  lpPresenting: "Presenting",
+  ljSlide: "Slide {n} of {m}",
+  ljLeave: "Leave",
 };
 
 export type Key = keyof typeof en;
@@ -4507,6 +4512,11 @@ const es: Partial<Record<Key, string>> = {
   setThisClass: "Esta clase",
   setGrading: "Calificaciones",
   setCourse: "Curso y contenido",
+  leBlocks: "{n} bloques",
+  leBlockOne: "1 bloque",
+  lpPresenting: "Presentando",
+  ljSlide: "Diapositiva {n} de {m}",
+  ljLeave: "Salir",
 };
 
 const dicts = { en, es } as const;

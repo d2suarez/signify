@@ -1559,3 +1559,18 @@ html[data-contrast="high"] :is(.gb-rel, .gb-release) { border: 2px solid var(--i
 .set-page { max-width: 780px; }
 .set-h { font: 800 24px/1.15 var(--display); margin: 14px 0 -4px; }
 .set-h:first-child { margin-top: 0; }
+
+/* ---------- Lessons (Phase 4j: canvas NewLessonEditor / NewLessonPresent / NewLessonJoin) ---------- */
+.le-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.le-head .grow { flex: 1 1 240px; min-width: 0; }
+.le-back { font-size: 14px; font-weight: 700; }
+.le-meta { margin: 2px 0 0; font-size: 14px; }
+.le-present { min-height: 52px; padding: 0 26px; font-size: 17px; }
+.live-strip { flex-wrap: wrap; gap: 10px 14px; padding: 12px 16px; border-radius: var(--r-lg); background: var(--p2); color: var(--p2-ink); }
+.live-strip h1 { color: inherit; }
+.live-strip .muted, .live-strip-sub { color: color-mix(in srgb, var(--p2-ink) 80%, var(--p2)); font-weight: 600; }
+.live-strip-kicker { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.live-strip-count { font-weight: 700; font-size: 14px; }
+.live-strip .island { background: var(--surface); color: var(--ink); }
+.live-strip .btn:not(.btn-dark) { background: var(--surface); color: var(--ink); }
+html[data-contrast="high"] .live-strip { border: 2px solid var(--ink); }
