@@ -335,7 +335,7 @@ function KidCard({ id, name, card, d, L }: { id: string; name: string; card: Chi
         {card.note.kind === "clear" && d.homeKidClear}
       </p>
       <div className="row" style={{ gap: 8 }}>
-        <Link href={`/family/${id}`} className="btn btn-primary">{fill(d.homeKidGrades, { name: first })}</Link>
+        <Link href={`/grades?who=${id}`} className="btn btn-primary">{fill(d.homeKidGrades, { name: first })}</Link>
         <Link href="/week" className="btn">{d.thisWeek}</Link>
       </div>
     </article>

@@ -8,8 +8,8 @@ const none = { teaches: false, learns: false, parent: false, admin: false };
 
 test("nav: each role gets its own tabs (the redesign's one top bar)", () => {
   assert.deepEqual(hrefs({ ...none, teaches: true }), ["/", "/planner", "/grading"]);
-  assert.deepEqual(hrefs({ ...none, learns: true }), ["/", "/week"]);
-  assert.deepEqual(hrefs({ ...none, parent: true }), ["/", "/week"]);
+  assert.deepEqual(hrefs({ ...none, learns: true }), ["/", "/grades", "/week"]);
+  assert.deepEqual(hrefs({ ...none, parent: true }), ["/", "/grades", "/week"]);
   assert.deepEqual(hrefs({ ...none, admin: true }), ["/", "/school/attendance", "/school/plans"]);
   assert.deepEqual(hrefs({ ...none, admin: true, teaches: true }), ["/", "/school/attendance", "/school/plans", "/grading"]);
   // A teacher who also has a child: their teacher tabs, no This week duplicate.

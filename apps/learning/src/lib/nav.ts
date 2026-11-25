@@ -3,12 +3,12 @@ import type { Key } from "./i18n";
 /**
  * The top bar's tabs for one person (the redesign's "one top bar
  * everywhere", canvas UpnJUtjF478HuVbrEtgRoF). Pure, so tests can check
- * every role. A tab is added only once its page exists: Messages and a
- * student's Grades come with their own pages.
+ * every role. A tab is added only once its page exists: Messages comes
+ * with its own page.
  *
  *   teacher  Now · Home · Planner · Grading
- *   student  Now · Home · This week
- *   parent   Home · This week            (no Now, no Desk tools)
+ *   student  Now · Home · Grades · This week
+ *   parent   Home · Grades · This week   (no Now, no Desk tools)
  *   admin    Now · Home · Attendance · Planner (school weekly plans), and
  *            Grading too when they also teach; School settings on the right
  */
@@ -28,7 +28,10 @@ export function navFor(p: NavPerson): Nav {
     tabs.push({ href: "/planner", word: "planner", match: ["/planner"] });
     tabs.push({ href: "/grading", word: "navGrading", match: ["/grading", "/assignments/*/grade"] });
   }
-  if ((p.learns || p.parent) && !p.teaches && !p.admin) tabs.push({ href: "/week", word: "thisWeek", match: ["/week"] });
+  if ((p.learns || p.parent) && !p.teaches && !p.admin) {
+    tabs.push({ href: "/grades", word: "grades", match: ["/grades"] });
+    tabs.push({ href: "/week", word: "thisWeek", match: ["/week"] });
+  }
   const onlyParent = p.parent && !p.teaches && !p.learns && !p.admin;
   return { tabs, now: !onlyParent, tools: !onlyParent, settings: p.admin };
 }

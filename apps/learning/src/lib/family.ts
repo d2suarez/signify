@@ -15,6 +15,7 @@ import { listAssignments, courseSubmissions, isLate, isOverdue, type Assignment,
 import { courseGrades, type Grade } from "./grades";
 import { buildGradebook, standardsView, type StandardsView } from "./gradebook";
 import { finalScore } from "./late-policy";
+import { inPeriod } from "./grade-math";
 import { listAnnouncements } from "./announcements";
 import { addDays } from "./planner";
 import { weekday, type Day } from "./calendar";
@@ -40,6 +41,8 @@ export type WorkItem = {
   /** When a late penalty was taken: the score as given and the percent of the points taken off. */
   lateTaken?: { raw: number; percent: number } | null;
   gradedAt: string | null;
+  /** The teacher's comment on a released grade ("" when none). */
+  comment?: string;
 };
 
 export type CourseWork = {
@@ -78,20 +81,27 @@ export async function studentCourses(tenantId: string, classes: IdClass[]): Prom
   return (await myCourses(tenantId, asStudent)).filter((c) => c.role === "student");
 }
 
-/** One course's published work for one student, with released grades only. */
-export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, now = new Date()): Promise<CourseWork> {
+/** A school grading period, when only that period's work and grade are wanted. */
+type GradePeriod = { id: string; name: string; startsOn: string; endsOn: string };
+
+/**
+ * One course's published work for one student, with released grades only.
+ * With a `period`, the grade is that period's and only the work the
+ * gradebook counts in it is listed (the same rule the gradebook uses).
+ */
+export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, now = new Date(), period: GradePeriod | null = null): Promise<CourseWork> {
   const [assignments, subs, grades] = await Promise.all([
     listAssignments(ctx, course.id, { publishedOnly: true }),
     courseSubmissions(ctx, course.id, studentId),
     courseGrades(ctx, course.id),
   ]);
   const self = { id: studentId, name: "", sortKey: "", factsName: "" };
-  const gb = await buildGradebook(ctx, course.id, [self], null, { releasedOnly: true });
+  const gb = await buildGradebook(ctx, course.id, [self], period, { releasedOnly: true });
   const subBy = new Map(subs.map((s) => [s.assignmentId, s]));
   const gradeBy = new Map(grades.filter((g) => g.studentId === studentId).map((g) => [g.assignmentId, g]));
 
   const row = gb.rows[0];
-  const items = assignments.map((a): WorkItem => {
+  const items = assignments.filter((a) => inPeriod(a, period)).map((a): WorkItem => {
     const s = subBy.get(a.id) || null;
     const g = a.gradesReleased ? gradeBy.get(a.id) : undefined;
     const p = g && g.score !== null ? row?.cells[a.id]?.penalty ?? null : null;
@@ -103,6 +113,7 @@ export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, 
       score: g ? (p && g.score !== null ? finalScore(g.score, p) : g.score) : null,
       lateTaken: p && p.points > 0 && g?.score != null ? { raw: g.score, percent: p.percent } : null,
       gradedAt: g ? g.gradedAt : null,
+      comment: g?.comment || "",
     };
   });
   return {
@@ -112,10 +123,10 @@ export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, 
 }
 
 /** Every course's work for one student. */
-export async function studentWork(ctx: Ctx, classes: IdClass[], studentId: string, now = new Date()): Promise<CourseWork[]> {
+export async function studentWork(ctx: Ctx, classes: IdClass[], studentId: string, now = new Date(), period: GradePeriod | null = null): Promise<CourseWork[]> {
   // Clubs have no work or grades (migration 020).
   const courses = (await studentCourses(ctx.tenantId, classes)).filter((c) => c.kind !== "club");
-  return Promise.all(courses.map((c) => courseWork(ctx, c, studentId, now)));
+  return Promise.all(courses.map((c) => courseWork(ctx, c, studentId, now, period)));
 }
 
 export type WeekNews = { courseId: string; courseName: string; title: string; createdAt: string };
