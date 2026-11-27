@@ -6,7 +6,8 @@ import { shownLessonsBetween } from "@/lib/organize";
 import { eventsBetween } from "@/lib/clubs";
 import { addDays, todayIn } from "@/lib/planner";
 import { pickPerson } from "@/lib/grades-view";
-import { weekFrom, mondayOf, weekGrid } from "@/lib/week-grid";
+import { weekFrom, mondayOf, weekGrid, weekByDay, type GridLesson } from "@/lib/week-grid";
+import type { WorkItem } from "@/lib/family";
 import { dict, type Dict, type Lang } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
 import { WorkChip } from "@/components/Work";
@@ -170,20 +171,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
                         </th>
                         {r.cells.map((cell, k) => (
                           <td key={k} className={grid.days[k].today ? "is-today" : undefined}>
-                            <div className="wk-cell">
-                              {cell.lessons.map((l) => (
-                                <span key={l.id} className="wk-lesson">
-                                  <span className="shape s-arch" aria-hidden="true" />
-                                  {person.self ? <Link href={`/lessons/${l.id}`}>{l.title}</Link> : l.title}
-                                </span>
-                              ))}
-                              {cell.work.map((w) => {
-                                const inner = <><span className="wk-work-title"><span className="shape s-tri" aria-hidden="true" />{w.title}</span><WorkChip item={w} d={d} /></>;
-                                return person.self
-                                  ? <Link key={w.id} className="wk-work" href={`/assignments/${w.id}`}>{inner}</Link>
-                                  : <span key={w.id} className="wk-work">{inner}</span>;
-                              })}
-                            </div>
+                            <div className="wk-cell"><CellItems lessons={cell.lessons} work={cell.work} self={person.self} d={d} /></div>
                           </td>
                         ))}
                       </tr>
@@ -195,10 +183,52 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
                 </table>
               </div>
             </section>
+            {/* Phones (Phase 4o): the same week a day at a time; the grid above is hidden under 700px and this list shows instead. */}
+            <section className="wk-days" aria-label={d.wkByDay.replace("{who}", title)}>
+              {weekByDay(grid).map((x) => (
+                <section key={x.day} className={`card wk-day${x.today ? " is-today" : ""}`} aria-labelledby={`wkd-${x.day}`}>
+                  <h2 id={`wkd-${x.day}`} className="wk-day-head" aria-current={x.today ? "date" : undefined}>
+                    <span className="wk-dayname">{dayName(x.day, L, "long")}</span> <span className="wk-date">{dateText(x.day, L)}</span>
+                    {x.today && <span className="wk-day-today">{d.today}</span>}
+                  </h2>
+                  {x.events.map((e) => (
+                    <p key={e.id} className="wk-day-event"><span className="shape s-circle" aria-hidden="true" /> <b>{e.title}</b> <span className="muted">{[e.time, e.courseName].filter(Boolean).join(" · ")}</span></p>
+                  ))}
+                  {x.classes.map((k) => (
+                    <div key={k.courseId} className="wk-day-class">
+                      <p className="wk-day-cname"><span className="gr-initial" aria-hidden="true">{k.name.slice(0, 1).toUpperCase()}</span><b>{k.name}</b></p>
+                      <div className="wk-cell"><CellItems lessons={k.lessons} work={k.work} self={person.self} d={d} /></div>
+                    </div>
+                  ))}
+                  {x.events.length === 0 && x.classes.length === 0 && <p className="muted wk-day-none">{d.ctNothingPlanned}</p>}
+                </section>
+              ))}
+              {grid.rows.length === 0 && <p className="muted">{person.self ? d.gradesNoClasses : d.noCoursesChild}</p>}
+            </section>
             <Legend d={d} self={person.self} name={person.name} />
           </>
         )}
       </main>
+    </>
+  );
+}
+
+/** A day's lessons and work in one class: students open them, parents read only. */
+function CellItems({ lessons, work, self, d }: { lessons: GridLesson[]; work: WorkItem[]; self: boolean; d: Dict }) {
+  return (
+    <>
+      {lessons.map((l) => (
+        <span key={l.id} className="wk-lesson">
+          <span className="shape s-arch" aria-hidden="true" />
+          {self ? <Link href={`/lessons/${l.id}`}>{l.title}</Link> : l.title}
+        </span>
+      ))}
+      {work.map((w) => {
+        const inner = <><span className="wk-work-title"><span className="shape s-tri" aria-hidden="true" />{w.title}</span><WorkChip item={w} d={d} /></>;
+        return self
+          ? <Link key={w.id} className="wk-work" href={`/assignments/${w.id}`}>{inner}</Link>
+          : <span key={w.id} className="wk-work">{inner}</span>;
+      })}
     </>
   );
 }

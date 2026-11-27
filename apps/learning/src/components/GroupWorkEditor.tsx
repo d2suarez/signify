@@ -175,7 +175,7 @@ export default function GroupWorkEditor({ assignmentId, initial, myId, locked, d
       {files && <WorkFilesBox assignmentId={assignmentId} initial={files} locked={handedIn || locked} group={one} d={d} onCount={setFileCount} />}
       {note && <p className="notice" role="alert">{note}</p>}
       {!locked && (
-        <div className="row">
+        <div className="row hand-in-bar">
           {one && !handedIn && submitterBy === "group" && !iSubmit && work.submitterBy !== "teacher" && (
             <button type="button" className="btn" onClick={() => act("claim")}>{d.gaClaim}</button>
           )}

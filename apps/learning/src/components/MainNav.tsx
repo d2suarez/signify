@@ -47,7 +47,27 @@ const Chevron = () => (
   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
 );
 
-/** The top bar's tabs: Now (when the person has one), then the role's pages. */
+/** Each tab's picture, shown only on phones, where the tabs become a bar along the bottom (canvas NewPhone*). */
+const ICON_PATHS: Record<string, string> = {
+  "/": "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
+  "/planner": "M4 6h16v14H4zM4 10h16M9 3v5M15 3v5",
+  "/school/plans": "M4 6h16v14H4zM4 10h16M9 3v5M15 3v5",
+  "/grading": "M5 4h14v16H5zM8.5 12l2.5 2.5L16 9.5",
+  "/grades": "M5 20V10M12 20V4M19 20v-7",
+  "/week": "M4 6h16v14H4zM4 10h16M8 14h2M11 14h2M14 14h2",
+  "/school/attendance": "M8 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 2.2-5 5-5s5 2 5 5M15 12l2 2 4-4",
+};
+function NavIcon({ href }: { href: string }) {
+  const d = ICON_PATHS[href];
+  if (!d) return null;
+  return (
+    <span className="nav-ico" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
+    </span>
+  );
+}
+
+/** The top bar's tabs: Now (when the person has one), then the role's pages. On phones they sit along the bottom. */
 export function MainNav({ tabs, now, w, words }: { tabs: NavTab[]; now: boolean; w: NavWords; words: Record<string, string> }) {
   const path = usePathname() || "/";
   return (
@@ -56,7 +76,7 @@ export function MainNav({ tabs, now, w, words }: { tabs: NavTab[]; now: boolean;
       {tabs.map((t) => {
         const cur = tabIsCurrent(t, path);
         return (
-          <Link key={t.href} href={t.href} className="nav-tab" aria-current={cur ? "page" : undefined}>{words[t.word]}</Link>
+          <Link key={t.href} href={t.href} className="nav-tab" aria-current={cur ? "page" : undefined}><NavIcon href={t.href} />{words[t.word]}</Link>
         );
       })}
     </nav>

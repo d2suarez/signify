@@ -144,7 +144,7 @@ export default function SubmissionEditor({ assignmentId, initial, locked, d, tex
       {files && <WorkFilesBox assignmentId={assignmentId} initial={files} locked={handedIn || locked} group={false} d={d} onCount={setFileCount} />}
       {note && <p className="notice" role="alert">{note}</p>}
       {!locked && (
-        <div className="row">
+        <div className="row hand-in-bar">
           {handedIn
             ? <button type="button" className="btn" onClick={() => handIn("take-back")}>{d.takeBack}</button>
             : <button type="button" className="btn btn-primary" disabled={status === "conflict" || ((!text || body.trim() === "") && fileCount === 0)} onClick={() => handIn("hand-in")}>{d.handIn}</button>}

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { weekGrid, weekFrom, mondayOf } from "../src/lib/week-grid";
+import { weekGrid, weekFrom, mondayOf, weekByDay } from "../src/lib/week-grid";
 import type { CourseWork, WorkItem } from "../src/lib/family";
 
 const item = (o: Partial<WorkItem>): WorkItem => ({
@@ -46,4 +46,21 @@ test("week grid: lessons and work land on their day; weekend work on Friday; til
   assert.equal(g.dueIn, 2); // handed in + graded
   // Just work: no lessons.
   assert.equal(weekGrid(work, lessons, events, "2026-11-23", "2026-11-25", { workOnly: true }).rows[0].cells[1].lessons.length, 0);
+});
+
+test("week by day: phones get one block per day with only the classes that have something", () => {
+  const work = [
+    course("c1", [item({ id: "mon", dueOn: "2026-11-23" }), item({ id: "sat", dueOn: "2026-11-28" })]),
+    course("c2", [item({ id: "wed", courseId: "c2", dueOn: "2026-11-25" })]),
+  ];
+  const lessons = [{ id: "l1", courseId: "c2", title: "Supply", day: "2026-11-23" }];
+  const events = [{ id: "e1", courseId: "k", courseName: "Chess", title: "Meet", day: "2026-11-26", time: "15:30", place: "" }];
+  const days = weekByDay(weekGrid(work, lessons, events, "2026-11-23", "2026-11-25"));
+  assert.deepEqual(days.map((x) => x.day), ["2026-11-23", "2026-11-24", "2026-11-25", "2026-11-26", "2026-11-27"]);
+  assert.deepEqual(days.map((x) => x.today), [false, false, true, false, false]);
+  assert.deepEqual(days[0].classes.map((c) => [c.courseId, c.work.map((w) => w.id), c.lessons.map((l) => l.id)]), [["c1", ["mon"], []], ["c2", [], ["l1"]]]);
+  assert.equal(days[1].classes.length, 0);
+  assert.deepEqual(days[2].classes.map((c) => c.courseId), ["c2"]);
+  assert.deepEqual(days[3].events.map((e) => e.id), ["e1"]);
+  assert.deepEqual(days[4].classes.map((c) => c.work.map((w) => w.id)), [["sat"]]);
 });

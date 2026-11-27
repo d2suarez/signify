@@ -68,3 +68,27 @@ export function weekGrid(work: CourseWork[], lessons: GridLesson[], events: Grid
     dueIn: week.filter((i) => IN.has(i.status)).length,
   };
 }
+
+export type WeekDay = {
+  day: Day;
+  today: boolean;
+  events: GridEvent[];
+  /** Only the classes with something that day, in the grid's class order. */
+  classes: { courseId: string; name: string; lessons: GridLesson[]; work: WorkItem[] }[];
+};
+
+/**
+ * The same week turned on its side for phones (Phase 4o): one block per
+ * day, Monday to Friday, listing club dates and then each class that has a
+ * lesson or work that day. Empty days stay (the page says "Nothing").
+ */
+export function weekByDay(g: WeekGrid): WeekDay[] {
+  return g.days.map((x, k) => ({
+    day: x.day,
+    today: x.today,
+    events: g.events[k] ?? [],
+    classes: g.rows
+      .map((r) => ({ courseId: r.courseId, name: r.name, lessons: r.cells[k]?.lessons ?? [], work: r.cells[k]?.work ?? [] }))
+      .filter((c) => c.lessons.length > 0 || c.work.length > 0),
+  }));
+}
