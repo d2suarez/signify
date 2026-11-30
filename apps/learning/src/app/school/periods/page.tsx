@@ -5,8 +5,12 @@ import { requireMe, readMe } from "@/lib/auth";
 import { isSchoolAdmin, lang } from "@/lib/access";
 import { deletePeriod, listPeriods, savePeriod, type Period } from "@/lib/grades";
 import { childrenOf } from "@/lib/periods";
+import { periodStatus } from "@/lib/school-admin";
+import { todayIn } from "@/lib/planner";
+import { SCHOOL_TZ } from "@/lib/school-grading";
 import { dict, type Dict } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
+import { SchoolSettingsMain } from "@/components/SchoolSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +78,12 @@ function PeriodFields({ d, periods, p, idp }: { d: Dict; periods: Period[]; p: P
   );
 }
 
+/** Now / Ended / Upcoming beside a period: a word, never colour alone. */
+function PeriodChip({ status, d }: { status: "closed" | "now" | "upcoming"; d: Dict }) {
+  const word = status === "now" ? d.ssNow : status === "closed" ? d.ssEnded : d.ssUpcoming;
+  return <span className={`chip${status === "now" ? " chip-now" : ""}`}>{word}</span>;
+}
+
 /**
  * The school's grading periods, nested (a year > semesters > quarters).
  * Everyone signed in sees them; only school admins change them.
@@ -84,12 +94,13 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const periods = await listPeriods(me.tenantId);
   const admin = isSchoolAdmin(me);
+  const today = todayIn(SCHOOL_TZ);
   const error = PROBLEMS.includes(sp.error as (typeof PROBLEMS)[number]) ? sp.error! : "";
 
   return (
     <>
       <TopBar />
-      <main className="page stack" style={{ maxWidth: 760 }}>
+      <SchoolSettingsMain current="periods" admin={admin} school={me.tenantName} d={d} maxWidth={760}>
         <h1 style={{ fontSize: 34 }}>{d.periods}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.periodsHint}</p>
         <p style={{ margin: 0 }}><Link href="/school/grading">{d.gradingSetupLink}</Link></p>
@@ -103,7 +114,8 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
               return (
                 <li key={p.id} style={{ paddingInlineStart: `${p.depth * 22}px`, flexWrap: "wrap" }}>
                   <span className="grow" style={{ minWidth: 0 }}>
-                    <b>{p.name}</b> <span className="muted">{p.startsOn} – {p.endsOn}</span>
+                    <b>{p.name}</b> <span className="muted">{p.startsOn} – {p.endsOn}</span>{" "}
+                    <PeriodChip status={periodStatus(p, today)} d={d} />
                     {kids.length > 0 && <><br /><span className="muted" style={{ fontSize: 13 }}>{d.periodHolds.replace("{list}", kids.map((k) => k.name).join(", "))}</span></>}
                   </span>
                   {admin && (
@@ -133,7 +145,12 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
             </form>
           )}
         </section>
-      </main>
+        <section className="card stack ss-explain" aria-labelledby="ss-who-sees">
+          <h2 id="ss-who-sees" style={{ fontSize: 18 }}>{d.ssWhoSees}</h2>
+          <p style={{ margin: 0 }}><b>{d.ssTeachersSee}</b> {d.ssTeachersSeeText}</p>
+          <p style={{ margin: 0 }}><b>{d.ssFamiliesSee}</b> {d.ssFamiliesSeeText}</p>
+        </section>
+      </SchoolSettingsMain>
     </>
   );
 }

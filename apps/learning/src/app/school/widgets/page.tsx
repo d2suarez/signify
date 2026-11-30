@@ -3,6 +3,7 @@ import { isSchoolAdmin, lang } from "@/lib/access";
 import { dict } from "@/lib/i18n";
 import { schoolWidgets, settingHistory } from "@/lib/school-grading";
 import { TopBar } from "@/components/TopBar";
+import { SchoolSettingsMain } from "@/components/SchoolSettings";
 import { When } from "@/components/When";
 import { RestoreWidgets, SchoolWidgetsEditor } from "@/components/SchoolWidgets";
 
@@ -19,7 +20,7 @@ export default async function SchoolWidgetsPage() {
   return (
     <>
       <TopBar />
-      <main className="page stack" style={{ maxWidth: 900 }}>
+      <SchoolSettingsMain current="desk" admin={admin} school={me.tenantName} d={d} maxWidth={900}>
         <h1 style={{ fontSize: 34 }}>{d.wgSchoolTitle}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.wgSchoolHint}</p>
         {!admin && <p className="notice">{d.onlyAdminsGrading}</p>}
@@ -42,7 +43,7 @@ export default async function SchoolWidgetsPage() {
             </ul>
           )}
         </section>
-      </main>
+      </SchoolSettingsMain>
     </>
   );
 }

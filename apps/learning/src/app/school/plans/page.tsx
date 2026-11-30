@@ -8,6 +8,7 @@ import type { PlanDay } from "@/lib/week-plan";
 import { TopBar } from "@/components/TopBar";
 import { When } from "@/components/When";
 import PrintButton from "@/components/PrintButton";
+import { plansGrid, uncovered } from "@/lib/school-admin";
 
 export const dynamic = "force-dynamic";
 
@@ -38,7 +39,14 @@ export default async function SchoolPlansPage({ searchParams }: { searchParams: 
   }
   const today = todayIn(SCHOOL_TZ);
   const days = schoolWeek(parseDay(week) ?? today);
-  const [everyone, plans] = await Promise.all([schoolTeachers(me.tenantId), schoolWeekPlans(me.tenantId, days, { teacher: teacher || undefined })]);
+  const [everyone, plans] = await Promise.all([schoolTeachers(me.tenantId), schoolWeekPlans(me.tenantId, days)]);
+  // The grid and the summary are the whole school; the detail below is one teacher (or everyone, when printing).
+  const shown = teacher ? plans.filter((t) => t.userId === teacher) : plans;
+  const grid = plansGrid(plans, days);
+  const done = plans.filter((t) => !t.empty).length;
+  const toPlan = plans.filter((t) => t.empty);
+  const gaps = uncovered(plans.filter((t) => !t.empty));
+  const pick = (id: string) => `/school/plans?week=${days[0]}&teacher=${encodeURIComponent(id)}#sp-${id}`;
   const locale = L === "es" ? "es" : "en-US";
   const dayName = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(locale, { weekday: "long", month: "short", day: "numeric", timeZone: "UTC" });
   const range = `${new Date(`${days[0]}T12:00:00Z`).toLocaleDateString(locale, { month: "long", day: "numeric", timeZone: "UTC" })} – ${new Date(`${days[4]}T12:00:00Z`).toLocaleDateString(locale, { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })}`;
@@ -105,8 +113,80 @@ export default async function SchoolPlansPage({ searchParams }: { searchParams: 
         </form>
 
         {plans.length === 0 && <p className="empty">{d.spNoTeachers}</p>}
-        {plans.map((t) => (
-          <section key={t.userId} className="card stack plans-teacher" aria-labelledby={`sp-${t.userId}`}>
+        {plans.length > 0 && (
+          <div className="ap-layout no-print">
+            <section className="card plan-grid ap-grid" aria-labelledby="ap-grid-h">
+              <h2 id="ap-grid-h" className="sr-only">{d.apGridTitle}</h2>
+              <div className="plan-scroll">
+                <div className="ap-head" role="presentation">
+                  <span>{d.spTeacher}</span>
+                  {days.map((day) => <span key={day} className={day === today ? "is-today" : undefined}><b>{dayName(day).split(",")[0]}</b></span>)}
+                </div>
+                <ul className="ap-rows">
+                  {grid.map((r) => (
+                    <li key={r.userId} className={`ap-row${teacher === r.userId ? " is-on" : ""}`}>
+                      <span className="ap-who">
+                        <span className="gr-initial" aria-hidden="true">{((r.name || d.spUnnamed).trim()[0] || "?").toUpperCase()}</span>
+                        <span style={{ minWidth: 0 }}>
+                          <Link href={pick(r.userId)} aria-current={teacher === r.userId ? "true" : undefined}><b>{r.name || d.spUnnamed}</b></Link>
+                          <span className="am-sub">{r.empty ? d.apNothingYet : d.apClasses.replace("{n}", String(r.classes))}</span>
+                        </span>
+                      </span>
+                      {r.cells.map((c) => (
+                        <span key={c.day} className={`ap-cell${c.day === today ? " is-today" : ""}`}>
+                          <span className="sr-only">{dayName(c.day)}: </span>
+                          {c.count === 0 ? <span className="muted" aria-label={d.apNothingPlanned}>—</span> : (
+                            <>
+                              {c.titles.map((t, i) => <span key={i} className="ap-title"><span className="shape s-arch" aria-hidden="true" /> {t || d.untitled}</span>)}
+                              {c.more > 0 && <span className="muted">{d.apMore.replace("{n}", String(c.more))}</span>}
+                            </>
+                          )}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="muted ap-foot">{d.apGridHint}</p>
+            </section>
+            <aside className="stack ap-side" aria-label={d.apSummary}>
+              <section className="card stack" aria-labelledby="ap-in" style={{ gap: 8 }}>
+                <h2 id="ap-in" className="label" style={{ margin: 0 }}>{d.agPlans}</h2>
+                <p className="ap-count"><b>{done}</b> {d.of} {plans.length} <span className="muted">{d.apPlanned}</span></p>
+                {toPlan.length > 0 && (
+                  <>
+                    <h3 style={{ fontSize: 15 }}>{d.apStillToPlan}</h3>
+                    <ul className="list am-rows">
+                      {toPlan.map((t) => (
+                        <li key={t.userId}>
+                          <span className="grow" style={{ minWidth: 0 }}><Link href={pick(t.userId)}>{t.name || d.spUnnamed}</Link>
+                            <span className="am-sub">{t.classes.map((c) => c.name).join(", ")}</span></span>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </section>
+              <section className="card stack" aria-labelledby="ap-gaps" style={{ gap: 8 }}>
+                <h2 id="ap-gaps" className="label" style={{ margin: 0 }}>{d.apCoverage}</h2>
+                {gaps.length === 0 ? <p className="muted" style={{ margin: 0 }}>{d.apAllCovered}</p> : (
+                  <ul className="list am-rows">
+                    {gaps.map((g) => (
+                      <li key={g.courseId}>
+                        <span className="grow" style={{ minWidth: 0 }}><b>{g.name}</b><span className="am-sub">{g.teacher || d.spUnnamed}</span></span>
+                        <span className="chip chip-late">{d.apNoLesson}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+            </aside>
+          </div>
+        )}
+        {teacher && shown.length > 0 && <p className="no-print" style={{ margin: 0 }}><Link href={`/school/plans?week=${days[0]}`}>{d.apBackToSchool}</Link></p>}
+        {plans.length > 0 && !teacher && <p className="muted no-print" style={{ margin: 0 }}>{d.apPrintHint}</p>}
+        {shown.map((t) => (
+          <section key={t.userId} className={`card stack plans-teacher${teacher ? "" : " print-only"}`} aria-labelledby={`sp-${t.userId}`}>
             <h2 id={`sp-${t.userId}`} style={{ fontSize: 24 }}>{t.name || d.spUnnamed}</h2>
             <p className="muted print-only" style={{ margin: 0 }}>{me.tenantName} · {range}</p>
             {t.empty && <p className="muted" style={{ margin: 0 }}>{d.spNothingPlanned}</p>}

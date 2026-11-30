@@ -9,6 +9,7 @@ import { SCHOOLOGY, listLinks, listPlatforms, registerPlatform, removePlatform, 
 import { ourOrigin } from "@/lib/lti-http";
 import { dict, type Key } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
+import { SchoolSettingsMain } from "@/components/SchoolSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -50,7 +51,7 @@ export default async function LtiPage({ searchParams }: { searchParams: Promise<
   return (
     <>
       <TopBar />
-      <main className="page stack" style={{ maxWidth: 820 }}>
+      <SchoolSettingsMain current="lti" admin={admin} school={me.tenantName} d={d} maxWidth={820}>
         <h1 style={{ fontSize: 34 }}>{d.ltiTitle}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.ltiHint}</p>
         <p style={{ margin: 0 }}><Link href="/school/tools">{d.toolsTitle}</Link> <span className="muted">{d.toolsLinkHint}</span></p>
@@ -128,7 +129,7 @@ export default async function LtiPage({ searchParams }: { searchParams: Promise<
             </section>
           </>
         )}
-      </main>
+      </SchoolSettingsMain>
     </>
   );
 }

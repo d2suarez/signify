@@ -9,6 +9,7 @@ import { listTools, platformInfo, registerTool, removeTool, setToolPrivacy, type
 import { ourOrigin } from "@/lib/lti-http";
 import { dict, type Dict, type Key } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
+import { SchoolSettingsMain } from "@/components/SchoolSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
   return (
     <>
       <TopBar crumbs={ltiToolMode() ? <Link href="/school/lti">{d.ltiTitle}</Link> : undefined} />
-      <main className="page stack" style={{ maxWidth: 820 }}>
+      <SchoolSettingsMain current="tools" admin={admin} school={me.tenantName} d={d} maxWidth={820}>
         <h1 style={{ fontSize: 34 }}>{d.toolsTitle}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.toolsHint}</p>
         {!admin && <p className="notice">{d.ltiOnlyAdmins}</p>}
@@ -133,7 +134,7 @@ export default async function ToolsPage({ searchParams }: { searchParams: Promis
             </section>
           </>
         )}
-      </main>
+      </SchoolSettingsMain>
     </>
   );
 }

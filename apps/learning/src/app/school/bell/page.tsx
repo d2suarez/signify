@@ -6,6 +6,7 @@ import { listBell, saveBell } from "@/lib/bell-store";
 import { BELL_LIMITS } from "@/lib/bell";
 import { dict, type Dict } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
+import { SchoolSettingsMain } from "@/components/SchoolSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +48,7 @@ export default async function BellPage({ searchParams }: { searchParams: Promise
   return (
     <>
       <TopBar />
-      <main className="page stack" style={{ maxWidth: 760 }}>
+      <SchoolSettingsMain current="bell" admin={true} school={me.tenantName} d={d} maxWidth={760}>
         <div>
           <h1 style={{ fontSize: 34 }}>{d.bellTitle}</h1>
           <p className="muted" style={{ margin: 0 }}>{d.bellHint}</p>
@@ -73,7 +74,7 @@ export default async function BellPage({ searchParams }: { searchParams: Promise
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.bellRowsHint}</p>
           <div><button className="btn btn-primary">{d.save}</button></div>
         </form>
-      </main>
+      </SchoolSettingsMain>
     </>
   );
 }

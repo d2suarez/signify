@@ -12,6 +12,7 @@ import { schoolScales } from "@/lib/school-grading";
 import { LEGACY_SCALE } from "@/lib/grade-scale";
 import { dict } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
+import { SchoolSettingsMain } from "@/components/SchoolSettings";
 import StandardsSettingsForm from "@/components/StandardsSettingsForm";
 import { FrameworkInfo } from "@/components/FrameworkInfo";
 
@@ -87,7 +88,7 @@ export default async function SchoolStandardsPage({ searchParams }: { searchPara
   return (
     <>
       <TopBar />
-      <main className="page stack" style={{ maxWidth: 900 }}>
+      <SchoolSettingsMain current="standards" admin={admin} school={me.tenantName} d={d} maxWidth={900}>
         <div className="row">
           <h1 style={{ fontSize: 34 }} className="grow">{d.schoolStandards}</h1>
           <Link className="btn" href="/standards">{d.standardsLibrary}</Link>
@@ -237,7 +238,7 @@ export default async function SchoolStandardsPage({ searchParams }: { searchPara
             <button className="btn btn-primary">{d.stdNewSchoolSet}</button>
           </form>
         </section>
-      </main>
+      </SchoolSettingsMain>
     </>
   );
 }

@@ -15,6 +15,9 @@ import {
 import { ClassGrid, ClassTable, RangeNav, Slipping, TermPicker, ViewNav, WeekBars, dayWords } from "@/components/AttendanceViews";
 import { TopBar } from "@/components/TopBar";
 import { When } from "@/components/When";
+import { asFocus, byPeriod, dayTiles, focusPeople, type Focus } from "@/lib/school-admin";
+import { listBell, periodsOf } from "@/lib/bell-store";
+import { periodState, schoolClock, spanText } from "@/lib/bell";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +26,7 @@ export const dynamic = "force-dynamic";
  * (taken or not, counts, who wasn't present), and a CSV export of a date
  * range for the school's SIS. School admins only.
  */
-export default async function SchoolAttendancePage({ searchParams }: { searchParams: Promise<{ day?: string; view?: string; term?: string }> }) {
+export default async function SchoolAttendancePage({ searchParams }: { searchParams: Promise<{ day?: string; view?: string; term?: string; focus?: string }> }) {
   const me = await requireMe();
   const L = await lang();
   const d = dict(L);
@@ -59,7 +62,22 @@ export default async function SchoolAttendancePage({ searchParams }: { searchPar
   if (day > today) day = today;
   while (!isSchoolDay(day)) day = addDays(day, -1);
   const classes = await schoolDay(me.tenantId, day);
-  const notTaken = classes.filter((c) => !c.taken).length;
+  const [bell, periodOf] = await Promise.all([listBell(me.tenantId), periodsOf(me.tenantId, classes.map((c) => c.courseId))]);
+  const clock = schoolClock();
+  const strip = byPeriod(classes, periodOf, bell, d.amNoPeriod, day === today ? (p) => periodState(p, clock) : null);
+  const tiles = dayTiles(classes);
+  const focus: Focus = asFocus(sp.focus);
+  const people = focus === "notTaken" ? [] : focusPeople(classes, focus);
+  const dayQ = day === today ? "" : `day=${day}&`;
+  const tileHref = (f: Focus) => `/school/attendance?${dayQ}focus=${f}#am-focus`;
+  const tile = (f: Focus, shape: string, n: ReactNode, title: string, sub: string, warn = false) => (
+    <Link className={`todo-card am-tile${focus === f ? " is-on" : ""}${warn ? " is-grade" : ""}`} href={tileHref(f)} aria-current={focus === f ? "true" : undefined}>
+      <span className="todo-card-icon" aria-hidden="true"><span className={`shape ${shape}`} /></span>
+      <span className="grow"><span className="todo-card-title">{title}</span><span className="am-big">{n}</span><span className="todo-card-sub">{sub}</span></span>
+    </Link>
+  );
+  const notTakenList = classes.filter((c) => !c.taken);
+  const notTaken = notTakenList.length;
 
   return (
     <>
@@ -70,9 +88,10 @@ export default async function SchoolAttendancePage({ searchParams }: { searchPar
           {mine}
         </div>
         <div className="row" style={{ flexWrap: "wrap", gap: 8, alignItems: "flex-end" }}>
-          <h1 style={{ fontSize: 34, flex: "1 1 12em", minWidth: 0 }}>
-            {d.attSchoolTitle} · <When iso={`${day}T12:00:00Z`} withTime={false} lang={L} />
-          </h1>
+          <div style={{ flex: "1 1 12em", minWidth: 0 }}>
+            <p className="ss-kicker" style={{ margin: 0 }}><When iso={`${day}T12:00:00Z`} withTime={false} lang={L} /> · {me.tenantName}</p>
+            <h1 style={{ fontSize: 34 }}>{d.attSchoolTitle}</h1>
+          </div>
           <Link className="btn btn-sm" href={`/school/attendance?day=${addSchoolDays(day, -1)}`}>← {d.attPrevDay}</Link>
           {day < today && <Link className="btn btn-sm" href={`/school/attendance?day=${addSchoolDays(day, 1)}`}>{d.attNextDay} →</Link>}
           {day !== today && <Link className="btn btn-sm" href="/school/attendance">{d.attToday}</Link>}
@@ -82,6 +101,76 @@ export default async function SchoolAttendancePage({ searchParams }: { searchPar
         </p>
 
         {classes.length > 0 && (
+          <nav className="gr-tiles" aria-label={d.amTiles}>
+            {tile("notTaken", "s-circle", <>{tiles.taken}<span className="ag-of"> {d.of} {tiles.of}</span></>, d.amTaken,
+              notTaken ? d.amToTake.replace("{n}", String(notTaken)) : d.amAllTaken, notTaken > 0)}
+            {tile("absent", "s-square", tiles.absent, d.amAbsent, d.amExcusedOf.replace("{n}", String(tiles.excused)))}
+            {tile("tardy", "s-tri", tiles.tardy, d.amTardy, d.amStudents)}
+          </nav>
+        )}
+
+        {strip.length > 0 && (
+          <section className="card stack" aria-labelledby="am-periods" style={{ gap: 10 }}>
+            <h2 id="am-periods" style={{ fontSize: 18 }}>{d.amByPeriod}</h2>
+            <ol className="am-periods">
+              {strip.map((r) => (
+                <li key={r.id ?? "none"} className={r.state === "now" ? "is-now" : undefined}>
+                  <b>{r.name}</b>
+                  <span className="am-period-n">{r.taken}/{r.of}</span>
+                  <span className="am-period-sub">
+                    {r.state === "now" ? d.amNow : r.taken < r.of ? d.amNotTakenN.replace("{n}", String(r.of - r.taken)) : d.amAllTaken}
+                    {r.id && r.state === "later" ? ` · ${spanText(bell.find((b) => b.id === r.id)!, L)}` : ""}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+
+        {classes.length > 0 && (
+          <section id="am-focus" className="card stack" aria-labelledby="am-focus-h" style={{ gap: 10 }}>
+            <h2 id="am-focus-h" style={{ fontSize: 20 }}>
+              {focus === "notTaken" ? d.amStillNeeding : focus === "absent" ? d.amAbsentToday : d.amTardyToday}
+            </h2>
+            {focus === "notTaken" ? (
+              notTakenList.length === 0 ? <p className="empty" style={{ margin: 0 }}>{d.amAllTaken}</p> : (
+                <ul className="list am-rows">
+                  {notTakenList.map((c) => {
+                    const per = periodOf.get(c.courseId);
+                    return (
+                      <li key={c.courseId}>
+                        <span className="gr-initial" aria-hidden="true">{(c.name.trim()[0] || "?").toUpperCase()}</span>
+                        <span className="grow" style={{ minWidth: 0 }}>
+                          <b>{c.name}</b>
+                          <span className="am-sub">{[c.teacher || d.secAsker, per ? `${per.name} · ${spanText(per, L)}` : ""].filter(Boolean).join(" · ")}</span>
+                        </span>
+                        <span className="chip chip-late">{d.attNotTakenShort}</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )
+            ) : people.length === 0 ? <p className="empty" style={{ margin: 0 }}>{focus === "absent" ? d.amNoneAbsent : d.amNoneTardy}</p> : (
+              <ul className="list am-rows">
+                {people.map((p, i) => (
+                  <li key={i}>
+                    <i className={`att-mark att-${p.status}`} aria-hidden="true" />
+                    <span className="grow" style={{ minWidth: 0 }}>
+                      <b>{p.name || d.attUnnamed}</b>
+                      <span className="am-sub">{p.className}{p.note ? ` · ${p.note}` : ""}</span>
+                    </span>
+                    <span className={`chip${p.status === "absent" ? " chip-missing" : ""}`}>{statusWord(p.status, d)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="muted" style={{ margin: 0, fontSize: 13 }}>{focus === "notTaken" ? d.amNotTakenFoot : focus === "absent" ? d.amAbsentFoot : d.amTardyFoot}</p>
+          </section>
+        )}
+
+        {classes.length > 0 && (
+          <section className="stack" aria-labelledby="am-every" style={{ gap: 8 }}>
+            <h2 id="am-every" style={{ fontSize: 20 }}>{d.amEveryClass}</h2>
           <ul className="stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: 8 }}>
             {classes.map((c) => (
               <li key={c.courseId} className="card stack" style={{ gap: 6 }}>
@@ -103,6 +192,7 @@ export default async function SchoolAttendancePage({ searchParams }: { searchPar
               </li>
             ))}
           </ul>
+          </section>
         )}
 
         <ExportForm from={day} to={day} today={today} d={d} />

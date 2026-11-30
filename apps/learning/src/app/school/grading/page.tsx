@@ -5,6 +5,7 @@ import { dict } from "@/lib/i18n";
 import { schoolLate, schoolScales, settingHistory } from "@/lib/school-grading";
 import { ruleText } from "@/lib/late-policy";
 import { TopBar } from "@/components/TopBar";
+import { SchoolSettingsMain } from "@/components/SchoolSettings";
 import { When } from "@/components/When";
 import { LateEditor, RestoreButton, ScalesEditor } from "@/components/SchoolGrading";
 
@@ -23,7 +24,7 @@ export default async function SchoolGradingPage() {
   return (
     <>
       <TopBar crumbs={<><Link href="/school/periods">{d.periods}</Link></>} />
-      <main className="page stack" style={{ maxWidth: 900 }}>
+      <SchoolSettingsMain current="scales" admin={admin} school={me.tenantName} d={d} maxWidth={900}>
         <h1 style={{ fontSize: 34 }}>{d.gradingSetup}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.gradingSetupHint}</p>
         {!admin && <p className="notice">{d.onlyAdminsGrading}</p>}
@@ -76,7 +77,7 @@ export default async function SchoolGradingPage() {
             )}
           </details>
         </section>
-      </main>
+      </SchoolSettingsMain>
     </>
   );
 }
