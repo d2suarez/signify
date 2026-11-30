@@ -56,6 +56,7 @@ const ICON_PATHS: Record<string, string> = {
   "/grades": "M5 20V10M12 20V4M19 20v-7",
   "/week": "M4 6h16v14H4zM4 10h16M8 14h2M11 14h2M14 14h2",
   "/school/attendance": "M8 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 2.2-5 5-5s5 2 5 5M15 12l2 2 4-4",
+  "/messages": "M4 5h16v11H9l-5 4z",
 };
 function NavIcon({ href }: { href: string }) {
   const d = ICON_PATHS[href];
@@ -68,7 +69,7 @@ function NavIcon({ href }: { href: string }) {
 }
 
 /** The top bar's tabs: Now (when the person has one), then the role's pages. On phones they sit along the bottom. */
-export function MainNav({ tabs, now, w, words }: { tabs: NavTab[]; now: boolean; w: NavWords; words: Record<string, string> }) {
+export function MainNav({ tabs, now, w, words, badges = {} }: { tabs: NavTab[]; now: boolean; w: NavWords; words: Record<string, string>; badges?: Record<string, { n: number; label: string }> }) {
   const path = usePathname() || "/";
   return (
     <nav className="main-nav" aria-label={w.navMain}>
@@ -76,7 +77,8 @@ export function MainNav({ tabs, now, w, words }: { tabs: NavTab[]; now: boolean;
       {tabs.map((t) => {
         const cur = tabIsCurrent(t, path);
         return (
-          <Link key={t.href} href={t.href} className="nav-tab" aria-current={cur ? "page" : undefined}><NavIcon href={t.href} />{words[t.word]}</Link>
+          <Link key={t.href} href={t.href} className="nav-tab" aria-current={cur ? "page" : undefined}><NavIcon href={t.href} />{words[t.word]}
+            {badges[t.href]?.n ? <span className="nav-badge"><span aria-hidden="true">{badges[t.href].n > 99 ? "99+" : badges[t.href].n}</span><span className="sr-only">{badges[t.href].label}</span></span> : null}</Link>
         );
       })}
     </nav>

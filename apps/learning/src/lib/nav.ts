@@ -3,20 +3,20 @@ import type { Key } from "./i18n";
 /**
  * The top bar's tabs for one person (the redesign's "one top bar
  * everywhere", canvas UpnJUtjF478HuVbrEtgRoF). Pure, so tests can check
- * every role. A tab is added only once its page exists: Messages comes
- * with its own page.
+ * every role. A tab is added only once its page exists.
  *
- *   teacher  Now · Home · Planner · Grading
- *   student  Now · Home · Grades · This week
- *   parent   Home · Grades · This week   (no Now, no Desk tools)
+ *   teacher  Now · Home · Planner · Grading · Messages
+ *   student  Now · Home · Grades · This week · Messages
+ *   parent   Home · Grades · This week · Messages   (no Now, no Desk tools)
  *   admin    Now · Home · Attendance · Planner (school weekly plans), and
- *            Grading too when they also teach; School settings on the right
+ *            Grading too when they also teach, then Messages; School settings on the right
  */
 export type NavTab = { href: string; word: Key; match: string[] };
 export type NavPerson = { teaches: boolean; learns: boolean; parent: boolean; admin: boolean };
 export type Nav = { tabs: NavTab[]; now: boolean; tools: boolean; settings: boolean };
 
 const HOME: NavTab = { href: "/", word: "navHome", match: ["/"] };
+export const MESSAGES: NavTab = { href: "/messages", word: "navMessages", match: ["/messages"] };
 
 export function navFor(p: NavPerson): Nav {
   const tabs: NavTab[] = [HOME];
@@ -32,6 +32,8 @@ export function navFor(p: NavPerson): Nav {
     tabs.push({ href: "/grades", word: "grades", match: ["/grades"] });
     tabs.push({ href: "/week", word: "thisWeek", match: ["/week"] });
   }
+  // Messages (Phase 5): everyone, last; the count of new conversations rides on it.
+  tabs.push(MESSAGES);
   const onlyParent = p.parent && !p.teaches && !p.learns && !p.admin;
   return { tabs, now: !onlyParent, tools: !onlyParent, settings: p.admin };
 }

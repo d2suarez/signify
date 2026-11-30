@@ -6,6 +6,7 @@ import { roleInClass } from "@/lib/courses";
 import { dict } from "@/lib/i18n";
 import { navFor, SCHOOL_SETTINGS } from "@/lib/nav";
 import { ltiToolMode } from "@/lib/lti-switch";
+import { myUnread } from "@/lib/message-access";
 import Supports from "./Supports";
 import CourseDrawer, { type DrawerWords } from "./CourseDrawer";
 import { MainNav, SchoolSettingsMenu, type NavWords } from "./MainNav";
@@ -45,6 +46,8 @@ export async function TopBar({ crumbs, right, below }: { crumbs?: ReactNode; rig
     const roles = new Set(classes.map(roleInClass));
     nav = navFor({ teaches: roles.has("teacher"), learns: roles.has("student"), parent: me.role === "guardian", admin: isSchoolAdmin(me) });
   }
+  const unread = me ? await myUnread() : 0;
+  const badges = unread ? { "/messages": { n: unread, label: d.msgUnreadN.replace("{n}", String(unread)) } } : undefined;
   const settings = nav?.settings
     ? [...SCHOOL_SETTINGS, ...(ltiToolMode() ? [{ href: "/school/lti", word: "ltiTitle" as const }] : [])].map((s) => ({ href: s.href, text: d[s.word] }))
     : [];
@@ -59,7 +62,7 @@ export async function TopBar({ crumbs, right, below }: { crumbs?: ReactNode; rig
         {nav && (
           <MainNav tabs={nav.tabs} now={nav.now}
             w={Object.fromEntries(NAV_KEYS.map((k) => [k, d[k]])) as NavWords}
-            words={Object.fromEntries(nav.tabs.map((t) => [t.word, d[t.word]]))} />
+            words={Object.fromEntries(nav.tabs.map((t) => [t.word, d[t.word]]))} badges={badges} />
         )}
         <span className="spacer" />
         {/* Every class, club and child, from any page (asked for when it opens). */}

@@ -159,3 +159,54 @@ export async function previewChildrenOf(who: Who, token: string, personId: strin
   if (!body) return { ok: false, children: [] };
   return { ok: true, children: (body.children || []).map((c) => ({ ...c, classes: (c.classes || []).map((k) => ({ ...k, role: "student" })) })) };
 }
+
+// ---------- Messages: who this person may message (Signify ID decides) ----------
+
+export type ContactClass = { id: string; name: string; child_id?: string };
+export type MessageContacts = {
+  kind: "student" | "parent" | "staff" | "none";
+  admin: boolean;
+  /** Answers the shared office inbox (school admins and Support staff). */
+  office_team: boolean;
+  /** May write to the school office. */
+  office: boolean;
+  teachers: { id: string; display_name: string; classes: ContactClass[] }[];
+  students: { id: string; display_name: string; classes: ContactClass[] }[];
+  parents: { id: string; display_name: string; children: { id: string; display_name: string }[] }[];
+  staff: { id: string; display_name: string; role?: string; role_label?: string; office_team?: boolean }[];
+};
+
+export const NO_CONTACTS: MessageContacts = { kind: "none", admin: false, office_team: false, office: false, teachers: [], students: [], parents: [], staff: [] };
+
+const DEV_T = { id: "dev-teacher-0000", display_name: "Dev Teacher" };
+const DEV_CLASS_LIST = (child?: string) => DEV_CLASSES.student.map((c) => ({ id: c.id, name: c.name, ...(child ? { child_id: child } : {}) }));
+/** Local development: made-up contacts that follow the same rules. */
+export function devContacts(role: string | null | undefined, id: string): MessageContacts {
+  if (role === "student") return { ...NO_CONTACTS, kind: "student", teachers: [{ ...DEV_T, classes: DEV_CLASS_LIST() }] };
+  if (role === "guardian") return { ...NO_CONTACTS, kind: "parent", office: true, teachers: [{ ...DEV_T, classes: DEV_CLASS_LIST("dev-student-0000") }] };
+  const admin = role === "admin";
+  const staff = [
+    { id: "dev-teacher-0000", display_name: "Dev Teacher", role: "teacher", role_label: "Teacher", office_team: false },
+    { id: "dev-admin-0000", display_name: "Dev Admin", role: "local_admin", role_label: "Admin", office_team: true },
+    { id: "dev-staff-0000", display_name: "Sample Office Staff", role: "staff", role_label: "Support staff", office_team: true },
+  ].filter((s) => s.id !== id);
+  const students = DEV_MEMBERS.filter((m) => m.role === "student").map((m) => ({ id: m.id, display_name: m.display_name, classes: DEV_CLASS_LIST() }));
+  return {
+    kind: "staff", admin, office_team: admin, office: true,
+    teachers: [], students: admin ? [] : students,
+    parents: [{ id: "dev-guardian-0000", display_name: "Dev Parent", children: [{ id: "dev-student-0000", display_name: "Dev Student" }] }],
+    staff,
+  };
+}
+
+/**
+ * Everyone the signed-in person may message, from Signify ID with their own
+ * token (/api/v1/message-contacts). Cached a minute like the class lists; a
+ * failure is reported (ok false), never "nobody".
+ */
+export async function contactsFor(who: Who, token: string): Promise<{ ok: boolean; contacts: MessageContacts }> {
+  if (who.dev) return { ok: true, contacts: devContacts(who.role, who.id) };
+  const body = await cached(`contacts:${who.id}`, () => ask<MessageContacts>(token, "/api/v1/message-contacts"));
+  if (!body) return { ok: false, contacts: NO_CONTACTS };
+  return { ok: true, contacts: { ...NO_CONTACTS, ...body } };
+}
