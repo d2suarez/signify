@@ -18,6 +18,7 @@ const rbac = require('./rbac');
 const reports = require('./reports');
 const features = require('./features');
 const guardians = require('./guardians');
+const messageContacts = require('./message-contacts');
 const names = require('./names');
 const { config } = require('./config');
 
@@ -233,6 +234,24 @@ router.get('/my-children', async (req, res) => {
   const children = await guardians.childrenOf(c.userId, c.tenantId);
   res.set('Cache-Control', 'no-store');
   res.json({ children });
+});
+
+/**
+ * Who the signed-in person may message at their school (Signify Learning's
+ * Messages; rules in message-contacts.js). Names only, only about the caller.
+ * Audited, not as a disclosure: it carries no more than a class list does.
+ */
+router.get('/message-contacts', async (req, res) => {
+  const c = await caller(req, res);
+  if (!c) return;
+  const contacts = await messageContacts.contactsFor(c);
+  await audit.record({
+    actorUserId: c.userId, tenantId: c.tenantId, appId: c.app.id,
+    action: 'messages.contacts', targetType: 'user', targetId: c.userId,
+    detail: { kind: contacts.kind }, ip: req.ip, disclosure: false,
+  });
+  res.set('Cache-Control', 'no-store');
+  res.json(contacts);
 });
 
 // ---------- preview: what a student or parent sees ----------

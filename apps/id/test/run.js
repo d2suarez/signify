@@ -3056,6 +3056,48 @@ function section(title) { console.log(`\n${title}`); }
       eq('so is a parent who is not confirmed', (await db.query('UPDATE guardian_links SET verified_at = NULL WHERE guardian_id = $1', [realParentId]),
         (await pv(teacherTok, `/${realParentId}/children`)).status), 403);
       eq('a parent previews nobody', (await (await pv(parentTok, '/people')).json()).people.length, 0);
+
+      // ---- message contacts (Signify Learning's Messages) ----
+      await db.query('UPDATE guardian_links SET verified_at = now() WHERE guardian_id = $1', [realParentId]);
+      await placesPerson('office@school.edu', 'staff');
+      const officeTok = await tokenFor(await idOf('office@school.edu'), true);
+      const kidTok = await tokenFor(kidId, false);
+      const realParentTok = await tokenFor(realParentId, false);
+      const mc = async (tok) => (await fetch(`${base}/api/v1/message-contacts`, bearer(tok))).json();
+      eq('signed out, nothing', (await fetch(`${base}/api/v1/message-contacts`)).status, 401);
+      const teacherId = await idOf('places-teacher@school.edu');
+      const otherId = await idOf('other-teacher@school.edu');
+
+      const asKid = await mc(kidTok);
+      eq('a student may message only the teachers of their classes',
+        [asKid.kind, ids(asKid.teachers), asKid.students.length, asKid.parents.length, asKid.staff.length, asKid.office],
+        ['student', [teacherId, otherId].sort(), 0, 0, 0, false]);
+      ok('each with the class', asKid.teachers.find((t) => t.id === teacherId).classes.some((k) => k.id === mine));
+      ok('and no email address', !JSON.stringify(asKid).includes('@school.edu') || asKid.teachers.every((t) => !('email' in t)));
+
+      const asParent = await mc(realParentTok);
+      eq('a parent: their child’s teachers and the office',
+        [asParent.kind, ids(asParent.teachers), asParent.office, asParent.students.length, asParent.staff.length],
+        ['parent', [teacherId, otherId].sort(), true, 0, 0]);
+      eq('saying which child', asParent.teachers[0].classes[0].child_id, kidId);
+
+      const asTeacher = await mc(teacherTok);
+      eq('a teacher: students in the classes they teach', ids(asTeacher.students).includes(kidId), true);
+      eq('those students’ verified parents, with the child', asTeacher.parents.map((p) => [p.id, p.children.map((k) => k.id)]), [[realParentId, [kidId]]]);
+      ok('and the school’s staff, not themselves, not students or parents',
+        asTeacher.staff.some((s) => s.id === otherId) && !asTeacher.staff.some((s) => s.id === teacherId)
+        && !asTeacher.staff.some((s) => s.id === kidId || s.id === realParentId));
+      eq('a teacher is not on the office team', [asTeacher.kind, asTeacher.office_team, asTeacher.office], ['staff', false, true]);
+      ok('the Support staff member is marked office team in the staff list',
+        asTeacher.staff.find((s) => s.display_name === 'office@school.edu').office_team === true);
+      eq('the other teacher has no parents of the first class’s students… only their own students’', (await mc(otherTok)).parents.map((p) => p.id), [realParentId]);
+      eq('Support staff are the office team', (await mc(officeTok)).office_team, true);
+      const asAdmin = await mc(adminTok);
+      eq('a school admin: office team, and every verified parent', [asAdmin.admin, asAdmin.office_team, asAdmin.parents.some((p) => p.id === realParentId)], [true, true, true]);
+      await db.query('UPDATE guardian_links SET verified_at = NULL WHERE guardian_id = $1', [realParentId]);
+      eq('an unverified parent may message nobody', (await mc(realParentTok)).teachers.length, 0);
+      eq('and their teachers no longer list them', (await mc(teacherTok)).parents.some((p) => p.id === realParentId), false);
+      ok('each call is audited', (await auditCount('messages.contacts')) === 8);
       await db.query('DELETE FROM classes WHERE id = ANY($1::uuid[])', [[mine, theirs]]);
     }
     placesSrv.close();
