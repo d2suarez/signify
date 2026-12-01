@@ -254,7 +254,9 @@ export async function saveAssignment(ctx: Ctx, id: string, input: AssignmentInpu
       : cleanDue(input.dueOn, input.dueAt);
     const instr = input.instructionsDoc !== undefined
       ? await cleanInstructionsDoc(ctx, input.instructionsDoc, t)
-      : input.instructions !== undefined
+      // The editor sends the plain text when the teacher didn't touch the instructions:
+      // unchanged words keep their formatting (a Publish or due-date save must not flatten it).
+      : input.instructions !== undefined && !(cur.instructionsDoc && String(input.instructions).slice(0, LIMITS.instructions) === cur.instructions)
         ? { instructions: String(input.instructions).slice(0, LIMITS.instructions), instructionsDoc: null }
         : { instructions: cur.instructions, instructionsDoc: cur.instructionsDoc };
     const next: Assignment = {

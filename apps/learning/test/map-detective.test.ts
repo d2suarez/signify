@@ -90,8 +90,14 @@ test("map detective: a teacher makes it, a student hands in a map link, the teac
   assert.equal(link?.href, SHARE);
   assert.match(a.instructions, /Turn on at least 3 layers/);
 
-  const pub = await saveAssignment(T, a.id, { baseVersion: a.version, published: true });
+  // Publishing from the editor sends the untouched instructions as text: the formatting (and the map link) stays.
+  const pub = await saveAssignment(T, a.id, { baseVersion: a.version, instructions: a.instructions, published: true });
   assert.ok(pub.ok);
+  assert.deepEqual(pub.assignment.instructionsDoc, a.instructionsDoc);
+  // Changed words are still saved as plain text, as before.
+  const edited = await saveAssignment(T, a.id, { baseVersion: pub.assignment.version, instructions: "Just text" });
+  assert.ok(edited.ok && edited.assignment.instructionsDoc === null);
+  await saveAssignment(T, a.id, { baseVersion: edited.assignment.version, instructionsDoc: a.instructionsDoc });
   const live = (await getAssignment(T, a.id))!;
   const work = `Claim: stores follow people.\nMap: ${SHARE}`;
   const d = await saveDraft(S, live, { baseVersion: 0, body: work });

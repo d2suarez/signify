@@ -45,7 +45,7 @@ async function make(formData: FormData) {
     // Map Detective (Classroom Atlas): an online assignment with its instructions and rubric filled in.
     const detective = what === "assignment" && formData.get("start") === "detective";
     const link = detective ? atlasLink(formData.get("atlasLink")) : null;
-    if (detective && !link) redirect(`/courses/${courseId}/new?what=assignment${where ? `&in=${where}` : ""}&bad=atlas`);
+    if (detective && !link) redirect(`/courses/${courseId}/new?what=assignment${where ? `&in=${where}` : ""}&bad=atlas&t=${encodeURIComponent(title.slice(0, 200))}`);
     const kind = what === "assessment" ? "quiz" : formData.get("kind") === "offline" ? "offline" : "online";
     const a = detective
       ? await createMapDetective(c, courseId, { title, unitId: where, min: formData.get("min"), link: link! })
@@ -61,7 +61,7 @@ async function make(formData: FormData) {
  * the teacher can change here. Teachers of the class only.
  */
 export default async function CreatePage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ what?: string; in?: string; start?: string; bad?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ what?: string; in?: string; start?: string; bad?: string; t?: string }>;
 }) {
   await requireMe();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
@@ -122,7 +122,7 @@ export default async function CreatePage({ params, searchParams }: {
             <input type="hidden" name="what" value={what} />
             <div className="fieldset">
               <label htmlFor="cr-title">{titleWord}</label>
-              <input id="cr-title" name="title" className="field" maxLength={200} required autoFocus />
+              <input id="cr-title" name="title" className="field" maxLength={200} required autoFocus defaultValue={sp.bad ? String(sp.t ?? "").slice(0, 200) : undefined} />
             </div>
             {whereSelect("unitId", "cr-where")}
             {what === "assignment" && (
