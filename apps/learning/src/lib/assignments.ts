@@ -2,6 +2,7 @@ import { getDb, type Queryable } from "./db";
 import { cleanPastes, record } from "./writing";
 import { cleanTitle, unitInCourse } from "./units";
 import { normalizeRubric, rubricMax, shortSections, type Rubric } from "./rubric";
+import { mapDetectiveDoc, mapDetectiveRubric } from "./map-detective";
 import { standardsInCourse } from "./standards";
 import { DEFAULT_SETTINGS, normalizeQuiz, quizPoints, type Quiz } from "./quiz";
 import { handedFiles, snapshotHandIn, studentOwner, type WorkFile } from "./hand-in-files";
@@ -574,4 +575,20 @@ export async function setHandedIn(ctx: Ctx, a: Assignment, handIn: boolean, base
     if (handIn) saved[0].files = await snapshotHandIn(t, ctx.tenantId, a.id, studentOwner(ctx.userId), [String(saved[0].id)]).then((f) => f.length ? f : null);
     return { ok: true, submission: toSubmission(saved[0]) } as const;
   });
+}
+
+/**
+ * Map Detective (Classroom Atlas): a new online assignment with its six
+ * steps as rich instructions, an Open the map link (`link`, from atlasLink)
+ * and the four-part 0-3 rubric. Everything after is a normal assignment.
+ */
+export async function createMapDetective(
+  ctx: Ctx, courseId: string, input: { title: unknown; unitId?: unknown; min?: unknown; link: string },
+): Promise<Assignment> {
+  const a = await createAssignment(ctx, courseId, { title: input.title, unitId: input.unitId, kind: "online" });
+  const r = await saveAssignment(ctx, a.id, {
+    baseVersion: a.version, handIn: "text", rubric: mapDetectiveRubric(),
+    instructionsDoc: mapDetectiveDoc({ min: input.min, link: input.link }),
+  });
+  return r.ok ? r.assignment : a;
 }

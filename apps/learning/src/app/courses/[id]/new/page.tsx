@@ -4,7 +4,8 @@ import { courseAccess, ctx, lang } from "@/lib/access";
 import { requireMe } from "@/lib/auth";
 import { dict } from "@/lib/i18n";
 import { createLesson } from "@/lib/lessons";
-import { createAssignment } from "@/lib/assignments";
+import { createAssignment, createMapDetective } from "@/lib/assignments";
+import { atlasLink, MD_MIN } from "@/lib/map-detective";
 import { listUnits, createUnit, unitChoices, MAX_DEPTH, FolderError } from "@/lib/units";
 import { toolChoices } from "@/lib/lti-platform";
 import { asCreateKind, createKindsFor, MATERIAL_BLOCKS, CREATE_SHAPE } from "@/lib/create-kinds";
@@ -41,8 +42,14 @@ async function make(formData: FormData) {
     redirect(`/lessons/${lesson.id}/edit`);
   }
   if ((what === "assignment" || what === "assessment") && !club) {
+    // Map Detective (Classroom Atlas): an online assignment with its instructions and rubric filled in.
+    const detective = what === "assignment" && formData.get("start") === "detective";
+    const link = detective ? atlasLink(formData.get("atlasLink")) : null;
+    if (detective && !link) redirect(`/courses/${courseId}/new?what=assignment${where ? `&in=${where}` : ""}&bad=atlas`);
     const kind = what === "assessment" ? "quiz" : formData.get("kind") === "offline" ? "offline" : "online";
-    const a = await createAssignment(c, courseId, { title, unitId: where, kind });
+    const a = detective
+      ? await createMapDetective(c, courseId, { title, unitId: where, min: formData.get("min"), link: link! })
+      : await createAssignment(c, courseId, { title, unitId: where, kind });
     redirect(`/assignments/${a.id}`);
   }
   redirect(`/courses/${courseId}`);
@@ -54,7 +61,7 @@ async function make(formData: FormData) {
  * the teacher can change here. Teachers of the class only.
  */
 export default async function CreatePage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ what?: string; in?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ what?: string; in?: string; start?: string; bad?: string }>;
 }) {
   await requireMe();
   const [{ id }, sp] = await Promise.all([params, searchParams]);
@@ -119,13 +126,36 @@ export default async function CreatePage({ params, searchParams }: {
             </div>
             {whereSelect("unitId", "cr-where")}
             {what === "assignment" && (
-              <fieldset className="choice">
-                <legend>{d.kind}</legend>
-                <div className="choice-opts">
-                  <label><input type="radio" name="kind" value="online" defaultChecked /> <span>{d.kindOnline}</span></label>
-                  <label><input type="radio" name="kind" value="offline" /> <span>{d.kindOffline}</span></label>
+              <div className="stack cr-start" style={{ gap: 12 }}>
+                <fieldset className="choice">
+                  <legend>{d.mdStartWith}</legend>
+                  <div className="choice-opts">
+                    <label><input type="radio" name="start" value="blank" defaultChecked={sp.start !== "detective" && !sp.bad} /> <span>{d.mdBlank}</span></label>
+                    <label><input type="radio" name="start" value="detective" defaultChecked={sp.start === "detective" || !!sp.bad} /> <span>{d.mdName}</span></label>
+                  </div>
+                </fieldset>
+                <fieldset className="choice cr-blank-only">
+                  <legend>{d.kind}</legend>
+                  <div className="choice-opts">
+                    <label><input type="radio" name="kind" value="online" defaultChecked /> <span>{d.kindOnline}</span></label>
+                    <label><input type="radio" name="kind" value="offline" /> <span>{d.kindOffline}</span></label>
+                  </div>
+                </fieldset>
+                <div className="stack cr-detective-only" style={{ gap: 10 }}>
+                  <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.mdAbout}</p>
+                  <div className="fieldset" style={{ marginTop: 0 }}>
+                    <label htmlFor="cr-atlas">{d.mdLink}</label>
+                    <input id="cr-atlas" name="atlasLink" className="field" maxLength={2000} placeholder="https://maps.signify.one/#m=…" inputMode="url" />
+                    {sp.bad
+                      ? <div className="notice notice-bad" role="alert" style={{ marginTop: 6 }}>{d.mdBadLink}</div>
+                      : <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>{d.mdLinkHint}</p>}
+                  </div>
+                  <div className="fieldset" style={{ marginTop: 0 }}>
+                    <label htmlFor="cr-min">{d.mdMin}</label>
+                    <input id="cr-min" name="min" type="number" className="field" min={MD_MIN.least} max={MD_MIN.most} defaultValue={MD_MIN.start} style={{ maxWidth: 120 }} />
+                  </div>
                 </div>
-              </fieldset>
+              </div>
             )}
             {what === "page" && <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.crPageNext}</p>}
             <div className="row">

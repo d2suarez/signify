@@ -14,6 +14,7 @@ import ReviewWork from "./ReviewWork";
 import DeskFiles from "./DeskFiles";
 import type { WorkFile } from "@/lib/hand-in-files";
 import PartZoom from "./PartZoom";
+import { atlasLinksIn } from "@/lib/map-detective";
 import IntegrityDrawer from "./IntegrityDrawer";
 import type { Concern } from "@/lib/integrity";
 import type { Suggestion } from "@/lib/suggestions";
@@ -364,6 +365,15 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
               : <div className="work-text">{s.body}</div>)
             : s.files?.length ? null : <p className="empty">{d.noWork}</p>)
           : <p className="muted">{d.kindOffline}</p>}
+        {assignment.kind === "online" && atlasLinksIn(s.body).length > 0 && (
+          <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }} aria-label={d.studentMapsLabel}>
+            {atlasLinksIn(s.body).map((href, i) => (
+              <a key={href} className="btn" href={href} target="_blank" rel="noopener noreferrer">
+                {d.openStudentMap}{atlasLinksIn(s.body).length > 1 ? ` ${i + 1}` : ""} ↗
+              </a>
+            ))}
+          </div>
+        )}
         {assignment.kind === "online" && !!s.files?.length && (
           <DeskFiles key={`f-${s.id}`} assignmentId={assignment.id} studentId={s.id} files={s.files} handed={!!s.submittedAt} d={d} />
         )}
