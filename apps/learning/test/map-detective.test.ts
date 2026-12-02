@@ -112,5 +112,5 @@ test("map detective: a teacher makes it, a student hands in a map link, the teac
   assert.ok(complete);
   const g = await setGrade(T, live, "stu-1", ROSTER, { score, rubric: pick });
   assert.ok(g.ok);
-  if (g.ok) assert.equal(g.grade.score, 3 + 2 + 1 + 0);
+  if (g.ok) assert.equal(g.grade?.score, 3 + 2 + 1 + 0);
 });

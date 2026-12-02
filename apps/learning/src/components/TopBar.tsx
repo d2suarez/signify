@@ -9,7 +9,7 @@ import { ltiToolMode } from "@/lib/lti-switch";
 import { myUnread } from "@/lib/message-access";
 import Supports from "./Supports";
 import CourseDrawer, { type DrawerWords } from "./CourseDrawer";
-import { MainNav, SchoolSettingsMenu, type NavWords } from "./MainNav";
+import { MainNav, SchoolSettingsMenu, AccountMenu, type NavWords } from "./MainNav";
 
 const DRAWER_KEYS = ["cdButton", "cdTitle", "cdHint", "cdFilter", "cdNoMatch", "cdLoading", "cdFailed", "cdHere", "cdGoHome", "close", "tryAgain",
   "teaching", "learning", "clubsTitle", "yourChildren", "seeAllWork", "liveNow", "joinLive", "liveNowJoin", "covering", "clubSponsors", "clubLabel",
@@ -31,7 +31,8 @@ export function Marks() {
 /**
  * One top bar on every page (the redesign): the role's tabs on the left
  * (Now, Home, Planner, Grading for a teacher; see lib/nav.ts), My classes,
- * reading supports and, for admins, School settings on the right. `crumbs`
+ * reading supports, for admins School settings, and the account button
+ * (who is signed in, Sign out) on the right. `crumbs`
  * (where a page is deeper than its tab) sit in a slim line under the bar.
  * `below` sits under the bar and stays with it (the class header, the
  * preview banner).
@@ -69,6 +70,7 @@ export async function TopBar({ crumbs, right, below }: { crumbs?: ReactNode; rig
         {me && <CourseDrawer w={Object.fromEntries(DRAWER_KEYS.map((k) => [k, d[k]])) as DrawerWords} />}
         {settings.length > 0 && <SchoolSettingsMenu label={d.navSettings} links={settings} />}
         {supports}
+        {me && <AccountMenu name={me.name} email={me.email} school={me.tenantName} label={d.yourAccount} signOut={d.signOut} />}
         {right}
       </div>
       {crumbs ? <div className="top-crumbs"><nav className="crumbs" aria-label={d.whereYouAre}>{crumbs}</nav></div> : null}

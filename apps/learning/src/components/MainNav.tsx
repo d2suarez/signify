@@ -217,3 +217,38 @@ export function SchoolSettingsMenu({ label, links }: { label: string; links: { h
     </div>
   );
 }
+
+/** Up to two letters for the account button: first and last name, else the email's first letter. */
+export function initialsOf(name: string, email: string): string {
+  const words = (name || "").trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) return (words[0][0] + words[words.length - 1][0]).toUpperCase();
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (email || "?").slice(0, 1).toUpperCase();
+}
+
+/**
+ * The account button at the right of the top bar (canvas NewPhone* boards):
+ * a round initials button that opens who is signed in, which school, and
+ * Sign out. Sign out is a full page load, so the server session goes too.
+ */
+export function AccountMenu({ name, email, school, label, signOut }: { name: string; email: string; school: string; label: string; signOut: string }) {
+  const { open, setOpen, wrap, button } = useMenu();
+  const path = usePathname() || "/";
+  useEffect(() => { setOpen(false); }, [path, setOpen]);
+  return (
+    <div className="now-wrap account-wrap" ref={wrap}>
+      <button ref={button} type="button" className="account-btn" aria-expanded={open} aria-controls="account-menu"
+        aria-label={`${label}: ${name || email}`} onClick={() => setOpen(!open)}>
+        <span aria-hidden="true">{initialsOf(name, email)}</span>
+      </button>
+      <div id="account-menu" className="now-menu settings-menu account-menu" role="region" aria-label={label} hidden={!open}>
+        <div className="account-who">
+          <strong>{name || email}</strong>
+          {name && email ? <span>{email}</span> : null}
+          {school ? <span>{school}</span> : null}
+        </div>
+        <a className="settings-link account-out" href="/auth/logout">{signOut}</a>
+      </div>
+    </div>
+  );
+}

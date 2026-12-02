@@ -1648,3 +1648,12 @@ html[data-contrast="high"] .am-tile.is-on { outline: 3px solid var(--ink); outli
 .ap-foot { margin: 0; padding: 10px 12px; font-size: 13px; }
 .ap-count { margin: 0; font-size: 15px; }
 .ap-count b { font: 800 32px/1 var(--display); }
+
+/* Account button (canvas NewPhone* boards): initials in a round blue block; its menu says who is signed in and offers Sign out. */
+.account-btn { width: 40px; height: 40px; min-width: 40px; border-radius: 999px; border: 0; padding: 0; cursor: pointer;
+  background: var(--p2); color: var(--p2-ink); font: inherit; font-weight: 800; font-size: 14px; letter-spacing: .02em;
+  display: inline-flex; align-items: center; justify-content: center; }
+.account-btn:focus-visible { outline: 3px solid var(--p2); outline-offset: 2px; }
+.account-who { display: grid; gap: 2px; padding: 4px 6px 10px; overflow-wrap: anywhere; }
+.account-who span { color: var(--muted); font-size: 13px; }
+html[data-contrast] .account-btn { background: var(--bg); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink); }
