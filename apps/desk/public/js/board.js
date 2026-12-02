@@ -160,18 +160,20 @@ window.Desk = window.Desk || {};
   window.addEventListener('pagehide', () => {
     if (!dirty || board.guest) return;
     const payload = JSON.stringify({ rev: board.rev, items: board.items, prefs: board.prefs || undefined });
-    // A desk opened from Schoology needs its session header, which a beacon
-    // cannot carry; a keepalive fetch can, and also survives the page going.
-    if (window.DESK_LTI && window.DESK_LTI.token) {
-      try {
-        fetch('/api/board', { method: 'PUT', keepalive: true, body: payload,
-          headers: { 'content-type': 'application/json', [window.DESK_LTI.header]: window.DESK_LTI.token } });
-      } catch { /* the debounced save has usually already gone */ }
-      return;
-    }
-    // A beacon survives the page going away; a fetch does not.
-    navigator.sendBeacon?.('/api/board', new Blob(
-      [JSON.stringify({ rev: board.rev, items: board.items, prefs: board.prefs || undefined })], { type: 'application/json' }));
+    // The last save goes as the same PUT every other save uses. It used to be
+    // a beacon, but a beacon can only POST, and the server only saves a board
+    // on PUT, so the change made just before closing the tab was dropped.
+    // A keepalive fetch survives the page going away and can also carry a
+    // Schoology desk's session header.
+    const headers = { 'content-type': 'application/json' };
+    if (window.DESK_LTI && window.DESK_LTI.token) headers[window.DESK_LTI.header] = window.DESK_LTI.token;
+    // Browsers refuse keepalive bodies over 64 KB; a bigger desk still tries
+    // a plain request, which usually gets out before the page is gone.
+    const keepalive = payload.length < 60000;
+    try {
+      fetch('/api/board', { method: 'PUT', keepalive, body: payload, headers, credentials: 'same-origin' })
+        .catch(() => { /* the debounced save has usually already gone */ });
+    } catch { /* same */ }
   });
 
   // ---------- widget lifecycle ----------
