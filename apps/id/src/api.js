@@ -20,6 +20,7 @@ const features = require('./features');
 const guardians = require('./guardians');
 const messageContacts = require('./message-contacts');
 const names = require('./names');
+const mailer = require('./mailer');
 const { config } = require('./config');
 
 const router = express.Router();
@@ -389,9 +390,92 @@ router.post('/reports', express.json({ limit: '32kb' }), async (req, res) => {
     { userId: c.userId, tenantId: c.tenantId, appId: c.app.id, appName: c.app.name },
     req.body);
   if (!result.ok) return res.status(result.status).json({ error: result.error });
+  // Tell the super admins. Not awaited: the person reporting never waits on it.
+  mailer.alertNewReport({ ref: result.report.ref, appName: c.app.name }).catch(() => {});
 
   res.set('Cache-Control', 'no-store');
   res.status(201).json({ ok: true, ref: result.report.ref });
+});
+
+/**
+ * An app asks Signify ID to email one person ("your assignment was returned").
+ *
+ * Client credentials, because apps send these from their own server, often
+ * when the person is not signed in. Nothing happens unless a super admin has
+ * turned email on AND ticked this app on the Email page. The person must be
+ * someone this app serves: an active member of a school the app is on for,
+ * not individually shut out of it. Students only if the Email page allows
+ * students. Plain text only; a link may only point back into the app itself.
+ * At most 25 a day per app, inside ID's own daily limit.
+ *
+ * Signify ID writes the subject line itself ("New in Classroom Atlas"). The
+ * subject is what email services log, index and, in Resend's 2024 breach,
+ * leaked; so nothing an app writes ever goes in it. The app's `title` and
+ * `message` go in the body, and the rule for them (CLAUDE.md) is a nudge to
+ * open the app, never the record itself: no grades, health, discipline or
+ * family details, because Resend keeps a copy of every email for 30 days.
+ */
+const NOTIFY_PER_APP_DAY = 25;
+router.post('/notify', express.json({ limit: '16kb' }), async (req, res) => {
+  const app = await oidc.authenticateClient(req);
+  if (!app) {
+    res.set('WWW-Authenticate', 'Basic realm="signify-id"');
+    return res.status(401).json({ error: 'invalid_client' });
+  }
+  const b = req.body || {};
+  const settings = await mailer.settings();
+  if (!settings.enabled || !(settings.apps || []).includes(app.client_id)) {
+    return res.status(403).json({ error: 'This app is not allowed to send email. A super admin can allow it on the Email page in Signify ID.' });
+  }
+
+  const clean = (v, max) => String(v == null ? '' : v).replace(/\r/g, '').trim().slice(0, max);
+  // `subject` is still read, as the title, for an app written before this changed.
+  const title = clean(b.title || b.subject, 100).replace(/\n+/g, ' ');
+  const message = clean(b.message, 1000);
+  if (title.length < 3) return res.status(400).json({ error: 'A title is needed.' });
+  if (!message) return res.status(400).json({ error: 'A message is needed.' });
+  const subject = `New in ${app.short_name || app.name}`;
+
+  let button = null;
+  if (b.link_url) {
+    let ok = false;
+    try {
+      const u = new URL(String(b.link_url));
+      const home = app.launch_url ? new URL(app.launch_url) : null;
+      ok = !!home && u.origin === home.origin && (u.protocol === 'https:' || !config.production);
+      if (ok) button = { label: clean(b.link_label, 40) || `Open ${app.short_name || app.name}`, url: u.toString() };
+    } catch { ok = false; }
+    if (!ok) return res.status(400).json({ error: 'A link may only point back into this app.' });
+  }
+
+  const userId = String(b.user_id || '');
+  const member = /^[0-9a-f-]{36}$/i.test(userId) ? await db.one(
+    `SELECT m.tenant_id FROM memberships m
+       JOIN app_tenants at ON at.tenant_id = m.tenant_id AND at.app_id = $2 AND at.enabled
+      WHERE m.user_id = $1 AND m.status = 'active'
+        AND NOT EXISTS (SELECT 1 FROM user_app_access ua
+                         WHERE ua.user_id = $1 AND ua.app_id = $2 AND ua.allowed = false)
+      LIMIT 1`, [userId, app.id]) : null;
+  if (!member) return res.status(404).json({ error: 'No such person for this app.' });
+
+  const sentToday = await db.one(
+    `SELECT COUNT(*)::int AS n FROM email_log
+      WHERE app_id = $1 AND status IN ('sent','sending') AND created_at >= date_trunc('day', now())`, [app.id]);
+  if (sentToday.n >= NOTIFY_PER_APP_DAY) {
+    return res.status(429).json({ error: `This app has sent its ${NOTIFY_PER_APP_DAY} emails for today.` });
+  }
+
+  const paragraphs = message.split(/\n\s*\n/).map((p) => p.replace(/\n/g, ' ').trim()).filter(Boolean).slice(0, 8);
+  const result = await mailer.send({
+    kind: 'app', userId, tenantId: member.tenant_id, appId: app.id,
+    subject, heading: title, paragraphs, button,
+    footer: `Sent by ${app.name} through Signify.one, automatically. Replies to it are not read.`,
+  });
+  await audit.record({
+    appId: app.id, tenantId: member.tenant_id, action: 'email.app_requested',
+    targetType: 'user', targetId: userId, detail: { status: result.status }, ip: req.ip,
+  });
+  res.status(result.status === 'sent' || result.status === 'retrying' ? 202 : 200).json(result);
 });
 
 /**

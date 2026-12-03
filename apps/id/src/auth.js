@@ -116,12 +116,18 @@ async function completeSignIn(req, res, profile, continueTo) {
         } catch { /* a malformed client_id names no app */ }
       }
 
-      await db.query(
+      const asked = await db.one(
         `INSERT INTO access_requests (user_id, email, came_from_app) VALUES ($1, $2, $3)
          ON CONFLICT (user_id) WHERE status = 'pending'
          DO UPDATE SET attempts = access_requests.attempts + 1, last_seen_at = now(),
-                       came_from_app = COALESCE(EXCLUDED.came_from_app, access_requests.came_from_app)`,
+                       came_from_app = COALESCE(EXCLUDED.came_from_app, access_requests.came_from_app)
+         RETURNING attempts`,
         [user.id, user.email, cameFrom]);
+      // A new request, not a second try at the same one: tell the super
+      // admins. Not awaited, so sign-in never waits on the email service.
+      if (asked && Number(asked.attempts) === 1) {
+        require('./mailer').alertNewRequest().catch(() => {});
+      }
       block.message = 'Your account is not attached to a school yet.';
 
       // Rather than a dead end, a few questions. The signed cookie is the only

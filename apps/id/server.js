@@ -190,6 +190,8 @@ app.use((err, req, res, next) => {
   }
 
   maintenance.start();
+  // Failed emails are tried again from here, once a minute.
+  require('./src/mailer').start();
 
   const server = app.listen(config.port, () => {
     console.log(`Signify ID listening on :${config.port}`);

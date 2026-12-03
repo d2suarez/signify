@@ -144,6 +144,33 @@ const INVENTORY = {
     sent_at:   N('When the erasure was copied to the backup store.'),
   },
 
+  // ---------- email (migration 017) ----------
+  // Settings for the whole deployment, changed by a super admin.
+  platform_settings: {
+    key:        N('Which deployment-wide setting a row holds, such as the email settings.'),
+    value:      N('The setting itself: whether email is on, which emails are sent, who receives alerts.'),
+    updated_at: N('When a deployment-wide setting was last changed.'),
+    updated_by: N('Which super admin last changed a deployment-wide setting.'),
+  },
+  // Every email sent, or not sent and why. Never the body.
+  email_log: {
+    id:          N('Internal reference for one email.'),
+    created_at:  { personal: true, category: 'technical', purpose: 'When an email was sent to a person, or when one was not sent.', exposed: 'admin' },
+    kind:        { personal: true, category: 'technical', purpose: 'What sort of email was sent to a person: a welcome, a notice that their account is ready, a test, a note from one of the apps, or an alert to an administrator.', exposed: 'admin' },
+    user_id:     { personal: true, category: 'identity', purpose: 'Which person an email was sent to, so the record is erased along with their account.', exposed: 'admin' },
+    to_email:    { personal: true, category: 'identity', purpose: 'The email address an email was sent to.', exposed: 'admin' },
+    subject:     { personal: true, category: 'technical', purpose: 'The subject line of an email sent to a person. What the email said is not kept.', exposed: 'admin' },
+    tenant_id:   N('Which school an email was sent on behalf of.'),
+    app_id:      N('Which registered app asked for an email to be sent, if one did.'),
+    status:      { personal: true, category: 'technical', purpose: 'Whether an email to a person was sent, failed, or was deliberately not sent.', exposed: 'admin' },
+    reason:      { personal: true, category: 'technical', purpose: 'Why an email to a person failed or was deliberately not sent.', exposed: 'admin' },
+    provider_id: N('The email service\u2019s own reference for a sent email, for tracing a delivery problem.'),
+    attempts:        { personal: true, category: 'technical', purpose: 'How many times sending an email to a person was tried.', exposed: 'admin' },
+    next_attempt_at: { personal: true, category: 'technical', purpose: 'When an email to a person that failed will next be tried.', exposed: 'admin' },
+    payload:         { personal: true, category: 'technical', purpose: 'The email itself, kept only while an email that failed waits to be tried again, and cleared once it is sent or given up on.', exposed: 'nobody' },
+    alerted_at:      N('When the super admins were told that an email could not be sent.'),
+  },
+
   // ---------- problem reports (migration 010) ----------
   // Sent from "Report a problem" inside any app. Erased with the account that
   // sent them; closed ones are erased 180 days after closing regardless.
@@ -519,6 +546,14 @@ const DISCLOSURES = [
     category: 'operational',
     text: 'Short notes an administrator has written: why someone has been given wide access, why a request for an account was decided as it was, or about a period of substitute cover.',
     covers: ['platform_admins.note', 'access_requests.note', 'coverages.note'],
+  },
+
+  {
+    category: 'technical',
+    text: 'When an email is sent to someone: their email address, the subject line, what sort of email it was (a welcome, a notice that their account is ready, a note from one of the apps), when, how many times it was tried, and whether it reached the email service. If an email fails it is tried again for up to about 9 hours, and only for that time the email itself is kept here; it is cleared once sent or given up on. These records are erased after 90 days, and with the account.',
+    covers: ['email_log.created_at', 'email_log.kind', 'email_log.user_id', 'email_log.to_email',
+             'email_log.subject', 'email_log.status', 'email_log.reason',
+             'email_log.attempts', 'email_log.next_attempt_at', 'email_log.payload'],
   },
 
   {

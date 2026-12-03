@@ -48,8 +48,13 @@
 // 2026-11-01: staff may look at an app the way a real student or parent sees
 // it (a teacher for their own classes, an administrator for the school),
 // read-only, and every look is recorded.
-const VERSION = '2026-11-01';
-const EFFECTIVE = '1 November 2026';
+// 2026-12-02: Resend added as a fourth company, delivering the few emails
+// Signify.one sends (welcomes, account-ready notices). Says plainly that it
+// keeps each email 30 days in the US and uses its own listed sub-processors.
+// What is kept about each email is listed, including the email itself while
+// a failed one waits (up to about 9 hours) to be tried again.
+const VERSION = '2026-12-02';
+const EFFECTIVE = '2 December 2026';
 
 const POSTURE = process.env.POLICY_POSTURE || 'school-staff';
 

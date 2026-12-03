@@ -3103,6 +3103,245 @@ function section(title) { console.log(`\n${title}`); }
     placesSrv.close();
   }
 
+  section('Email');
+  {
+    const express = require('express');
+    const authMod = require('../src/auth');
+    const mailer = require('../src/mailer');
+    const sent = [];
+    let failNext = false;   // true = a refusal (422); a number = that HTTP status; 'down' = unreachable
+    mailer.setTransport(async (m, key) => {
+      if (failNext) {
+        const how = failNext; failNext = false;
+        const err = new Error(how === 'down' ? 'fetch failed' : 'Resend said no');
+        if (how !== 'down') err.status = how === true ? 422 : how;
+        throw err;
+      }
+      sent.push({ ...m, key });
+      return { id: 'resend-' + sent.length };
+    });
+    delete process.env.RESEND_API_KEY;
+    const lastLog = () => db.one('SELECT * FROM email_log ORDER BY created_at DESC, id DESC LIMIT 1');
+    const roleIdE = async (key) => (await db.one('SELECT id FROM roles WHERE key = $1 AND tenant_id IS NULL', [key])).id;
+    const personE = async (email, roleKey) => {
+      const p = await identity.resolveUser({ provider: 'google', subject: 'sub-' + email, email, name: 'Test ' + email.split('@')[0], hostedDomain: 'school.edu' });
+      await identity.ensureMembership(p.user.id, email, 'school.edu');
+      await db.query("UPDATE memberships SET role_id = $1, status = 'active' WHERE user_id = $2", [await roleIdE(roleKey), p.user.id]);
+      return p.user.id;
+    };
+    const teach = await personE('mail-teacher@school.edu', 'teacher');
+    const kid = await personE('mail-kid@school.edu', 'student');
+    const local = await personE('mail-admin@school.edu', 'local_admin');
+
+    eq('email starts switched off, students off, no apps', [mailer.DEFAULTS.enabled, mailer.DEFAULTS.students, mailer.DEFAULTS.apps], [false, false, []]);
+    let r = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Hi', heading: 'Hi' });
+    eq('switched off: nothing is sent', [r.status, sent.length], ['skipped', 0]);
+    ok('and the log says why', /switched off/.test((await lastLog()).reason));
+
+    await mailer.saveSettings({ enabled: true }, null);
+    r = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Hi', heading: 'Hi' });
+    eq('no Resend key: nothing is sent', [r.status, sent.length], ['skipped', 0]);
+    ok('and the log names the missing key', /RESEND_API_KEY/.test((await lastLog()).reason));
+
+    process.env.RESEND_API_KEY = 're_test_key';
+    r = await mailer.welcome({ userId: teach, tenantId: tenant.id, schoolName: 'Oakwood School' });
+    eq('a teacher added by an admin gets a welcome', r.status, 'sent');
+    const w = sent[sent.length - 1];
+    eq('to their address, from the sending subdomain', [w.to, w.from], [['mail-teacher@school.edu'], 'Signify.one <no-reply@notify.signify.one>']);
+    ok('naming the school and the Google account to use', w.text.includes('Oakwood School') && w.text.includes('mail-teacher@school.edu'));
+    ok('with an idempotency key, so a retry never sends twice', !!w.key);
+    const wl = (await db.one('SELECT * FROM email_log WHERE id = $1', [r.id]));
+    eq('logged as sent with Resend’s reference', [wl.status, wl.provider_id, wl.kind], ['sent', 'resend-1', 'welcome']);
+    ok('once sent, the message itself is not kept', wl.payload === null && !Object.keys(wl).some((k) => /body|text|html/.test(k)));
+
+    const evil = await mailer.send({ kind: 'test', to: 'mail-teacher@school.edu', subject: 'x\r\nBcc: a@b.c', heading: '<script>alert(1)</script>' });
+    ok('a subject cannot smuggle in headers', !/[\r\n]/.test(sent[sent.length - 1].subject) && evil.status === 'sent');
+    ok('and the page is escaped', !sent[sent.length - 1].html.includes('<script>'));
+
+    const before = sent.length;
+    r = await mailer.welcome({ userId: kid, tenantId: tenant.id });
+    eq('students are not emailed while the setting is off', [r.status, sent.length], ['skipped', before]);
+    await mailer.saveSettings({ students: true }, null);
+    eq('and are once a super admin allows it', (await mailer.welcome({ userId: kid, tenantId: tenant.id })).status, 'sent');
+    await mailer.saveSettings({ students: false }, null);
+
+    for (const to of ['pip@practice.invalid', 'x@example.com', 'y@signify.test']) {
+      eq(`never mailed: ${to}`, (await mailer.send({ kind: 'test', to, subject: 'x', heading: 'x' })).status, 'skipped');
+    }
+    const mock = await db.one("INSERT INTO users (email, display_name, is_mock) VALUES ('mockmail@practice.invalid','Mock', true) RETURNING id");
+    eq('a mock person is never mailed', (await mailer.send({ kind: 'welcome', userId: mock.id, subject: 'x', heading: 'x' })).status, 'skipped');
+
+    failNext = true;
+    r = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Hi', heading: 'Hi' });
+    eq('a refusal from Resend is reported, not thrown', [r.status, r.reason], ['failed', 'Resend said no']);
+    { const fr = await db.one('SELECT status, payload FROM email_log WHERE id = $1', [r.id]);
+      eq('and, since it would fail the same way again, given up on at once', [fr.status, fr.payload], ['failed', null]); }
+
+    // ---- trying again ----
+    failNext = 'down';
+    r = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Hi again', heading: 'Hi' });
+    let row = (await db.one('SELECT * FROM email_log WHERE id = $1', [r.id]));
+    eq('Resend unreachable: queued to try again', [r.status, row.status, row.attempts], ['retrying', 'retrying', 1]);
+    ok('in about 5 minutes', Math.abs(new Date(row.next_attempt_at) - Date.now() - 5 * 60e3) < 60e3);
+    ok('holding the message only while it waits', !!row.payload && row.payload.subject === 'Hi again');
+    eq('nothing is tried before it is due', await mailer.processRetries(), 0);
+    await db.query("UPDATE email_log SET next_attempt_at = now() - interval '1 second' WHERE id = $1", [row.id]);
+    const sentBefore = sent.length;
+    eq('when due, it is tried again', await mailer.processRetries(), 1);
+    row = await db.one('SELECT * FROM email_log WHERE id = $1', [row.id]);
+    eq('and sent, on the second try, with the message cleared', [row.status, row.attempts, row.payload], ['sent', 2, null]);
+    eq('with the same idempotency key, so Resend never sends it twice', sent[sentBefore].key, row.id);
+    ok('the very same email', sent[sentBefore].subject === 'Hi again' && sent[sentBefore].to[0] === 'mail-teacher@school.edu');
+
+    failNext = 503;
+    r = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Busy', heading: 'Hi' });
+    eq('a 5xx from Resend is tried again too', r.status, 'retrying');
+    row = (await db.one('SELECT * FROM email_log WHERE id = $1', [r.id]));
+    for (let i = 0; i < mailer.MAX_ATTEMPTS - 1; i += 1) {
+      failNext = 503;
+      await db.query("UPDATE email_log SET next_attempt_at = now() - interval '1 second' WHERE id = $1", [row.id]);
+      await mailer.processRetries();
+    }
+    row = await db.one('SELECT * FROM email_log WHERE id = $1', [row.id]);
+    eq(`given up on after ${mailer.MAX_ATTEMPTS} tries, message cleared`, [row.status, row.attempts, row.payload], ['failed', mailer.MAX_ATTEMPTS, null]);
+    eq('the waits are 5 min, 30 min, 2 h and 6 h', mailer.BACKOFF_MINUTES, [5, 30, 120, 360]);
+
+    // A row the server stopped half-way through sending is not lost.
+    const stuck = await db.one(
+      `INSERT INTO email_log (kind, user_id, to_email, subject, status, payload, attempts, created_at)
+       VALUES ('welcome', $1, 'mail-teacher@school.edu', 'Stuck', 'sending', $2, 1, now() - interval '20 minutes') RETURNING id`,
+      [teach, JSON.stringify({ to: ['mail-teacher@school.edu'], subject: 'Stuck', text: 't', html: 'h' })]);
+    await mailer.processRetries();
+    eq('an email left half-sent by a restart is picked up and sent', (await db.one('SELECT status FROM email_log WHERE id = $1', [stuck.id])).status, 'sent');
+
+    failNext = 'down';
+    const offRow = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Off', heading: 'Hi' });
+    await mailer.saveSettings({ enabled: false }, null);
+    await db.query("UPDATE email_log SET next_attempt_at = now() - interval '1 second' WHERE id = $1", [offRow.id]);
+    await mailer.processRetries();
+    eq('switching email off stops a queued retry', [(await db.one('SELECT status, payload FROM email_log WHERE id = $1', [offRow.id]))].map((x) => [x.status, x.payload])[0], ['failed', null]);
+    await mailer.saveSettings({ enabled: true }, null);
+
+    // ---- telling the super admins ----
+    const beforeAlert = sent.length;
+    const fa = await mailer.alertFailures();
+    ok('failures are reported to the super admins in one email each', Array.isArray(fa) && fa.some((x) => x.status === 'sent'));
+    const fmail = sent[sent.length - 1];
+    ok('counting them, with a link to the Email page and no addresses', /could not be sent/.test(fmail.subject) && fmail.text.includes('/admin#email') && !/mail-teacher@/.test(fmail.text));
+    eq('one email per super admin, not one per failure', sent.length - beforeAlert, fa.filter((x) => x.status === 'sent').length);
+    eq('each failure is reported once', Number((await db.one("SELECT COUNT(*) AS n FROM email_log WHERE status = 'failed' AND alerted_at IS NULL AND kind <> 'alert.failed'")).n), 0);
+    failNext = true;
+    await mailer.send({ kind: 'welcome', userId: teach, subject: 'Another', heading: 'Hi' });
+    eq('and at most one report an hour', await mailer.alertFailures(), null);
+    await db.query("UPDATE email_log SET created_at = now() - interval '2 hours' WHERE kind = 'alert.failed'");
+    await db.query("UPDATE email_log SET status = 'failed', reason = 'x' WHERE kind = 'alert.failed'");
+    ok('a report that itself failed is never reported again, so it cannot feed itself',
+      (await mailer.alertFailures()).length > 0 && (await db.one("SELECT COUNT(*)::int AS n FROM email_log WHERE kind = 'alert.failed' AND alerted_at IS NOT NULL")).n === 0);
+    await mailer.saveSettings({ alert_failures: false }, null);
+    failNext = true;
+    await mailer.send({ kind: 'welcome', userId: teach, subject: 'Quiet', heading: 'Hi' });
+    await db.query("UPDATE email_log SET created_at = now() - interval '2 hours' WHERE kind = 'alert.failed'");
+    eq('failure reports can be turned off', await mailer.alertFailures(), null);
+    await mailer.saveSettings({ alert_failures: true }, null);
+
+    await mailer.saveSettings({ welcome: false }, null);
+    eq('welcome emails can be turned off on their own', (await mailer.welcome({ userId: teach })).status, 'skipped');
+    await mailer.saveSettings({ welcome: true }, null);
+    eq('a bad alert address is refused', (await mailer.saveSettings({ alert_to: 'me@school.edu, nope' })).ok, false);
+
+    // Alerts go to the super admins and carry nothing about the person.
+    const alerts = await mailer.alertNewRequest();
+    ok('a new account request alerts the super admins', alerts.length > 0 && alerts.every((a) => a.status === 'sent' || a.status === 'skipped'));
+    const al = sent[sent.length - 1];
+    ok('with a link to the console and no personal details', al.text.includes('/admin#requests') && !/@school\.edu/.test(al.text));
+
+    // The daily cap keeps welcomes below Resend's free limit, with room left for alerts.
+    process.env.MAIL_DAILY_CAP = String((await mailer.countToday()) + 10);
+    eq('ordinary mail stops 10 short of the daily cap', (await mailer.send({ kind: 'welcome', userId: teach, subject: 'x', heading: 'x' })).status, 'skipped');
+    eq('alerts may still use those 10', (await mailer.send({ kind: 'alert.request', to: 'boss@school.edu', subject: 'x', heading: 'x' })).status, 'sent');
+    delete process.env.MAIL_DAILY_CAP;
+
+    // ---- the console ----
+    const eApp = express();
+    eApp.use(express.json());
+    eApp.use(authMod.attachActor);
+    eApp.use('/api/admin', require('../src/admin'));
+    const eSrv = await new Promise((rs) => { const x = eApp.listen(0, '127.0.0.1', () => rs(x)); });
+    const eBase = `http://127.0.0.1:${eSrv.address().port}/api/admin`;
+    const eCall = (ck, path, method = 'GET', body) => fetch(eBase + path, {
+      method, headers: { cookie: ck, 'x-csrf-token': 't0k3n', 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const ckFor = async (uid) => `${sessions.COOKIE}=${encodeURIComponent((await sessions.create(uid, { ip: '10.0.0.40', userAgent: 'test', isStaff: true })).raw)}; csrf=t0k3n`;
+    const sup = await identity.resolveUser({ provider: 'google', subject: 'sub-mail-super', email: 'mail-super@school.edu', name: 'Mail Super', hostedDomain: 'school.edu' });
+    await db.query('INSERT INTO platform_admins (user_id) VALUES ($1) ON CONFLICT DO NOTHING', [sup.user.id]);
+    const supCk = await ckFor(sup.user.id);
+    const localCk = await ckFor(local);
+
+    const page = await eCall(supCk, '/email');
+    eq('a super admin opens the Email page', page.status, 200);
+    const pj = await page.json();
+    ok('it says the key is set, never what it is', pj.status.keySet === true && !JSON.stringify(pj).includes('re_test_key'));
+    eq('a school admin cannot', (await eCall(localCk, '/email')).status, 403);
+    eq('nor change it', (await eCall(localCk, '/email', 'PUT', { enabled: false })).status, 403);
+    eq('a super admin saves settings', (await eCall(supCk, '/email', 'PUT', { alert_reports: false })).status, 200);
+    ok('which is audited', !!(await db.one("SELECT 1 FROM audit_log WHERE action = 'email.settings_updated'")));
+    eq('a test email goes to the super admin', (await (await eCall(supCk, '/email/test', 'POST', {})).json()).status, 'sent');
+
+    const teacherRole = await roleIdE('teacher');
+    const addedQuiet = await (await eCall(localCk, '/users', 'POST', { email: 'quiet@school.edu', role_id: teacherRole, tenant_id: tenant.id })).json();
+    eq('adding a person without the box ticked sends nothing', addedQuiet.email, null);
+    const addedLoud = await (await eCall(localCk, '/users', 'POST', { email: 'loud@school.edu', name: 'Lou Dee', role_id: teacherRole, tenant_id: tenant.id, send_welcome: true })).json();
+    eq('with it ticked, a welcome is sent', addedLoud.email && addedLoud.email.status, 'sent');
+    ok('greeting them by first name', sent[sent.length - 1].subject === 'Welcome to Signify.one' && sent[sent.length - 1].text.includes('Welcome, Lou'));
+
+    // ---- apps asking ID to send ----
+    await db.query("UPDATE apps SET launch_url = 'https://atlas.example.org/' WHERE id = $1", [client.id]);
+    const notify = (body, auth = basic) => fetch(`${base}/api/v1/notify`, {
+      method: 'POST', headers: { authorization: auth, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const msg = { user_id: teach, title: 'Your map was marked', message: 'Ms Lee left a comment.\n\nHave a look.', link_url: 'https://atlas.example.org/assignments/1' };
+    eq('an app not ticked on the Email page may not send', (await notify(msg)).status, 403);
+    await mailer.saveSettings({ apps: ['atlas', 'not-an-app'] }, null);
+    eq('unknown apps are dropped from the list', (await mailer.settings()).apps, ['atlas']);
+    eq('without its credentials it is refused', (await notify(msg, 'Basic ' + Buffer.from('atlas:wrong').toString('base64'))).status, 401);
+    const nr = await notify(msg);
+    eq('once ticked, it emails one of its own users', nr.status, 202);
+    const nm = sent[sent.length - 1];
+    ok('with the app named and a button back into the app', nm.text.includes('Classroom Atlas') && nm.html.includes('https://atlas.example.org/assignments/1'));
+    eq('logged against the app', (await lastLog()).app_id, client.id);
+    ok('Signify ID writes the subject; the app\u2019s words stay in the body', /^New in /.test(nm.subject) && !nm.subject.includes('marked') && nm.text.includes('Your map was marked'));
+    const longMsg = await notify({ ...msg, message: 'x'.repeat(5000) });
+    ok('a long message is cut to 1000 characters', longMsg.status === 202 && sent[sent.length - 1].text.length < 1400);
+    await db.query("UPDATE email_log SET created_at = now() - interval '2 days' WHERE app_id = $1", [client.id]);
+    await db.query(
+      `INSERT INTO email_log (kind, user_id, to_email, subject, app_id, status)
+       SELECT 'app', $1, 'mail-teacher@school.edu', 'x', $2, 'sent' FROM generate_series(1, 25)`, [teach, client.id]);
+    eq('after 25 today, an app is told to wait until tomorrow', (await notify(msg)).status, 429);
+    await db.query("DELETE FROM email_log WHERE app_id = $1 AND subject = 'x'", [client.id]);
+    eq('a link anywhere else is refused', (await notify({ ...msg, link_url: 'https://evil.example/phish' })).status, 400);
+    eq('so is a made-up person', (await notify({ ...msg, user_id: '00000000-0000-0000-0000-000000000000' })).status, 404);
+    await db.query('INSERT INTO user_app_access (user_id, app_id, tenant_id, allowed) VALUES ($1,$2,$3,false)', [teach, client.id, tenant.id]).catch(async () => {
+      await db.query('INSERT INTO user_app_access (user_id, app_id, allowed) VALUES ($1,$2,false)', [teach, client.id]);
+    });
+    eq('so is someone shut out of the app', (await notify(msg)).status, 404);
+    await db.query('DELETE FROM user_app_access WHERE user_id = $1 AND app_id = $2', [teach, client.id]);
+    const toKid = await (await notify({ ...msg, user_id: kid })).json();
+    eq('and a student, while students are off', toKid.status, 'skipped');
+    await db.query("UPDATE apps SET launch_url = NULL WHERE id = $1", [client.id]);
+    await mailer.saveSettings({ apps: [] }, null);
+
+    // ---- keeping ----
+    await db.query("UPDATE email_log SET created_at = now() - interval '91 days' WHERE kind = 'test'");
+    ok('the record of emails is deleted after 90 days', (await mailer.purgeOld()) > 0 && !(await db.one("SELECT 1 FROM email_log WHERE kind = 'test'")));
+    await db.query('DELETE FROM users WHERE id = $1', [mock.id]);
+    ok('and with the account it was sent to', !(await db.one('SELECT 1 FROM email_log WHERE user_id = $1', [mock.id])));
+
+    await mailer.saveSettings({ enabled: false, alert_reports: true }, null);
+    delete process.env.RESEND_API_KEY;
+    eSrv.close();
+  }
+
   section('Audit trail');
   const disclosures = await db.many('SELECT action FROM audit_log WHERE is_disclosure');
   ok('disclosure events are flagged for FERPA', disclosures.length > 0);

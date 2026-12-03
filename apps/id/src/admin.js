@@ -28,6 +28,7 @@ const features = require('./features');
 const guardians = require('./guardians');
 const names = require('./names');
 const practice = require('./practice');
+const mailer = require('./mailer');
 const { config } = require('./config');
 
 const router = express.Router();
@@ -328,7 +329,7 @@ router.post('/users', async (req, res) => {
     if (has) return fail(res, 409, 'That person already has an account here.');
   }
 
-  const tenant = await db.one('SELECT minors_default, kind FROM tenants WHERE id = $1', [tenantId]);
+  const tenant = await db.one('SELECT name, minors_default, kind FROM tenants WHERE id = $1', [tenantId]);
   if (!tenant) return fail(res, 404, 'No such school.');
   if (tenant.kind === 'independent' && !actor.isSuper) {
     return fail(res, 403, 'Only a super admin can add someone who is not at a school.');
@@ -361,7 +362,17 @@ router.post('/users', async (req, res) => {
     tenantId, action: 'user.created', targetType: 'user', targetId: result.userId,
     detail: { email, role: check.role.key, preCreated: true },
   });
-  res.json({ ok: true, id: result.userId });
+
+  // Only when the console's "Send a welcome email" box was ticked. The mailer
+  // still refuses students (unless allowed), practice people and test domains.
+  let emailed = null;
+  if (body.send_welcome === true) {
+    emailed = await mailer.welcome({
+      userId: result.userId, tenantId,
+      schoolName: tenant.kind === 'school' ? tenant.name : null,
+    });
+  }
+  res.json({ ok: true, id: result.userId, email: emailed });
 });
 
 router.patch('/users/:id', async (req, res) => {
@@ -1882,7 +1893,22 @@ router.post('/requests/:id/approve', async (req, res) => {
     tenantId, action: 'access.approved', targetType: 'user', targetId: request.user_id,
     detail: { email: request.email, role: role.key }, disclosure: true,
   });
-  res.json({ ok: true });
+
+  // "Your account is ready", unless the approver unticked it. The button goes
+  // to the app they were trying to open, if we know it.
+  let emailed = null;
+  if (body.send_welcome !== false) {
+    const t = await db.one('SELECT name, kind FROM tenants WHERE id = $1', [tenantId]);
+    const fromApp = request.came_from_app
+      ? await db.one("SELECT launch_url FROM apps WHERE client_id = $1 AND status = 'active'", [request.came_from_app])
+      : null;
+    emailed = await mailer.welcome({
+      userId: request.user_id, tenantId, approved: true,
+      schoolName: t && t.kind === 'school' ? t.name : null,
+      appUrl: fromApp && fromApp.launch_url ? fromApp.launch_url : null,
+    });
+  }
+  res.json({ ok: true, email: emailed });
 });
 
 router.post('/requests/:id/decline', async (req, res) => {
@@ -2354,6 +2380,44 @@ router.all('/app-admin/:clientId/*', (req, res) => {
     console.error('app-admin:', e.message);
     if (!res.headersSent) fail(res, 500, 'Something went wrong reaching that app.');
   });
+});
+
+// ---------- email ----------
+// Super admins only: email is a deployment-wide service, not a school's.
+// The key itself lives in Railway (RESEND_API_KEY) and is never shown here.
+
+router.get('/email', async (req, res) => {
+  const actor = guards.requirePlatformAdmin(req, res, 'Email settings');
+  if (!actor) return;
+  const [settings, log, today, apps, problems] = await Promise.all([
+    mailer.settings(), mailer.recent(100), mailer.countToday(),
+    db.many("SELECT client_id, name FROM apps WHERE status = 'active' ORDER BY sort_order, name"),
+    mailer.failedRecently(),
+  ]);
+  res.set('Cache-Control', 'no-store');
+  res.json({ settings, status: { ...mailer.status(), today, ...problems }, log, apps, me: actor.email });
+});
+
+router.put('/email', async (req, res) => {
+  const actor = guards.requirePlatformAdmin(req, res, 'Email settings');
+  if (!actor) return;
+  const before = await mailer.settings();
+  const result = await mailer.saveSettings(req.body, actor.userId);
+  if (!result.ok) return fail(res, 400, result.error);
+  const changed = Object.keys(result.settings).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(result.settings[k]));
+  await audit.from(req, {
+    tenantId: null, action: 'email.settings_updated', targetType: 'platform', targetId: 'email',
+    detail: { changed, enabled: result.settings.enabled, students: result.settings.students, apps: result.settings.apps },
+  });
+  res.json({ ok: true, settings: result.settings });
+});
+
+router.post('/email/test', async (req, res) => {
+  const actor = guards.requirePlatformAdmin(req, res, 'Sending a test email');
+  if (!actor) return;
+  const result = await mailer.sendTest(actor.email, actor.userId);
+  await audit.from(req, { tenantId: null, action: 'email.test', targetType: 'platform', targetId: 'email', detail: { status: result.status } });
+  res.json(result);
 });
 
 module.exports = router;

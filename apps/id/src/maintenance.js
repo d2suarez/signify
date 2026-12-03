@@ -111,9 +111,21 @@ async function purgeExpiredReports() {
   return n;
 }
 
+// The record of emails sent is for tracing a delivery problem, not a history.
+async function purgeOldEmailLog() {
+  const n = await require('./mailer').purgeOld();
+  if (n) {
+    await audit.record({
+      action: 'retention.email_log_purged',
+      detail: { count: n, note: 'Records of emails sent more than 90 days ago were deleted.' },
+    });
+  }
+  return n;
+}
+
 async function runOnce() {
   try {
-    const [sess, purged, dormant, snapshots, rotated, answers, reportsGone] = await Promise.all([
+    const [sess, purged, dormant, snapshots, rotated, answers, reportsGone, emailsGone] = await Promise.all([
       purgeExpiredSessions(),
       purgeDueUsers(),
       flagDormantAccounts(),
@@ -121,9 +133,10 @@ async function runOnce() {
       keys.rotateIfDue(),
       clearDecidedRequestAnswers(),
       purgeExpiredReports(),
+      purgeOldEmailLog(),
     ]);
-    if (sess || purged || dormant || snapshots || rotated || answers || reportsGone) {
-      console.log(`Maintenance: ${sess} sessions cleared, ${purged} records purged, ${dormant} flagged dormant, ${snapshots} snapshots expired, ${answers} request answers cleared, ${reportsGone} reports expired${rotated ? ', signing key rotated' : ''}.`);
+    if (sess || purged || dormant || snapshots || rotated || answers || reportsGone || emailsGone) {
+      console.log(`Maintenance: ${sess} sessions cleared, ${purged} records purged, ${dormant} flagged dormant, ${snapshots} snapshots expired, ${answers} request answers cleared, ${reportsGone} reports expired, ${emailsGone} email records expired${rotated ? ', signing key rotated' : ''}.`);
     }
   } catch (e) {
     console.error('Maintenance sweep failed:', e.message);
@@ -149,4 +162,4 @@ function start() {
   return timer;
 }
 
-module.exports = { start, runOnce, purgeDueUsers, flagDormantAccounts, purgeExpiredSessions, purgeExpiredBackups, clearDecidedRequestAnswers, purgeExpiredReports };
+module.exports = { start, runOnce, purgeDueUsers, flagDormantAccounts, purgeExpiredSessions, purgeExpiredBackups, clearDecidedRequestAnswers, purgeExpiredReports, purgeOldEmailLog };

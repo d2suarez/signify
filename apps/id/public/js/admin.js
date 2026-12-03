@@ -545,6 +545,28 @@ function classRoleFor(roleKey) {
   return roleKey === 'teacher' || roleKey === 'substitute' ? 'teacher' : roleKey === 'staff' ? 'aide' : 'student';
 }
 
+// ---------- welcome email box (Add a person, Approve) ----------
+// Ticked by default for everyone but students. Signify ID decides in the end:
+// it refuses students unless the Email page allows them, and sends nothing
+// while email is switched off; the toast then says why.
+function welcomeBoxHtml(id) {
+  return '<label class="check" style="display:flex;gap:.5rem;align-items:flex-start;margin-top:1rem">' +
+    '<input type="checkbox" id="' + id + '" checked> <span>Send a welcome email' +
+    '<span class="hint" style="display:block">Tells them their account is ready and how to sign in. Not sent to students.</span></span></label>';
+}
+function syncWelcomeBox(box, roleSel, keyOf) {
+  if (!box || !roleSel) return;
+  var set = function () { box.checked = keyOf() !== 'student'; };
+  set();
+  roleSel.addEventListener('change', set);
+}
+function emailNote(r) {
+  if (!r) return '';
+  if (r.status === 'sent') return ' Welcome email sent.';
+  if (r.status === 'retrying') return ' The welcome email did not go through yet; Signify ID will keep trying.';
+  return ' No welcome email: ' + (r.reason || r.status);
+}
+
 function addUserDialog() {
   var roles = state.cache.roles || [];
   var indep = independentView();
@@ -575,13 +597,15 @@ function addUserDialog() {
           '<div class="hint">Stays true as they move up. Year group does not.</div></div></div>') +
       (indep ? '<div class="notice notice-info" style="margin:1rem 0 0"><strong>Which apps they get</strong>' +
         'Whatever is turned on for Independent on the Apps page, the same way as for a school.</div>' : '') +
-      (!indep && can('core:manage_classes', 'own') ? classPickerHtml() : ''),
+      (!indep && can('core:manage_classes', 'own') ? classPickerHtml() : '') +
+      welcomeBoxHtml('m_welcome'),
     onOpen: function (m) {
-      if (indep || !m.querySelector('#m_classes')) return;
       var roleSel = m.querySelector('#m_role');
       var keyOf = function () {
         return (offered.filter(function (r) { return r.id === roleSel.value; })[0] || {}).key;
       };
+      syncWelcomeBox(m.querySelector('#m_welcome'), roleSel, keyOf);
+      if (indep || !m.querySelector('#m_classes')) return;
       api('/classes' + tenantQuery()).then(function (d) {
         fillClassPicker(m, d.classes.map(function (c) {
           return { id: c.id, name: c.name, subject: c.subject, teachers: c.teachers, role: null };
@@ -604,11 +628,13 @@ function addUserDialog() {
         grade_level: val(m, '#m_grade'),
         graduation_year: val(m, '#m_gradyear'),
         tenant_id: state.tenantId,
+        send_welcome: !!(m.querySelector('#m_welcome') || {}).checked,
       } }).then(function (d) {
-        if (!classes.length) return 'Account added.';
+        var mail = emailNote(d.email);
+        if (!classes.length) return 'Account added.' + mail;
         return api('/users/' + d.id + '/classes', { method: 'PUT', body: { classes: classes } })
-          .then(function () { return 'Account added to ' + classes.length + ' class' + (classes.length === 1 ? '' : 'es') + '.'; })
-          .catch(function (e) { return 'Account added, but the classes were not saved: ' + e.message; });
+          .then(function () { return 'Account added to ' + classes.length + ' class' + (classes.length === 1 ? '' : 'es') + '.' + mail; })
+          .catch(function (e) { return 'Account added, but the classes were not saved: ' + e.message + mail; });
       }).then(function (msg) { toast(msg); setPage('users'); });
     },
   });
@@ -1292,6 +1318,93 @@ pages.practice = function () {
       api('/practice?tenant_id=' + encodeURIComponent(state.tenantId), { method: 'DELETE' })
         .then(function () { toast('Practice class removed.'); setPage('practice'); })
         .catch(function (e) { toast(e.message, true); });
+    };
+  });
+};
+
+// ---------- email ----------
+// Super admins: the switch, what is sent, who gets alerts, which apps may
+// ask Signify ID to email someone, a test email, and what was sent lately.
+// The Resend key lives in Railway (RESEND_API_KEY) and is never shown here.
+
+pages.email = function () {
+  return api('/email').then(function (d) {
+    var s = d.settings, st = d.status;
+    var box = function (id, on, label, hint) {
+      return '<label style="display:flex;gap:.5rem;align-items:flex-start;margin:.55rem 0">' +
+        '<input type="checkbox" id="' + id + '"' + (on ? ' checked' : '') + '> <span>' + esc(label) +
+        (hint ? '<span class="hint" style="display:block">' + esc(hint) + '</span>' : '') + '</span></label>';
+    };
+    var stateChip = !st.keySet ? '<span class="chip chip-red">No key</span>'
+      : s.enabled ? '<span class="chip chip-blue">On</span>' : '<span class="chip chip-grey">Off</span>';
+    var statusChip = function (x) {
+      return x === 'sent' ? '<span class="chip chip-blue">sent</span>'
+        : x === 'failed' ? '<span class="chip chip-red">failed</span>'
+        : x === 'retrying' ? '<span class="chip chip-yellow">trying again</span>'
+        : '<span class="chip chip-grey">' + esc(x) + '</span>';
+    };
+    var rows = (d.log || []).map(function (l) {
+      return '<tr><td class="small">' + esc(new Date(l.created_at).toLocaleString()) + '</td>' +
+        '<td class="small">' + esc(l.kind) + (l.app_name ? ' <span class="muted">(' + esc(l.app_name) + ')</span>' : '') + '</td>' +
+        '<td class="small">' + esc(l.to_email) + '</td><td class="small">' + esc(l.subject) + '</td>' +
+        '<td>' + statusChip(l.status) +
+        (l.attempts > 1 ? '<div class="small muted">' + l.attempts + ' tries</div>' : '') +
+        (l.status === 'retrying' && l.next_attempt_at ? '<div class="small muted">Next try ' + esc(new Date(l.next_attempt_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) + '</div>' : '') +
+        (l.reason ? '<div class="small muted">' + esc(l.reason) + '</div>' : '') + '</td></tr>';
+    }).join('');
+
+    document.getElementById('main').innerHTML =
+      head('Email', 'Signify ID is the only app that sends email. It sends through Resend from ' + st.from +
+        '. Other apps ask Signify ID to send for them, so the key is in one place.') +
+      '<div class="card" style="margin-bottom:1rem"><div class="card-head"><h2>Sending</h2>' + stateChip + '<div class="spacer"></div>' +
+        '<button class="btn btn-sm" id="emTest"' + (st.keySet ? '' : ' disabled') + '>Send me a test email</button></div><div class="card-body">' +
+        (st.failed || st.retrying ? '<div class="notice notice-warn" style="margin-bottom:.8rem"><strong>' +
+          (st.failed ? st.failed + ' email' + (st.failed === 1 ? '' : 's') + ' could not be sent this week' : '') +
+          (st.failed && st.retrying ? ', and ' : '') +
+          (st.retrying ? st.retrying + ' waiting to be tried again' : '') + '</strong>' +
+          'Failed tries are repeated after 5 minutes, 30 minutes, 2 hours and 6 hours. The list below says why each one failed.</div>' : '') +
+        (st.keySet ? '' : '<div class="notice notice-warn" style="margin-bottom:.8rem"><strong>No Resend key yet</strong>' +
+          'Set RESEND_API_KEY on the signify-id service in Railway. Until then nothing is sent, and the log below says so.</div>') +
+        '<p class="small muted" style="margin:0 0 .6rem">' + st.today + ' of ' + st.dailyCap + ' emails used today. Resend’s free plan allows 100 a day; the last 10 are kept for alerts.</p>' +
+        box('emEnabled', s.enabled, 'Email is on', 'Off means nothing is sent, except a test email to yourself.') +
+        box('emWelcome', s.welcome, 'Welcome emails', 'When an admin adds someone with the box ticked, or approves an account request.') +
+        box('emStudents', s.students, 'Students may be emailed', 'Off by default. Turn on only once the school has agreed to it.') +
+      '</div></div>' +
+      '<div class="card" style="margin-bottom:1rem"><div class="card-head"><h2>Alerts to you</h2></div><div class="card-body">' +
+        box('emReq', s.alert_requests, 'Someone asks for an account') +
+        box('emRep', s.alert_reports, 'Someone reports a problem') +
+        box('emFail', s.alert_failures, 'An email could not be sent', 'After Signify ID has tried 5 times over about 8 hours, or the email service refused it outright. At most one an hour. If Resend itself is down this alert cannot get through either, so this page is the real record.') +
+        '<div class="field" style="margin-top:.6rem"><label for="emTo">Send alerts to</label>' +
+        '<input id="emTo" type="text" value="' + esc((s.alert_to || []).join(', ')) + '" placeholder="Every super admin">' +
+        '<div class="hint">Leave empty for every super admin. Alerts say only that something is waiting, with a link here: no names or messages.</div></div>' +
+      '</div></div>' +
+      '<div class="card" style="margin-bottom:1rem"><div class="card-head"><h2>Apps that may send email</h2></div><div class="card-body">' +
+        '<p class="small muted" style="margin:0 0 .4rem">An app ticked here may ask Signify ID to email one of its own users (up to 25 a day), with a link back into the app. Signify ID writes the subject line itself (\u201cNew in Classroom Atlas\u201d), so nothing an app writes is in a subject.</p>' +
+        (d.apps || []).map(function (a) {
+          return box('emApp_' + a.client_id, (s.apps || []).indexOf(a.client_id) >= 0, a.name);
+        }).join('') +
+      '</div></div>' +
+      '<div style="margin-bottom:1.2rem"><button class="btn btn-primary btn-sm" id="emSave">Save email settings</button></div>' +
+      '<div class="card"><div class="card-head"><h2>Recent emails</h2></div>' +
+        (rows ? '<div class="table-wrap"><table><thead><tr><th>When</th><th>What</th><th>To</th><th>Subject</th><th>Result</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+          : '<div class="card-body small muted">Nothing yet.</div>') +
+        '<p class="small muted" style="margin:.6rem .9rem">Kept for 90 days. The message itself is kept only while a failed email waits to be tried again.</p></div>';
+
+    var on = function (id) { return document.getElementById(id).checked; };
+    document.getElementById('emSave').onclick = function () {
+      api('/email', { method: 'PUT', body: {
+        enabled: on('emEnabled'), welcome: on('emWelcome'), students: on('emStudents'),
+        alert_requests: on('emReq'), alert_reports: on('emRep'), alert_failures: on('emFail'),
+        alert_to: document.getElementById('emTo').value,
+        apps: (d.apps || []).filter(function (a) { return on('emApp_' + a.client_id); }).map(function (a) { return a.client_id; }),
+      } }).then(function () { toast('Email settings saved.'); setPage('email'); })
+        .catch(function (e) { toast(e.message, true); });
+    };
+    document.getElementById('emTest').onclick = function () {
+      api('/email/test', { method: 'POST', body: {} }).then(function (r) {
+        toast(r.status === 'sent' ? 'Test email sent to ' + d.me + '.' : 'Not sent: ' + (r.reason || r.status), r.status !== 'sent');
+        setPage('email');
+      }).catch(function (e) { toast(e.message, true); });
     };
   });
 };
@@ -3238,12 +3351,20 @@ pages.requests = function () {
             '</select></div>' +
           '</div>' +
           '<div class="field"><label for="a_note">Note</label><input id="a_note" type="text" placeholder="Why, for the record">' +
-          '<div class="hint">The reason only \u2014 no addresses, phone numbers or other personal details. The privacy policy says none are asked for, and this is one of the few places somebody could type one anyway.</div>' + '</div>',
+          '<div class="hint">The reason only \u2014 no addresses, phone numbers or other personal details. The privacy policy says none are asked for, and this is one of the few places somebody could type one anyway.</div>' + '</div>' +
+          welcomeBoxHtml('a_welcome'),
+        onOpen: function (m) {
+          var roleSel = m.querySelector('#a_role');
+          syncWelcomeBox(m.querySelector('#a_welcome'), roleSel, function () {
+            return (roles.filter(function (x) { return x.id === roleSel.value; })[0] || {}).key;
+          });
+        },
         onConfirm: function (m) {
           return onSubmit({
             tenant_id: m.querySelector('#a_tenant').value,
             role_id: m.querySelector('#a_role').value,
             note: m.querySelector('#a_note').value,
+            send_welcome: m.querySelector('#a_welcome').checked,
           });
         },
       });
@@ -3255,7 +3376,7 @@ pages.requests = function () {
         var q = open.filter(function (x) { return x.id === id; })[0];
         admitDialog('Approve ' + (q.display_name || q.email), function (body) {
           return api('/requests/' + id + '/approve', { method: 'POST', body: body })
-            .then(function () { toast('Approved.'); setPage('requests'); });
+            .then(function (d) { toast('Approved.' + emailNote(d.email)); setPage('requests'); });
         });
       };
     });
@@ -3277,8 +3398,8 @@ pages.requests = function () {
         admitDialog('Add ' + u.display_name + ' to a school', function (body) {
           return api('/users', { method: 'POST', body: {
             email: u.email, name: u.display_name,
-            role_id: body.role_id, tenant_id: body.tenant_id,
-          } }).then(function () { toast('Added.'); setPage('requests'); });
+            role_id: body.role_id, tenant_id: body.tenant_id, send_welcome: body.send_welcome,
+          } }).then(function (d) { toast('Added.' + emailNote(d.email)); setPage('requests'); });
         });
       };
     });

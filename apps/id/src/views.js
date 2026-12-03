@@ -388,7 +388,7 @@ function privacyPolicyPage({ retentionDays }) {
     </ul>
 
     <h2>Who else is involved</h2>
-    <p class="small">Three companies handle this data because they run the infrastructure.
+    <p class="small">Four companies handle this data because they run the infrastructure.
     There is nobody else.</p>
     <ul class="small">
       <li><strong>Google</strong> — signs people in. This is the school's own Google account;
@@ -397,6 +397,15 @@ function privacyPolicyPage({ retentionDays }) {
       <li><strong>Cloudflare</strong> — keeps backup copies, so that a failure at Railway cannot
       lose everything. Each copy is encrypted before it leaves Railway, and Cloudflare is never
       given the key, so what it holds cannot be read.</li>
+      <li><strong>Resend</strong> — delivers the few emails Signify.one sends, such as a welcome
+      when an account is made. It is given the email address, the subject and the message.
+      Like any email service it keeps a copy of each email for 30 days, in the United States,
+      then deletes it, and it is bound by a written data-processing agreement. Resend uses
+      companies of its own to run its service (Amazon Web Services sends the email itself);
+      it lists them publicly and must give notice before adding one. Subject lines never
+      contain anything about a student: they say only what kind of email it is. The emails
+      carry no tracking, and students are not emailed unless the school decides they should
+      be.</li>
     </ul>
 
     <h2>How long it is kept</h2>
@@ -448,7 +457,7 @@ function privacyPolicyPage({ retentionDays }) {
       <li>Signify.one Apps being offered to <strong>another school</strong>, which would make
       this a service rather than one person's classroom tools.</li>
       <li>Any <strong>new company</strong> handling the data — an analytics service, an error
-      tracker, anything. Today it is Google, Railway and Cloudflare and nobody else.</li>
+      tracker, anything. Today it is Google, Railway, Cloudflare and Resend and nobody else.</li>
       <li><strong>Apps sharing a student's work with each other</strong>. Today none of them can:
       each is given only what it needs for its own job. Anything that joined them up would be a
       real change in what is known about a student, so it would be written here before it was
