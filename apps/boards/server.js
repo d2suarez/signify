@@ -156,13 +156,23 @@ store.domainFeatures = store.domainFeatures || {}; // domain -> {feature: bool}
 store.templateOpenDomains = store.templateOpenDomains || []; // domains where teachers post to school library without approval
 
 // ---------- audit log (admin actions) ----------
+// Kept by age, not by count: a count cap let a busy term push last month's
+// deletions out of the record. AUDIT_MAX_ENTRIES is only a guard on file size.
 const AUDIT_FILE = path.join(DATA_DIR, 'audit.json');
+const AUDIT_RETENTION_DAYS = 730;
+const AUDIT_MAX_ENTRIES = 20000;
 let auditLog = [];
 try { if (fs.existsSync(AUDIT_FILE)) auditLog = JSON.parse(fs.readFileSync(AUDIT_FILE, 'utf8')); } catch { auditLog = []; }
+function trimAudit(now = Date.now()) {
+  const cutoff = now - AUDIT_RETENTION_DAYS * 864e5;
+  auditLog = auditLog.filter((a) => a.ts >= cutoff);
+  if (auditLog.length > AUDIT_MAX_ENTRIES) auditLog = auditLog.slice(-AUDIT_MAX_ENTRIES);
+}
+trimAudit();
 let auditTimer = null;
 function appendAudit(actor, action, detail) {
   auditLog.push({ ts: Date.now(), actor, action, detail: String(detail || '').slice(0, 200) });
-  if (auditLog.length > 1000) auditLog = auditLog.slice(-1000);
+  trimAudit();
   if (!auditTimer) auditTimer = setTimeout(() => {
     auditTimer = null;
     fs.writeFile(AUDIT_FILE, JSON.stringify(auditLog), (e) => { if (e) console.error('Audit save failed', e.message); });
@@ -1185,6 +1195,7 @@ app.get('/api/admin/backup', (req, res) => {
   const admin = requireAuthed(req, res);
   if (!admin) return;
   if (!admin.isSuper) return res.status(403).json({ error: 'Only the super admin can download backups.' });
+  appendAudit(admin.email, 'backup:download', 'full data export');
   res.setHeader('Content-Type', 'application/gzip');
   res.setHeader('Content-Disposition', `attachment; filename="signify-backup-${new Date().toISOString().slice(0, 10)}.tar.gz"`);
   const tar = spawn('tar', ['-czf', '-', '--exclude=./backups', '-C', DATA_DIR, '.']);
@@ -1205,6 +1216,7 @@ app.post('/api/admin/features', (req, res) => {
   applyFeaturePatch(store.domainFeatures[domain], req.body.features);
   if (!Object.keys(store.domainFeatures[domain]).length) delete store.domainFeatures[domain];
   saveStore();
+  appendAudit(admin.email, 'features:update', `${domain} ${JSON.stringify(store.domainFeatures[domain] || {})}`);
   // push the new resolution to every connected student on that domain
   for (const room of rooms.values()) {
     for (const sid of room.students.keys()) {
@@ -1263,9 +1275,11 @@ app.delete('/api/admin/room/:code', (req, res) => {
   if (!admin.isSuper && room.data.owner && !sameDomainOrAdded(admin, room.data.owner)) {
     return res.status(403).json({ error: 'You can only manage classrooms in your own school.' });
   }
+  const doomed = roomBoards(code);
+  appendAudit(admin.email, 'room:delete', `${code} "${room.data.name || ''}" owner ${room.data.owner || '?'}, ${doomed.length} board(s)`);
   io.in(code).disconnectSockets(true);
   rooms.delete(code);
-  roomBoards(code).forEach((b) => deleteBoard(b.id));
+  doomed.forEach((b) => deleteBoard(b.id));
   fs.unlink(roomFile(code), () => {});
   res.json({ ok: true });
 });
@@ -1820,6 +1834,11 @@ app.delete('/api/boards/:id', (req, res) => {
   if (meta.owner !== user.email && !user.isSuper && !user.perms.includes('manage_boards')) {
     return res.status(403).json({ error: 'Only the board owner or an admin can delete it.' });
   }
+  // Someone deleting their own personal board is ordinary use; anything in a
+  // class, or anyone else's board, is the kind of loss a school asks about.
+  if (meta.owner !== user.email || meta.room) {
+    appendAudit(user.email, 'board:delete', `"${meta.title}" owner ${meta.owner}${meta.room ? ` room ${meta.room}` : ''}`);
+  }
   deleteBoard(meta.id);
   res.json({ ok: true });
 });
@@ -1911,6 +1930,9 @@ app.post('/api/boards/:id/restore', (req, res) => {
   }
   const json = histRestore(meta.id, Number(req.body.ts));
   if (!json) return res.status(404).json({ error: 'That version no longer exists.' });
+  if (meta.owner !== user.email) {
+    appendAudit(user.email, 'board:restore', `"${meta.title}" owner ${meta.owner} to ${new Date(Number(req.body.ts)).toISOString()}`);
+  }
   // live-update anyone currently on this board
   for (const s of io.of('/').sockets.values()) {
     if (s.data && s.data.code === meta.room && (s.data.id === meta.owner || s.data.role === 'teacher')) {
@@ -1934,6 +1956,7 @@ app.post('/api/boards/:id/transfer', (req, res) => {
   if (targetRoom && !canUseRoom(meta.owner, targetRoom, isBoardAdmin)) {
     return res.status(403).json({ error: 'The board owner is not part of that class.' });
   }
+  appendAudit(user.email, `board:${mode}`, `"${meta.title}" owner ${meta.owner} from ${meta.room || 'personal'} to ${targetRoom || 'personal'}`);
   if (mode === 'move') {
     updateBoard(meta.id, { room: targetRoom });
     return res.json(boardsIndex.get(meta.id));

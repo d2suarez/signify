@@ -33,3 +33,7 @@ Real-time classroom whiteboard: Fabric.js canvas, Socket.IO rooms, per-student b
 - Google Classroom import is shipped but unverified; it needs the user's Google Cloud setup (Classroom API, 3 scopes).
 - Production reads over `railway ssh` can be blocked by the permission classifier even after chat approval.
 - `signify-auth.js` is shared verbatim across the fleet; never fork it.
+
+## Audit log
+`appendAudit(actor, action, detail)` in `server.js` writes `DATA_DIR/audit.json`, shown in the ID console (Apps → Whiteboard → Monitoring) via `/api/admin/audit`. Kept by age: `AUDIT_RETENTION_DAYS` (730), with `AUDIT_MAX_ENTRIES` (20000) only as a file-size guard. Recorded: templates, room archive/delete, feature switches, embeds, backup downloads, board delete (class boards or someone else's), restore of someone else's board, move/copy.
+
