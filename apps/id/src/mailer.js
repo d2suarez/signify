@@ -183,6 +183,7 @@ async function send(msg) {
     return await sendInner(msg);
   } catch (e) {
     console.error(`Email [${msg && msg.kind}] crashed:`, e.message);
+    problem(`Email [${msg && msg.kind}] crashed: ${e.message}`);
     return { status: 'failed', reason: 'Something went wrong preparing the email.' };
   }
 }
@@ -238,6 +239,11 @@ async function sendInner(msg) {
   return attempt(log.id, message, 0, kind);
 }
 
+// Failures also go to the console's Problems page (problems.js). Resend's error
+// text can quote the address it refused, so addresses are taken out first.
+const noAddresses = (t) => String(t || '').replace(/[^\s@<>"']+@[^\s@<>"']+/g, '[address]');
+function problem(text) { require('./problems').record('email', noAddresses(text)); }
+
 // ---------- trying, and trying again ----------
 
 // After the first try: 5 minutes, 30 minutes, 2 hours, 6 hours. Five tries in
@@ -271,6 +277,7 @@ async function attempt(id, message, attemptsBefore, kind) {
                 next_attempt_at = now() + ($4 || ' minutes')::interval WHERE id = $1`,
         [id, reason, attempts, wait]);
       console.error(`Email [${kind}] failed, trying again in ${wait} min:`, reason);
+      problem(`Email [${kind}] failed, trying again in ${wait} min: ${reason}`);
       return { status: 'retrying', reason, id };
     }
     await db.query(
@@ -278,6 +285,7 @@ async function attempt(id, message, attemptsBefore, kind) {
               next_attempt_at = NULL WHERE id = $1`,
       [id, reason, attempts]);
     console.error(`Email [${kind}] failed for good after ${attempts} tries:`, reason);
+    problem(`Email [${kind}] failed for good after ${attempts} tries: ${reason}`);
     return { status: 'failed', reason, id };
   }
 }
@@ -366,7 +374,7 @@ function start() {
   timer = setInterval(() => {
     processRetries()
       .then(() => alertFailures())
-      .catch((e) => console.error('Email retry sweep failed:', e.message));
+      .catch((e) => { console.error('Email retry sweep failed:', e.message); problem(`Email retry sweep failed: ${e.message}`); });
   }, 60_000);
   timer.unref?.();
   return timer;

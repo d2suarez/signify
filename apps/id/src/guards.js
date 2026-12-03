@@ -6,6 +6,50 @@
 
 const db = require('./db');
 const rbac = require('./rbac');
+const audit = require('./audit');
+
+// ---------- refused requests ----------
+// A 403 from here used to leave no trace, so somebody probing the admin API
+// was invisible. Each refusal is now an `access.denied` audit entry, at most
+// one per person, per permission, per hour: enough to see it happening without
+// a console that polls filling the log.
+const DENIAL_EVERY_MS = 3600_000;
+const lastDenial = new Map();
+let pendingDenial = Promise.resolve();
+
+function noteDenial(req, actor, permission, needed, route = null) {
+  if (req) req.denialNoted = true;
+  const key = `${actor.userId}|${permission || 'route:' + route}`;
+  const now = Date.now();
+  const last = lastDenial.get(key);
+  if (last && now - last < DENIAL_EVERY_MS) return;
+  if (lastDenial.size > 5000) {
+    for (const [k, t] of lastDenial) if (now - t >= DENIAL_EVERY_MS) lastDenial.delete(k);
+  }
+  lastDenial.set(key, now);
+  // Not awaited: the guards answer synchronously. audit.record never throws.
+  pendingDenial = audit.from(req, {
+    action: 'access.denied',
+    detail: {
+      permission, needed, method: req.method, path: (req.baseUrl || '') + (req.path || ''),
+      ...(route ? { route } : {}),
+    },
+  }).catch(() => {});
+}
+
+// Many handlers decide a refusal themselves (canManageUser, a permission
+// checked two ways, the CSRF check) and answer 403 without coming through
+// requirePerm. Mounted at the top of the admin router, this notes those too
+// once the response is sent, keyed by the route's pattern rather than the
+// permission (so /users/:id is one key, not one per person).
+function traceRefusals(req, res, next) {
+  res.on('finish', () => {
+    if (res.statusCode !== 403 || req.denialNoted || !req.actor) return;
+    const route = (req.baseUrl || '') + (req.route && req.route.path ? req.route.path : req.path || '');
+    noteDenial(req, req.actor, null, null, `${req.method} ${route}`);
+  });
+  next();
+}
 
 function requireActor(req, res) {
   if (!req.actor) { res.status(401).json({ error: 'Please sign in.' }); return null; }
@@ -19,6 +63,7 @@ function requirePerm(req, res, permission, needed = 'tenant') {
   if (!actor) return null;
   if (actor.isSuper) return actor;
   if (!rbac.allows(actor.perms, permission, needed)) {
+    noteDenial(req, actor, permission, needed);
     res.status(403).json({
       error: `Your role does not allow this (${rbac.PERMISSION_LABELS[permission] || permission}).`,
     });
@@ -128,6 +173,7 @@ function requirePlatformAdmin(req, res, what = 'This') {
   const actor = requireActor(req, res);
   if (!actor) return null;
   if (!actor.isSuper) {
+    noteDenial(req, actor, 'platform_admin', 'global');
     res.status(403).json({
       error: `${what} is reserved to super admins. A local admin can download a backup and undo a roster import, but not apply an uploaded file to the school.`,
     });
@@ -138,5 +184,8 @@ function requirePlatformAdmin(req, res, what = 'This') {
 
 module.exports = {
   requireActor, requirePerm, tenantScope, canManageUser, canAssignRole,
-  requireFreshSession, requirePlatformAdmin,
+  requireFreshSession, requirePlatformAdmin, traceRefusals,
+  // For tests: resolves once the latest access.denied entry is written.
+  deniedSettled: () => pendingDenial,
+  _resetDenials: () => lastDenial.clear(),
 };

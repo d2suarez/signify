@@ -131,9 +131,11 @@ async function maybeBackup({ now = Date.now(), log = console } = {}) {
 
   const name = `backup-${today}.json.gz`;
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'sid-backup-')), name);
+  let stage = 'backup';
   try {
     const snapshot = await dump();
     fs.writeFileSync(file, pack(snapshot));
+    stage = 'offsite';
     await offsite.upload(file, name);
     const pruned = await offsite.prune(KEEP_DAYS, { maxAgeDays: KEEP_DAYS, now });
     lastBackupDay = today;
@@ -142,6 +144,9 @@ async function maybeBackup({ now = Date.now(), log = console } = {}) {
     return { ok: true, name, rows, pruned };
   } catch (e) {
     log.error('Database backup failed (will retry next hour):', e.message);
+    // Taking the copy, or sending it to the bucket: the Problems page says which.
+    await require('./problems').record(stage,
+      stage === 'offsite' ? `Off-site copy of the database backup failed: ${e.message}` : `Database backup failed: ${e.message}`);
     return { ok: false, error: e.message };
   } finally {
     fs.rmSync(path.dirname(file), { recursive: true, force: true });

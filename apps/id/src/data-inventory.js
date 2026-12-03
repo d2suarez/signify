@@ -363,10 +363,19 @@ const INVENTORY = {
     action: N('What was done.'),
     target_type: N('What kind of thing it was done to.'),
     target_id: { personal: true, category: 'technical', purpose: 'Which record an action was performed on.', exposed: 'admin' },
-    detail: { personal: true, category: 'technical', purpose: 'What an action changed. This may name a person or an email address.', exposed: 'admin' },
-    ip: { personal: true, category: 'technical', purpose: 'The IP address the action came from.', exposed: 'admin' },
-    user_agent: { personal: true, category: 'technical', purpose: 'The browser and device a recorded action came from.', exposed: 'admin' },
-    is_disclosure: N('Marks the entries that form the record of disclosures a school must keep.'),
+    detail: { personal: true, category: 'technical', purpose: 'What an action changed. This may name a person or an email address, which is taken out when that person\u2019s record is erased.', exposed: 'admin' },
+    ip: { personal: true, category: 'technical', purpose: 'The IP address the action came from. Cleared after a year.', exposed: 'admin' },
+    user_agent: { personal: true, category: 'technical', purpose: 'The browser and device a recorded action came from. Cleared after a year.', exposed: 'admin' },
+    is_disclosure: N('Marks the entries that form the record of disclosures a school must keep. These are never deleted.'),
+  },
+  // ---------- problems (migration 018) ----------
+  // Signify ID's own failures, for the console. Written by the code: field
+  // names and error text, never anybody's details. Deleted after 30 days.
+  problems: {
+    id:      N('Internal reference for one failure.'),
+    ts:      N('When Signify ID failed to do something, such as send an email or take a backup.'),
+    source:  N('Which part of Signify ID failed: the audit log, email, backups, off-site copies or maintenance.'),
+    message: N('The error, in the program\u2019s own words, with no personal details.'),
   },
   consents: {
     id: N('Internal reference for one recorded authorization.'),
@@ -529,7 +538,7 @@ const DISCLOSURES = [
   },
   {
     category: 'technical',
-    text: 'A record of what administrators do: who did it, what they changed, which record it concerned, when, and from where, and when a platform operator last looked at the requests for an account.',
+    text: 'A record of what administrators do: who did it, what they changed, which record it concerned, when, and from where, and when a platform operator last looked at the requests for an account. The IP address and browser are cleared after a year; entries that only record a sign-in, a sign-out or a refused request are deleted after a year, and other entries after three years. The record of which records were shown to whom is kept. When an account is erased, the entries about that person keep only what happened and when.',
     covers: ['audit_log.ts', 'audit_log.actor_user_id', 'audit_log.target_id', 'audit_log.detail',
              'audit_log.ip', 'audit_log.user_agent', 'memberships.added_by', 'guardian_links.verified_by',
              'platform_admins.granted_by', 'platform_admins.requests_seen_at', 'classes.created_by', 'roles.customised_by',

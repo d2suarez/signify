@@ -2042,6 +2042,40 @@ pages.audit = function () {
   });
 };
 
+// Signify ID's own failures: audit writes, emails, backups, off-site copies
+// and the maintenance job. Platform admins only. Field names and error text,
+// never anybody's details.
+pages.problems = function () {
+  return api('/problems').then(function (d) {
+    var LABELS = {
+      audit: 'Audit log writes', email: 'Emails', backup: 'Database backups',
+      offsite: 'Off-site copies', maintenance: 'Maintenance job',
+    };
+    var stats = [['Last 24 hours', d.day], ['Last 7 days', d.week]].map(function (s) {
+      return '<div class="card stat"><div class="n">' + esc(s[1]) + '</div><div class="k">' + esc(s[0]) + '</div></div>';
+    }).join('');
+    var bySource = Object.keys(d.bySource).map(function (k) {
+      var c = d.bySource[k];
+      return '<tr><td>' + esc(LABELS[k] || k) + '</td>' +
+        '<td style="text-align:right">' + (c.day ? '<span class="chip chip-red">' + esc(c.day) + '</span>' : '<span class="muted">0</span>') + '</td>' +
+        '<td style="text-align:right">' + (c.week ? esc(c.week) : '<span class="muted">0</span>') + '</td></tr>';
+    }).join('');
+    var latest = d.latest.map(function (p) {
+      return '<tr><td class="muted small" style="white-space:nowrap">' + esc(when(p.ts)) + '</td>' +
+        '<td>' + esc(LABELS[p.source] || p.source) + '</td>' +
+        '<td class="small"><span class="code">' + esc(p.message) + '</span></td></tr>';
+    }).join('') || '<tr><td colspan="3" class="muted">Nothing has failed in the last ' + esc(d.keepDays) + ' days.</td></tr>';
+
+    document.getElementById('main').innerHTML =
+      head('Problems', 'Times Signify ID itself failed: writing to the audit log, sending an email, taking or copying a backup, or running the hourly maintenance. Each is also in the server log. Kept ' + d.keepDays + ' days; no personal details.') +
+      (d.day ? '<div class="notice notice-danger"><strong>Something failed in the last 24 hours</strong>Look at the latest messages below. A failure that repeats every hour usually needs a fix or a missing setting.</div>'
+             : '<div class="notice notice-ok"><strong>Nothing failed in the last 24 hours</strong>' + (d.week ? 'There were failures earlier this week; they are listed below.' : 'Nor this week.') + '</div>') +
+      '<div class="grid-2" style="margin-bottom:1rem">' + stats + '</div>' +
+      '<div class="card"><div class="card-head"><h2>By kind</h2></div><div class="table-wrap"><table><thead><tr><th>What failed</th><th style="text-align:right">24 hours</th><th style="text-align:right">7 days</th></tr></thead><tbody>' + bySource + '</tbody></table></div></div>' +
+      '<div class="card"><div class="card-head"><h2>Latest</h2></div><div class="table-wrap"><table><thead><tr><th>When</th><th>What</th><th>Message</th></tr></thead><tbody>' + latest + '</tbody></table></div></div>';
+  });
+};
+
 // "8 hours" reads better than "480 minutes" on a page about policy.
 function idleLabel(minutes) {
   var n = Number(minutes) || 0;

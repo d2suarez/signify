@@ -10,6 +10,7 @@ const keys = require('./keys');
 const audit = require('./audit');
 const { config } = require('./config');
 const dbbackup = require('./dbbackup');
+const problems = require('./problems');
 
 async function purgeExpiredSessions() {
   const { rowCount } = await db.query(
@@ -20,8 +21,9 @@ async function purgeExpiredSessions() {
 }
 
 // Hard-erase accounts whose grace period has run out. The audit rows survive,
-// with the person's id but not their name — a school still has to be able to
-// show that an erasure happened and when.
+// with the person's id but not their name, email address, IP address, browser
+// or anything else about them (audit.scrubPerson): a school still has to be
+// able to show that an erasure happened and when.
 async function purgeDueUsers() {
   const due = await db.many(
     `SELECT id, email FROM users
@@ -30,7 +32,7 @@ async function purgeDueUsers() {
 
   for (const u of due) {
     await db.tx(async (client) => {
-      await client.query('UPDATE audit_log SET actor_email = NULL WHERE actor_user_id = $1', [u.id]);
+      await audit.scrubPerson(client, u.id, u.email);
       await client.query('DELETE FROM users WHERE id = $1', [u.id]);
       // Same transaction: an erasure without its tombstone could be undone by
       // restoring yesterday's backup, which the privacy policy rules out.
@@ -123,6 +125,29 @@ async function purgeOldEmailLog() {
   return n;
 }
 
+// The audit log's own retention (windows in audit.RETENTION): IP addresses
+// and browsers cleared after a year, sign-in noise deleted after a year, other
+// ordinary rows after three. Disclosure rows are never deleted.
+async function trimAuditLog() {
+  const r = await audit.trim();
+  const total = r.ipCleared + r.signinsDeleted + r.actionsDeleted;
+  if (total) {
+    await audit.record({
+      action: 'retention.audit_trimmed',
+      detail: {
+        ...r,
+        note: `Audit log past its retention: IP addresses and browsers cleared after ${audit.RETENTION.ipDays} days, sign-in entries deleted after ${audit.RETENTION.signinDays} days, other entries after ${audit.RETENTION.actionDays} days. Disclosure entries are kept.`,
+      },
+    });
+  }
+  return total;
+}
+
+// The Problems page's own record: field names and error text, 30 days.
+async function purgeOldProblems() {
+  return problems.purgeOld();
+}
+
 async function runOnce() {
   try {
     const [sess, purged, dormant, snapshots, rotated, answers, reportsGone, emailsGone] = await Promise.all([
@@ -140,6 +165,16 @@ async function runOnce() {
     }
   } catch (e) {
     console.error('Maintenance sweep failed:', e.message);
+    await problems.record('maintenance', `Maintenance sweep failed: ${e.message}`);
+  }
+
+  // Separate from the sweep above so a failure in one does not stop the other.
+  try {
+    const [trimmed, problemsGone] = await Promise.all([trimAuditLog(), purgeOldProblems()]);
+    if (trimmed || problemsGone) console.log(`Maintenance: ${trimmed} audit entries trimmed, ${problemsGone} old problems deleted.`);
+  } catch (e) {
+    console.error('Audit log trim failed:', e.message);
+    await problems.record('maintenance', `Audit log trim failed: ${e.message}`);
   }
 
   // After the purges above, so tonight's backup and tombstones already
@@ -150,6 +185,7 @@ async function runOnce() {
     if (sent) console.log(`Maintenance: ${sent} erasure tombstone(s) sent to the backup bucket.`);
   } catch (e) {
     console.error('Sending erasure tombstones failed (will retry):', e.message);
+    await problems.record('offsite', `Sending erasure tombstones failed: ${e.message}`);
   }
   await dbbackup.maybeBackup();
 }
@@ -162,4 +198,4 @@ function start() {
   return timer;
 }
 
-module.exports = { start, runOnce, purgeDueUsers, flagDormantAccounts, purgeExpiredSessions, purgeExpiredBackups, clearDecidedRequestAnswers, purgeExpiredReports, purgeOldEmailLog };
+module.exports = { start, runOnce, purgeDueUsers, flagDormantAccounts, purgeExpiredSessions, purgeExpiredBackups, clearDecidedRequestAnswers, purgeExpiredReports, purgeOldEmailLog, trimAuditLog, purgeOldProblems };
