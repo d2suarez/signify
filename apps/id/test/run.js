@@ -3121,7 +3121,6 @@ function section(title) { console.log(`\n${title}`); }
       return { id: 'resend-' + sent.length };
     });
     delete process.env.RESEND_API_KEY;
-    const lastLog = () => db.one('SELECT * FROM email_log ORDER BY created_at DESC, id DESC LIMIT 1');
     const roleIdE = async (key) => (await db.one('SELECT id FROM roles WHERE key = $1 AND tenant_id IS NULL', [key])).id;
     const personE = async (email, roleKey) => {
       const p = await identity.resolveUser({ provider: 'google', subject: 'sub-' + email, email, name: 'Test ' + email.split('@')[0], hostedDomain: 'school.edu' });
@@ -3136,12 +3135,12 @@ function section(title) { console.log(`\n${title}`); }
     eq('email starts switched off, students off, no apps', [mailer.DEFAULTS.enabled, mailer.DEFAULTS.students, mailer.DEFAULTS.apps], [false, false, []]);
     let r = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Hi', heading: 'Hi' });
     eq('switched off: nothing is sent', [r.status, sent.length], ['skipped', 0]);
-    ok('and the log says why', /switched off/.test((await lastLog()).reason));
+    ok('and the log says why', /switched off/.test((await db.one('SELECT * FROM email_log WHERE id = $1', [r.id])).reason));
 
     await mailer.saveSettings({ enabled: true }, null);
     r = await mailer.send({ kind: 'welcome', userId: teach, subject: 'Hi', heading: 'Hi' });
     eq('no Resend key: nothing is sent', [r.status, sent.length], ['skipped', 0]);
-    ok('and the log names the missing key', /RESEND_API_KEY/.test((await lastLog()).reason));
+    ok('and the log names the missing key', /RESEND_API_KEY/.test((await db.one('SELECT * FROM email_log WHERE id = $1', [r.id])).reason));
 
     process.env.RESEND_API_KEY = 're_test_key';
     r = await mailer.welcome({ userId: teach, tenantId: tenant.id, schoolName: 'Oakwood School' });
@@ -3309,7 +3308,7 @@ function section(title) { console.log(`\n${title}`); }
     eq('once ticked, it emails one of its own users', nr.status, 202);
     const nm = sent[sent.length - 1];
     ok('with the app named and a button back into the app', nm.text.includes('Classroom Atlas') && nm.html.includes('https://atlas.example.org/assignments/1'));
-    eq('logged against the app', (await lastLog()).app_id, client.id);
+    eq('logged against the app', (await db.one('SELECT app_id FROM email_log WHERE id = $1', [(await nr.json()).id])).app_id, client.id);
     ok('Signify ID writes the subject; the app\u2019s words stay in the body', /^New in /.test(nm.subject) && !nm.subject.includes('marked') && nm.text.includes('Your map was marked'));
     const longMsg = await notify({ ...msg, message: 'x'.repeat(5000) });
     ok('a long message is cut to 1000 characters', longMsg.status === 202 && sent[sent.length - 1].text.length < 1400);

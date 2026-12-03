@@ -220,11 +220,11 @@ async function sendInner(msg) {
   }
 
   if (skip) {
-    await db.query(
+    const row = await db.one(
       `INSERT INTO email_log (kind, user_id, to_email, subject, tenant_id, app_id, status, reason)
-       VALUES ($1,$2,$3,$4,$5,$6,'skipped',$7)`,
+       VALUES ($1,$2,$3,$4,$5,$6,'skipped',$7) RETURNING id`,
       [kind, userId, to || '(none)', subject, msg.tenantId || null, msg.appId || null, skip]);
-    return { status: 'skipped', reason: skip };
+    return { status: 'skipped', reason: skip, id: row.id };
   }
 
   // The message is rendered once and held with the log row only until it is
