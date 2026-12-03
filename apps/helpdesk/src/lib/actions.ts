@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "./db";
 import { isAgent, requireAdmin, requireAgent, requireUser } from "./auth";
 import { saveAttachments } from "./files";
+import { audit } from "./audit";
 import { createTicketFor } from "./tickets";
 import { canUseForm, FIELD_TYPE_VALUES, parseFields, type FormFieldDef } from "./forms";
 import { slugify } from "./kb";
@@ -254,15 +255,17 @@ export async function saveForm(
 }
 
 export async function setFormActive(formId: string, active: boolean) {
-  await requireAdmin();
-  await prisma.form.update({ where: { id: formId }, data: { active } });
+  const admin = await requireAdmin();
+  const form = await prisma.form.update({ where: { id: formId }, data: { active } });
+  await audit(admin, active ? "form.shown" : "form.hidden", form.name);
   revalidatePath("/dashboard/forms");
   revalidatePath("/");
 }
 
 export async function deleteForm(formId: string) {
-  await requireAdmin();
-  await prisma.form.delete({ where: { id: formId } });
+  const admin = await requireAdmin();
+  const form = await prisma.form.delete({ where: { id: formId } });
+  await audit(admin, "form.deleted", form.name);
   revalidatePath("/dashboard/forms");
   revalidatePath("/");
   redirect("/dashboard/forms?msg=Form+deleted.+Existing+tickets+keep+their+answers.");
@@ -307,8 +310,9 @@ export async function saveDevice(
 }
 
 export async function deleteDevice(deviceId: string) {
-  await requireAgent();
-  await prisma.device.delete({ where: { id: deviceId } });
+  const agent = await requireAgent();
+  const device = await prisma.device.delete({ where: { id: deviceId } });
+  await audit(agent, "device.deleted", device.tag, [device.type, device.model, device.assignedTo].filter(Boolean).join(", "));
   revalidatePath("/dashboard/devices");
   redirect("/dashboard/devices?msg=Device+deleted.+Tickets+keep+their+history.");
 }
@@ -407,14 +411,16 @@ export async function saveRecurringTask(formData: FormData) {
 }
 
 export async function setRecurringActive(taskId: string, active: boolean) {
-  await requireAgent();
-  await prisma.recurringTask.update({ where: { id: taskId }, data: { active } });
+  const agent = await requireAgent();
+  const task = await prisma.recurringTask.update({ where: { id: taskId }, data: { active } });
+  await audit(agent, active ? "recurring.resumed" : "recurring.paused", task.title);
   revalidatePath("/dashboard/recurring");
 }
 
 export async function deleteRecurringTask(taskId: string) {
-  await requireAgent();
-  await prisma.recurringTask.delete({ where: { id: taskId } });
+  const agent = await requireAgent();
+  const task = await prisma.recurringTask.delete({ where: { id: taskId } });
+  await audit(agent, "recurring.deleted", task.title);
   revalidatePath("/dashboard/recurring");
   redirect("/dashboard/recurring?msg=Deleted.");
 }
@@ -436,8 +442,9 @@ export async function saveSnippet(snippetId: string | null, formData: FormData) 
 }
 
 export async function deleteSnippet(snippetId: string) {
-  await requireAgent();
-  await prisma.snippet.delete({ where: { id: snippetId } });
+  const agent = await requireAgent();
+  const snippet = await prisma.snippet.delete({ where: { id: snippetId } });
+  await audit(agent, "reply.deleted", snippet.title);
   revalidatePath("/dashboard/snippets");
   redirect("/dashboard/snippets?msg=Deleted.");
 }
@@ -489,8 +496,9 @@ export async function saveArticle(
 }
 
 export async function deleteArticle(articleId: string) {
-  await requireAgent();
-  await prisma.article.delete({ where: { id: articleId } });
+  const agent = await requireAgent();
+  const article = await prisma.article.delete({ where: { id: articleId } });
+  await audit(agent, "article.deleted", article.title);
   revalidatePath("/kb");
   revalidatePath("/dashboard/kb");
   redirect("/dashboard/kb?msg=Article+deleted.");
@@ -808,18 +816,19 @@ export async function moveCategory(categoryId: string, delta: number) {
 }
 
 export async function setCategoryActive(categoryId: string, active: boolean) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   if (!active) {
     const others = await prisma.category.count({ where: { active: true, id: { not: categoryId } } });
     if (others === 0) redirect("/dashboard/categories?err=" + encodeURIComponent("Keep at least one category showing."));
   }
-  await prisma.category.update({ where: { id: categoryId }, data: { active } });
+  const category = await prisma.category.update({ where: { id: categoryId }, data: { active } });
+  await audit(admin, active ? "category.shown" : "category.hidden", category.name);
   revalidatePath("/", "layout");
 }
 
 /** Only a category nothing points at can go; anything in use is hidden instead. */
 export async function deleteCategory(categoryId: string) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const category = await prisma.category.findUnique({ where: { id: categoryId } });
   if (!category) redirect("/dashboard/categories");
   const where = { category: category.key };
@@ -838,6 +847,7 @@ export async function deleteCategory(categoryId: string) {
     );
   }
   await prisma.category.delete({ where: { id: categoryId } });
+  await audit(admin, "category.deleted", category.name);
   revalidatePath("/", "layout");
   redirect("/dashboard/categories?msg=" + encodeURIComponent(`Deleted "${category.name}".`));
 }

@@ -276,3 +276,19 @@ model ProjectUpdate {
   system    Boolean  @default(false) // "Ana moved Book the hall to Done"
   createdAt DateTime @default(now())
 }
+
+/* ---------- Activity log ----------
+   Who removed or switched off what. Ticket changes are already written onto
+   the ticket as notes; this is for everything else an admin or a project lead
+   can take away. Kept AUDIT_RETENTION_DAYS (src/lib/audit.ts), then deleted. */
+model AuditEntry {
+  id        Int      @id @default(autoincrement())
+  ts        DateTime @default(now())
+  actorId   String?
+  actorName String
+  action    String
+  target    String   @default("")
+  detail    String   @default("")
+
+  @@index([ts])
+}

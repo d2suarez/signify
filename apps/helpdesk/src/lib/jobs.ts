@@ -1,9 +1,10 @@
 import { runDigestIfDue } from "./digest";
 import { runRecurringTasks } from "./recurring";
+import { sweepRetention } from "./audit";
 
 let started = false;
 
-/** Hourly housekeeping: weekly digest, recurring tickets. (Backups: offsite-backup.js.) */
+/** Hourly housekeeping: weekly digest, recurring tickets, retention. (Backups: offsite-backup.js.) */
 export function startJobs() {
   if (started) return;
   started = true;
@@ -18,6 +19,14 @@ export function startJobs() {
       await runRecurringTasks();
     } catch (error) {
       console.error("Recurring job failed:", error instanceof Error ? error.message : error);
+    }
+    try {
+      const swept = await sweepRetention();
+      if (swept.tickets || swept.auditEntries) {
+        console.log(`Retention: ${swept.tickets} old ticket(s) and ${swept.auditEntries} log entr(ies) removed.`);
+      }
+    } catch (error) {
+      console.error("Retention job failed:", error instanceof Error ? error.message : error);
     }
   };
 

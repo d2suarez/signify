@@ -39,3 +39,9 @@ Signify tokens in `src/app/globals.css`: Bricolage Grotesque, IBM Plex Sans/Mono
 
 ## Email
 Gmail-API sending was removed with the Google OAuth client. Mail is SMTP-only and Railway Hobby blocks SMTP, so in production notifications go by push (VAPID) only.
+
+## Activity log and retention
+- `src/lib/audit.ts`: `audit(actor, action, target, detail)` records deletes and switch-offs (forms, categories, devices, articles, saved replies, recurring tasks, projects) in `AuditEntry`. Ticket changes are NOT here: they are written onto the ticket as notes. A failed write logs `AUDIT WRITE FAILED [action]` and never blocks the action.
+- Admins read it at `/dashboard/users/activity` (button on People).
+- `sweepRetention()` runs with the hourly jobs: resolved/closed tickets are deleted (with their files) `TICKET_RETENTION_DAYS` (2 years) after they were finished; log entries after `AUDIT_RETENTION_DAYS` (3 years). The Activity page states both, from the constants.
+

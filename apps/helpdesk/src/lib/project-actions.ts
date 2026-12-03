@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "./db";
 import { requireUser } from "./auth";
 import { notifyUsers } from "./notify";
+import { audit } from "./audit";
 import { canEdit, canManage, loadProject, parseDate, PROJECT_COLORS, PROJECT_STATUSES, TASK_STATUSES, MEMBER_ROLES } from "./projects";
 import type { FormState } from "./actions";
 
@@ -88,6 +89,8 @@ export async function deleteProject(projectId: string, formData: FormData) {
   const project = await loadProject(projectId, user);
   if (!(project.ownerId === user.id || user.role === "ADMIN")) return;
   await prisma.project.delete({ where: { id: projectId } });
+  // The project's own update log goes with it, so the deletion is kept here.
+  await audit(user, "project.deleted", project.title, `${project.members.length} member(s)`);
   redirect("/projects?msg=Project+deleted.");
 }
 

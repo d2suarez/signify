@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireAdmin } from "@/lib/auth";
 import { USER_ROLES, timeAgo } from "@/lib/labels";
@@ -52,7 +53,10 @@ export default async function UsersPage({
           them answer tickets, or <span className="mono text-[13px]">helpdesk:admin</span> to let them
           run forms and settings too.
         </p>
-        <a href={`${IDENTITY_URL}/admin`} className="btn-primary mt-4">Manage people in Signify ID</a>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <a href={`${IDENTITY_URL}/admin`} className="btn-primary">Manage people in Signify ID</a>
+          <Link href="/dashboard/users/activity" className="btn-secondary">Activity</Link>
+        </div>
       </div>
 
       {GROUPS.map((group) => {
