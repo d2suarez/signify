@@ -284,7 +284,15 @@ router.get('/logout', async (req, res) => {
     const s = await sessions.touch(raw);
     if (s) {
       await sessions.revoke(s.id, 'logout');
-      await audit.record({ actorUserId: s.user_id, action: 'signout', ip: req.ip });
+      // The same school the console would show them in: their first active
+      // membership, else their first.
+      const m = await db.one(
+        `SELECT tenant_id FROM memberships WHERE user_id = $1
+          ORDER BY (status = 'active') DESC, created_at ASC LIMIT 1`, [s.user_id]);
+      await audit.record({
+        actorUserId: s.user_id, tenantId: m ? m.tenant_id : null, action: 'signout',
+        ip: req.ip, userAgent: req.get('user-agent'),
+      });
     }
   }
   res.clearCookie(sessions.COOKIE, { path: '/' });

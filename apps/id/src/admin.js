@@ -24,6 +24,7 @@ const reports = require('./reports');
 const survey = require('./access-survey');
 const appAdmin = require('./app-admin');
 const coverage = require('./coverage');
+const problems = require('./problems');
 const features = require('./features');
 const guardians = require('./guardians');
 const names = require('./names');
@@ -56,6 +57,9 @@ function yearGroupsFor(tenant) {
     : null;
   return custom && custom.length ? custom : rbac.DEFAULT_YEAR_GROUPS;
 }
+
+// A 403 from anywhere below is an access.denied audit entry (rate-limited).
+router.use(guards.traceRefusals);
 
 // Every mutating call carries the double-submit CSRF token.
 router.use((req, res, next) => {
@@ -235,6 +239,10 @@ router.get('/overview', async (req, res) => {
     const supers = await db.one('SELECT COUNT(*) AS n FROM platform_admins');
     if (Number(supers.n) < 2) {
       alerts.push({ level: 'danger', text: 'Only one super admin exists. Add a second so a lost account cannot lock you out of every app.', go: 'platform' });
+    }
+    const broke = await db.one("SELECT COUNT(*) AS n FROM problems WHERE ts > now() - interval '24 hours'");
+    if (Number(broke.n) > 0) {
+      alerts.push({ level: 'danger', text: `Signify ID recorded ${broke.n} failure${Number(broke.n) === 1 ? '' : 's'} in the last 24 hours (audit log, email, backups or maintenance).`, go: 'problems' });
     }
     const noConsent = await db.many(
       `SELECT t.id, t.name FROM tenants t
@@ -2238,6 +2246,18 @@ router.delete('/platform/admins/:id', async (req, res) => {
   await db.query('DELETE FROM platform_admins WHERE user_id = $1', [req.params.id]);
   await audit.from(req, { action: 'platform_admin.revoked', targetType: 'user', targetId: req.params.id, detail: {} });
   res.json({ ok: true });
+});
+
+// ---------- problems (ID's own failures) ----------
+// Audit writes, emails, backups, off-site copies and the maintenance job that
+// failed, counted for the last day and week. Platform admins only: these are
+// about the service, not about any school. No personal details are stored.
+
+router.get('/problems', async (req, res) => {
+  const actor = guards.requirePlatformAdmin(req, res, 'The Problems page');
+  if (!actor) return;
+  res.set('Cache-Control', 'no-store');
+  res.json(await problems.summary({ limit: 30 }));
 });
 
 // ---------- problem reports ----------

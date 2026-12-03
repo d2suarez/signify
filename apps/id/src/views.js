@@ -6,6 +6,14 @@
 // ===================================================================
 
 const { config } = require('./config');
+const audit = require('./audit');
+
+// 365 -> "a year", 1095 -> "three years": the audit windows in words.
+function auditYears(days) {
+  const y = Math.round(days / 365);
+  if (y * 365 !== days) return `${days} days`;
+  return y === 1 ? 'a year' : `${['', 'one', 'two', 'three', 'four', 'five'][y] || y} years`;
+}
 
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -406,6 +414,13 @@ function privacyPolicyPage({ retentionDays }) {
     <p class="small">One thing is kept longer: the record of which records were shown to whom,
     because the point of keeping that is to be able to look back at it. The safety snapshot taken
     automatically before restoring a backup is destroyed after 30 days.</p>
+    <p class="small">The log of what happens in Signify ID is trimmed on a timetable. The IP address
+    and browser on each entry are cleared after ${esc(auditYears(audit.RETENTION.ipDays))}. Entries that only record a
+    sign-in, a sign-out or a refused request are deleted after ${esc(auditYears(audit.RETENTION.signinDays))}, and
+    other entries, such as an administrator changing someone's role, after
+    ${esc(auditYears(audit.RETENTION.actionDays))}. The record of which records were shown to whom is never deleted.
+    When an account is erased, every entry about that person keeps only what happened and when:
+    their name, email address, IP address and browser are taken out.</p>
     <p class="small">Backups are kept for four weeks and then deleted automatically, so
     deleted records leave encrypted backups within 30 days. Behaviour notes in Teacher’s Desk
     leave its backups a week after they are deleted.</p>

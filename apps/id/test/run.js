@@ -1504,6 +1504,119 @@ function section(title) { console.log(`\n${title}`); }
   const superUser = await db.one('SELECT id FROM users WHERE id = $1', [alice.user.id]);
   ok('a platform admin is never swept away', !!superUser);
 
+  section('Erasure takes a person out of the audit log');
+  {
+    const audit = require('../src/audit');
+    const leaver = await db.one(
+      `INSERT INTO users (email, display_name, deleted_at, purge_after)
+       VALUES ('scrub.me@school.edu','Scrub Me', now() - interval '40 days', now() - interval '1 day') RETURNING id`);
+    const adminId = alice.user.id;
+    const row = async (fields) => (await db.one(
+      `INSERT INTO audit_log (actor_user_id, actor_email, action, target_type, target_id, detail, ip, user_agent, is_disclosure)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [fields.actor || null, fields.actorEmail || null, fields.action, fields.targetType || null, fields.targetId || null,
+       JSON.stringify(fields.detail || {}), fields.ip || null, fields.ua || null, !!fields.disclosure])).id;
+    const theirs = await row({ actor: leaver.id, actorEmail: 'scrub.me@school.edu', action: 'signin.ok',
+      detail: { provider: 'google', destination: 'console', created: false }, ip: '10.1.1.1', ua: 'Their Browser' });
+    const created = await row({ actor: adminId, actorEmail: 'admin@school.edu', action: 'user.created', targetType: 'user',
+      targetId: leaver.id, detail: { email: 'scrub.me@school.edu', role: 'student', preCreated: true }, ip: '10.2.2.2', ua: 'Admin Browser' });
+    const renamed = await row({ actor: adminId, actorEmail: 'admin@school.edu', action: 'user.names_changed', targetType: 'user',
+      targetId: leaver.id, detail: { display: { from: 'Scrub Me', to: 'Scrubby' } } });
+    const disclosed = await row({ actor: adminId, actorEmail: 'admin@school.edu', action: 'record.exported', targetType: 'user',
+      targetId: leaver.id, detail: { by: 'admin@school.edu', purpose: 'Asked for by Scrub Me' }, ip: '10.2.2.2', disclosure: true });
+    const refused = await row({ actorEmail: 'Scrub.Me@school.edu', action: 'signin.refused', detail: { code: 'blocked' }, ip: '10.1.1.1', ua: 'Their Browser' });
+    const mentioned = await row({ actor: adminId, actorEmail: 'admin@school.edu', action: 'user.merged', targetType: 'user',
+      targetId: adminId, detail: { kept: 'scrub.me@school.edu', rowsMoved: 3 } });
+    const bystander = await row({ actor: adminId, actorEmail: 'admin@school.edu', action: 'user.created', targetType: 'user',
+      targetId: '00000000-0000-0000-0000-00000000beef', detail: { email: 'stays@school.edu', role: 'teacher' }, ip: '10.2.2.2', ua: 'Admin Browser' });
+
+    await maintenance.purgeDueUsers();
+    const get = (id) => db.one('SELECT ts, actor_user_id, actor_email, action, target_type, target_id, detail, host(ip) AS ip, user_agent, is_disclosure FROM audit_log WHERE id = $1', [id]);
+    const all = await db.many('SELECT actor_email, detail::text AS d FROM audit_log');
+    ok('the erased email address is nowhere in the log', !all.some((r) => /scrub\.me@school\.edu/i.test((r.actor_email || '') + r.d)));
+    ok('nor the name', !all.some((r) => /Scrub(by| Me)/.test(r.d)));
+
+    const t = await get(theirs);
+    eq('their own entries lose email, IP address and browser', [t.actor_email, t.ip, t.user_agent], [null, null, null]);
+    eq('but keep what happened, and which account did it', [t.action, t.detail.provider, t.detail.destination, t.detail.actor_user_id, t.detail.erased],
+      ['signin.ok', 'google', 'console', leaver.id, true]);
+    const c = await get(created);
+    eq('an entry about them keeps the administrator, the action and the ids', [c.actor_email, c.action, c.target_id, c.detail.role, c.detail.preCreated],
+      ['admin@school.edu', 'user.created', leaver.id, 'student', true]);
+    ok('without the email address it was created with', !('email' in c.detail));
+    eq('and without the IP address or browser', [c.ip, c.user_agent], [null, null]);
+    ok('a name change keeps that it happened, not the names', (await get(renamed)).action === 'user.names_changed' && !('display' in (await get(renamed)).detail));
+    const d = await get(disclosed);
+    ok('a disclosure entry stays, still a disclosure', d && d.is_disclosure === true && d.action === 'record.exported' && !!d.ts && d.target_id === leaver.id);
+    ok('stripped of the same details', !('purpose' in d.detail) && !('by' in d.detail) && d.ip === null);
+    eq('a refused sign-in under their address loses the address', [(await get(refused)).actor_email, (await get(refused)).ip, (await get(refused)).detail.code], [null, null, 'blocked']);
+    const m = await get(mentioned);
+    ok('an entry that only mentions their address loses it, keeping counts', !('kept' in m.detail) && m.detail.rowsMoved === 3);
+    const b = await get(bystander);
+    eq('somebody else’s entry is untouched', [b.detail.email, b.ip, b.user_agent], ['stays@school.edu', '10.2.2.2', 'Admin Browser']);
+  }
+
+  section('Audit log retention');
+  {
+    const audit = require('../src/audit');
+    eq('the windows: IP a year, sign-ins a year, everything else three',
+      [audit.RETENTION.ipDays, audit.RETENTION.signinDays, audit.RETENTION.actionDays], [365, 365, 1095]);
+    const aged = async (action, days, disclosure = false) => (await db.one(
+      `INSERT INTO audit_log (ts, action, detail, ip, user_agent, is_disclosure)
+       VALUES (now() - make_interval(days => $1), $2, '{"test":"retention"}', '10.9.9.9', 'Old Browser', $3) RETURNING id`,
+      [days, action, disclosure])).id;
+    const oldSignin = await aged('signin.ok', 400);
+    const oldSignout = await aged('signout', 400);
+    const oldDenied = await aged('access.denied', 400);
+    const oldAuthorize = await aged('oidc.authorize', 400);
+    const oldMinorToken = await aged('oidc.authorize', 400, true);
+    const oldChange = await aged('user.updated', 400);
+    const ancientChange = await aged('user.updated', 1200);
+    const ancientDisclosure = await aged('record.exported', 2000, true);
+    const recentSignin = await aged('signin.ok', 100);
+    const there = async (id) => db.one('SELECT host(ip) AS ip, user_agent FROM audit_log WHERE id = $1', [id]);
+
+    const n = await maintenance.trimAuditLog();
+    ok('the sweep trims something', n > 0);
+    eq('sign-ins, sign-outs, refusals and plain app openings over a year old are deleted',
+      [await there(oldSignin), await there(oldSignout), await there(oldDenied), await there(oldAuthorize)], [null, null, null, null]);
+    eq('a token for a minor (a disclosure) stays, without its IP address or browser',
+      await there(oldMinorToken), { ip: null, user_agent: null });
+    eq('an administrative change over a year old stays, without them', await there(oldChange), { ip: null, user_agent: null });
+    eq('one over three years old is deleted', await there(ancientChange), null);
+    ok('a disclosure is never deleted, however old', !!(await there(ancientDisclosure)));
+    eq('a recent sign-in is untouched', await there(recentSignin), { ip: '10.9.9.9', user_agent: 'Old Browser' });
+    const logged = await db.one("SELECT detail FROM audit_log WHERE action = 'retention.audit_trimmed' ORDER BY ts DESC LIMIT 1");
+    ok('the sweep is itself in the log, with counts', logged && logged.detail.signinsDeleted >= 4 && logged.detail.actionsDeleted >= 1 && logged.detail.ipCleared >= 7);
+    eq('and a second run finds nothing to do', await maintenance.trimAuditLog(), 0);
+  }
+
+  section('Problems');
+  {
+    const problems = require('../src/problems');
+    const audit = require('../src/audit');
+    const quiet = console.error; console.error = () => {};
+    await audit.record({ action: 'test.broken', tenantId: 'not-a-uuid', detail: { email: 'secret@school.edu', note: 'x' } });
+    console.error = quiet;
+    const p = await db.one("SELECT * FROM problems WHERE source = 'audit' ORDER BY id DESC LIMIT 1");
+    ok('a failed audit write is recorded as a problem', !!p && p.message.includes('test.broken'));
+    ok('with the field names', p.message.includes('fields=[email,note]'));
+    ok('and never the values', !p.message.includes('secret@school.edu'));
+
+    await problems.record('email', 'Resend said 500');
+    await problems.record('backup', 'Database backup failed: disk full');
+    const old = await db.one("INSERT INTO problems (ts, source, message) VALUES (now() - interval '10 days', 'maintenance', 'old one') RETURNING id");
+    const sum = await problems.summary();
+    eq('the last 24 hours are counted by kind', [sum.bySource.audit.day, sum.bySource.email.day, sum.bySource.backup.day, sum.bySource.offsite.day], [1, 1, 1, 0]);
+    eq('and in total', sum.day, 3);
+    eq('a ten-day-old one is outside the week', sum.week, 3);
+    ok('the latest messages come newest first', sum.latest[0].message === 'Database backup failed: disk full' && sum.latest.some((x) => x.id === old.id));
+    await db.query("INSERT INTO problems (ts, source, message) VALUES (now() - interval '31 days', 'email', 'too old')");
+    eq('after 30 days they are deleted', await maintenance.purgeOldProblems(), 1);
+    ok('and the rest stay', !!(await db.one('SELECT 1 FROM problems WHERE id = $1', [old.id])));
+    await db.query('DELETE FROM problems');
+  }
+
   section('Returning to the app after sign-in');
   {
     const views = require('../src/views');
@@ -2524,6 +2637,55 @@ function section(title) { console.log(`\n${title}`); }
     ok('both schools’ records show the move',
       !!(await db.one("SELECT 1 FROM audit_log WHERE action = 'user.moved_out' AND tenant_id = $1", [school.id]))
       && !!(await db.one("SELECT 1 FROM audit_log WHERE action = 'user.moved_in' AND tenant_id = $1", [indep.id])));
+
+    // ---- refused requests leave a trace, once an hour ----
+    guards._resetDenials();
+    await db.query("DELETE FROM audit_log WHERE action = 'access.denied'");
+    const denied = async () => db.many("SELECT actor_user_id, tenant_id, detail, user_agent FROM audit_log WHERE action = 'access.denied' ORDER BY ts");
+    const settle = async () => { await new Promise((r) => setTimeout(r, 20)); await guards.deniedSettled(); };
+    await call(pupilCookie, '/users'); await settle();
+    let rows = await denied();
+    eq('a refused admin request is in the audit log', rows.length, 1);
+    eq('saying who, which permission, and where', [rows[0].actor_user_id, rows[0].detail.permission, rows[0].detail.method, rows[0].detail.path],
+      [pupil, 'core:view_directory', 'GET', '/api/admin/users']);
+    eq('with the school and the browser', [rows[0].tenant_id, rows[0].user_agent], [school.id, 'node']);
+    for (let i = 0; i < 5; i++) await call(pupilCookie, '/users');
+    await settle();
+    eq('but only once an hour for the same person and permission', (await denied()).length, 1);
+    await call(pupilCookie, '/roles'); await settle();
+    rows = await denied();
+    eq('a refusal decided in the route itself is caught too, by its route', [rows.length, rows[1].detail.route], [2, 'GET /api/admin/roles']);
+    await call(pupilCookie, '/roles'); await settle();
+    eq('and is rate-limited the same way', (await denied()).length, 2);
+
+    // ---- the Problems page ----
+    // The off-site section above deliberately fails a backup; start clean.
+    await db.query('DELETE FROM problems');
+    await db.query("INSERT INTO problems (source, message) VALUES ('email', 'Resend said 500')");
+    eq('a local admin cannot open the Problems page', (await call(adminCookie, '/problems')).status, 403);
+    await settle();
+    ok('and that refusal is recorded as needing a platform admin',
+      (await denied()).some((r) => r.actor_user_id === localAdmin && r.detail.permission === 'platform_admin'));
+    const prob = await call(bossCookie, '/problems');
+    eq('a super admin can', prob.status, 200);
+    const pj = await prob.json();
+    eq('and sees the count and the message', [pj.day, pj.bySource.email.day, pj.latest[0].message], [1, 1, 'Resend said 500']);
+    const ov = await (await call(bossCookie, `/overview?tenant_id=${school.id}`)).json();
+    ok('the overview warns a super admin about it', ov.alerts.some((a) => a.go === 'problems'));
+    await db.query('DELETE FROM problems');
+
+    // ---- signing out records the school and the browser ----
+    {
+      const outApp = express();
+      outApp.use(authMod.router);
+      const outSrv = await new Promise((r) => { const x = outApp.listen(0, '127.0.0.1', () => r(x)); });
+      const s2 = await sessions.create(newGirl, { ip: '10.0.0.30', userAgent: 'test', isStaff: false });
+      await fetch(`http://127.0.0.1:${outSrv.address().port}/logout`, {
+        headers: { cookie: `${sessions.COOKIE}=${encodeURIComponent(s2.raw)}`, 'user-agent': 'Leaving Browser/1.0' }, redirect: 'manual' });
+      const out = await db.one("SELECT tenant_id, user_agent FROM audit_log WHERE action = 'signout' AND actor_user_id = $1", [newGirl]);
+      eq('signing out is logged with the school and the browser', [out && out.tenant_id, out && out.user_agent], [school.id, 'Leaving Browser/1.0']);
+      outSrv.close();
+    }
     srv.close();
   }
 

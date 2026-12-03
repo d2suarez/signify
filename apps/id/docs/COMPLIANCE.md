@@ -77,7 +77,7 @@ hold. Each row names what enforces it.
 | The school, not the vendor, authorizes | `consents` table, `kind = 'school_authorization'`, recorded on the Compliance page with signer name, role, email, method and date. The console raises a red alert for any active school without one. |
 | The school is given full notice of what is collected | The authorization record embeds the exact data categories at the moment of signing, alongside the policy version. `/privacy` is the plain-language version. |
 | The school can review and delete | **People → Record** exports everything held about one person. **Manage → Erase record** soft-deletes with a 30-day grace period, then purges. |
-| Data is not retained indefinitely | `RETENTION_DAYS` (default 400) per platform, overridable per school. The hourly sweep queues dormant accounts and purges expired ones. |
+| Data is not retained indefinitely | `RETENTION_DAYS` (default 400) per platform, overridable per school. The hourly sweep queues dormant accounts and purges expired ones. The audit log has its own windows (below). |
 
 ### The 2025 COPPA amendments — compliance date has passed
 
@@ -117,8 +117,35 @@ redisclosure without authorization.
 |---|---|
 | Inspect and review (§99.10) | **People → Record** produces the complete record as JSON, in one call. |
 | Request amendment (§99.20) | **People → Manage** edits role, year group and status; every change is audited. |
-| Record of disclosures (§99.32) | `audit_log.is_disclosure`. Set on record exports, roster reads by staff, erasures and purges, and on every token issued for a minor. Never trimmed. |
+| Record of disclosures (§99.32) | `audit_log.is_disclosure`. Set on record exports, roster reads by staff, erasures and purges, and on every token issued for a minor. Never deleted (their IP address and browser are cleared after a year, like every row's). |
 | Directory information | See §4 — this is the live gap. |
+
+### Audit log retention
+
+Set in `audit.RETENTION` (`src/audit.js`), applied by the hourly maintenance
+sweep (`maintenance.trimAuditLog`, logged as `retention.audit_trimmed`), and
+stated on `/privacy-policy` and in `data-inventory.js`:
+
+| What | Kept for |
+|---|---|
+| `ip` and `user_agent` on every row, disclosures included | 1 year, then cleared |
+| Ordinary sign-in rows: `signin.*`, `signout`, `access.denied`, `oidc.authorize` when not a disclosure | 1 year, then deleted |
+| Every other ordinary row (administrative actions) | 3 years, then deleted |
+| Disclosure rows (`is_disclosure`) | Never deleted |
+
+When an account is purged, `audit.scrubPerson` runs in the erasure's
+transaction: on every row the person did, every row about them
+(`target_type = 'user'`), and any row whose detail still holds their email
+address, it clears the email address, IP address and browser and cuts `detail`
+down to non-personal keys (codes, counts, ids, roles). `ts`, `action`, ids and
+`is_disclosure` stay, so the erasure and the disclosure history can still be
+shown.
+
+Refused admin requests are recorded as `access.denied` (at most one per
+person, per permission, per hour). Signify ID's own failures (audit writes,
+email, backups, off-site copies, maintenance) go to the `problems` table for
+the console's Problems page: error text only, deleted after 30 days, no
+outside error tracker.
 
 ---
 

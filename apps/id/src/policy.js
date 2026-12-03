@@ -48,8 +48,11 @@
 // 2026-11-01: staff may look at an app the way a real student or parent sees
 // it (a teacher for their own classes, an administrator for the school),
 // read-only, and every look is recorded.
-const VERSION = '2026-11-01';
-const EFFECTIVE = '1 November 2026';
+// 2026-12-02: how long the activity log is kept is stated (IP addresses and
+// browsers a year, sign-ins a year, other entries three years, the record of
+// disclosures always), and erasure takes a person's details out of it.
+const VERSION = '2026-12-02';
+const EFFECTIVE = '2 December 2026';
 
 const POSTURE = process.env.POLICY_POSTURE || 'school-staff';
 
