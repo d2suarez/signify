@@ -4,6 +4,7 @@ import { requireMe, readMe } from "@/lib/auth";
 import { isSchoolAdmin, lang } from "@/lib/access";
 import { listBell, saveBell } from "@/lib/bell-store";
 import { BELL_LIMITS } from "@/lib/bell";
+import { actorOf, audit } from "@/lib/audit";
 import { dict, type Dict } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
 import { SchoolSettingsMain } from "@/components/SchoolSettings";
@@ -22,6 +23,7 @@ async function save(formData: FormData) {
     id: formData.get(`id:${i}`), name: formData.get(`name:${i}`), startsAt: formData.get(`start:${i}`), endsAt: formData.get(`end:${i}`),
   }));
   const r = await saveBell(me.tenantId, me.id, rows);
+  if (r.ok) await audit(actorOf(me), "settings.bell", { type: "school", id: me.tenantId }, { periods: (await listBell(me.tenantId)).length });
   revalidatePath("/school/bell");
   redirect(r.ok ? "/school/bell?m=saved" : `/school/bell?error=${r.problem}&row=${r.row + 1}`);
 }

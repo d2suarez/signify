@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
 import { courseAccess, ctx, lang } from "@/lib/access";
 import { dict } from "@/lib/i18n";
+import { actorOf, audit, titleOf } from "@/lib/audit";
 import { getResource, updateResource, archiveResource, studentCanSee, type Who } from "@/lib/resources";
 import ResourceForm from "@/components/ResourceForm";
 import { listUnits } from "@/lib/units";
@@ -20,7 +21,10 @@ async function toggle(formData: FormData) {
   if (!access || access.course.role !== "teacher") return;
   const id = String(formData.get("id") || "");
   if (formData.get("op") === "archive") {
-    await archiveResource({ ...ctx(access.me), role: "teacher" }, access.course.id, id, true);
+    const title = await titleOf(access.me.tenantId, "class_resources", id);
+    if (await archiveResource({ ...ctx(access.me), role: "teacher" }, access.course.id, id, true)) {
+      await audit(actorOf(access.me), "material.delete", { type: "material", id }, { title, course: access.course.name });
+    }
     revalidatePath(`/courses/${access.course.id}`);
     redirect(`/courses/${access.course.id}`);
   }

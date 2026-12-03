@@ -9,6 +9,7 @@ import { dict, type Dict } from "@/lib/i18n";
 import { listConcerns } from "@/lib/integrity";
 import { reviewCsv, type TableRow } from "@/lib/review";
 import { SCHOOL_TZ } from "@/lib/school-grading";
+import { actorOf, audit } from "@/lib/audit";
 
 /** "2026-11-20 09:05" on the school's clock. */
 const when = (iso: string) => new Intl.DateTimeFormat("sv-SE", { timeZone: SCHOOL_TZ, dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
@@ -55,6 +56,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     countsAs: d.countsAs, flag: d.flag, reviewed: d.rvReviewed, concerns: d.icTitle, feedback: d.prFeedback, yes: d.rvYes, section: d.prSection,
   });
   const name = `${a.title} - grades.csv`;
+  await audit(actorOf(access.me), "grades.export", { type: "assignment", id: a.id }, { title: a.title, course: access.course.name, students: rows.length });
   return new Response(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

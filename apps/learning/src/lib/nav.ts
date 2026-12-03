@@ -55,4 +55,5 @@ export const SCHOOL_SETTINGS: { href: string; word: Key }[] = [
   { href: "/school/widgets", word: "wgSchoolLink" },
   { href: "/school/tools", word: "toolsTitle" },
   { href: "/school/standards", word: "navSchoolStandards" },
+  { href: "/school/activity", word: "activityTitle" },
 ];

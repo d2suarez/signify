@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { courseAccess, ctx, lang, studentsOf, updatesViewer } from "@/lib/access";
 import { isPracticeCourse, fillPractice, clearPractice } from "@/lib/practice";
+import { actorOf, audit, courseGradesSnapshot, titleOf } from "@/lib/audit";
 import { requireMe } from "@/lib/auth";
 import { listLessons, createLesson, type LessonSummary } from "@/lib/lessons";
 import { listUnits, renameUnit, moveUnit, deleteUnit, setUnitParent, subtreeIds, unitChoices, MAX_DEPTH, type Unit } from "@/lib/units";
@@ -56,6 +57,10 @@ async function practiceWork(formData: FormData) {
   "use server";
   const access = await teacherAccess(formData);
   if (!access || !isPracticeCourse(access.course)) return;
+  // Clearing (and filling, which clears first) deletes the course's assignments outright: the log keeps what they held.
+  const held = await courseGradesSnapshot(access.me.tenantId, access.course.id);
+  await audit(actorOf(access.me), "practice.clear", { type: "course", id: access.course.id },
+    { course: access.course.name, refill: formData.get("op") !== "clear", assignmentsHeld: held });
   if (formData.get("op") === "clear") await clearPractice(ctx(access.me), access.course.id);
   else {
     const { ok, students } = await studentsOf(access);
@@ -70,7 +75,10 @@ async function restoreMaterial(formData: FormData) {
   "use server";
   const access = await teacherAccess(formData);
   if (!access) return;
-  await archiveResource({ ...ctx(access.me), role: "teacher" }, access.course.id, String(formData.get("id") || ""), false);
+  const id = String(formData.get("id") || "");
+  if (await archiveResource({ ...ctx(access.me), role: "teacher" }, access.course.id, id, false)) {
+    await audit(actorOf(access.me), "material.restore", { type: "material", id }, { title: await titleOf(access.me.tenantId, "class_resources", id), course: access.course.name });
+  }
   revalidatePath(`/courses/${access.course.id}`);
 }
 
@@ -82,7 +90,10 @@ async function unitAction(formData: FormData) {
   const op = String(formData.get("op") || "");
   if (op === "up" || op === "down") await moveUnit(c, courseId, unitId, op === "up" ? -1 : 1);
   if (op === "rename") await renameUnit(c, courseId, unitId, String(formData.get("title") || ""));
-  if (op === "delete") await deleteUnit(c, courseId, unitId);
+  if (op === "delete") {
+    const title = await titleOf(access.me.tenantId, "units", unitId);
+    if (await deleteUnit(c, courseId, unitId)) await audit(actorOf(access.me), "folder.delete", { type: "folder", id: unitId }, { title, course: access.course.name });
+  }
   if (op === "parent") {
     const to = String(formData.get("parentId") || "");
     await setUnitParent(c, courseId, unitId, to && to !== "top" ? to : null);

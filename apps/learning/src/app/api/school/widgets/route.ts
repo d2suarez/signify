@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { readMe } from "@/lib/auth";
 import { ctx, isSchoolAdmin } from "@/lib/access";
 import { restoreSetting, saveWidgets } from "@/lib/school-grading";
+import { actorOf, audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -24,10 +25,14 @@ export async function PUT(req: Request) {
   }
   if (typeof body.restore === "string") {
     const ok = await restoreSetting(ctx(me), "widgets", body.restore, body.baseVersion);
+    if (ok) await audit(actorOf(me), "settings.widgets", { type: "school", id: me.tenantId }, { restored: String(body.restore).slice(0, 80) });
     return NextResponse.json({ ok }, { status: ok ? 200 : 409 });
   }
   const r = await saveWidgets(ctx(me), body.value, body.baseVersion);
-  if (r.ok) return NextResponse.json({ setting: r.setting });
+  if (r.ok) {
+    await audit(actorOf(me), "settings.widgets", { type: "school", id: me.tenantId }, { version: r.setting.version });
+    return NextResponse.json({ setting: r.setting });
+  }
   if (r.reason === "stale") return NextResponse.json({ error: "stale", current: r.current }, { status: 409 });
   return NextResponse.json({ error: "bad" }, { status: 400 });
 }

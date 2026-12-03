@@ -2,6 +2,8 @@ import { readMe } from "@/lib/auth";
 import { assignmentAccess, courseAccess, ctx, isSchoolAdmin } from "@/lib/access";
 import { fileBytes } from "@/lib/files";
 import { canOpenWork, getWorkFile } from "@/lib/work-files";
+import { studentOwner } from "@/lib/hand-in-files";
+import { actorOf, audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -28,6 +30,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const bytes = await fileBytes(file);
   if (!bytes) return new Response("That file can't be reached right now.", { status: 503 });
   const download = new URL(req.url).searchParams.has("download") || file.kind === "doc";
+  // A download of a student's work by anyone but that student (their teachers, school admins) goes in the activity log.
+  if (download && file.owner !== studentOwner(me.id)) {
+    await audit(actorOf(me), "work.download", { type: "work_file", id: file.id },
+      { assignment: file.assignmentId, owner: file.owner, kind: file.kind, files: 1 });
+  }
   return new Response(new Uint8Array(bytes), {
     headers: {
       "content-type": file.contentType,

@@ -8,6 +8,7 @@ import {
 } from "@/lib/standards-library";
 import { schoolCourseSets } from "@/lib/course-standards";
 import { defaultSettings } from "@/lib/standards-math";
+import { actorOf, audit } from "@/lib/audit";
 import { schoolScales } from "@/lib/school-grading";
 import { LEGACY_SCALE } from "@/lib/grade-scale";
 import { dict } from "@/lib/i18n";
@@ -49,6 +50,8 @@ async function act(formData: FormData) {
     const f = await createFramework(v, "school", { title: formData.get("title"), subject: formData.get("subject") });
     if (f) redirect(`/standards/${f.id}`);
   }
+  if (op) await audit(actorOf(me), "settings.standards", { type: "school", id: me.tenantId },
+    { op, set: String(formData.get("key") || formData.get("place") || "").slice(0, 120) || null });
   revalidatePath("/school/standards");
 }
 

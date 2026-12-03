@@ -4,6 +4,7 @@ import { fileBytes } from "@/lib/files";
 import { photosPdf } from "@/lib/photo-pdf";
 import { safeFileName } from "@/lib/zip-write";
 import { filesForStudents, getWorkFile } from "@/lib/work-files";
+import { actorOf, audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ assignme
   }
   const pdf = photosPdf(photos, `${access.assignment.title} - ${who.name}`);
   if (!pdf.pages) return missing();
+  await audit(actorOf(access.me), "work.photos", { type: "assignment", id: access.assignment.id },
+    { title: access.assignment.title, course: access.course.name, student: who.id, files: pdf.pages });
   const name = `${safeFileName(`${access.assignment.title} - ${who.name}`, "photos")}.pdf`;
   return new Response(new Uint8Array(pdf.bytes), {
     headers: {

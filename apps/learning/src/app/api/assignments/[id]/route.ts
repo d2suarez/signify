@@ -4,6 +4,7 @@ import { archiveAssignment, saveAssignment } from "@/lib/assignments";
 import { passBack } from "@/lib/lti-passback";
 import { scoringKey } from "@/lib/quiz";
 import { regradeQuiz } from "@/lib/quiz-store";
+import { actorOf, audit, gradesSnapshot } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (r.changed && r.assignment.kind === "quiz" && scoringKey(r.assignment.quiz) !== scoringKey(access.assignment.quiz)) {
       const { ok, students } = await studentsOf(access);
       regraded = { ...await regradeQuiz(ctx(access.me), r.assignment, new Set(ok ? students.map((s) => s.id) : [])), roster: ok };
+      await audit(actorOf(access.me), "quiz.key", { type: "assignment", id: r.assignment.id }, { title: r.assignment.title, regraded: regraded.grades });
     }
     // Releasing grades (or new points, or a regrade) changes what Schoology should hold.
     if (r.changed && (r.assignment.gradesReleased || access.assignment.gradesReleased)) {
@@ -59,6 +61,11 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   const { id } = await params;
   const { access, error } = await teacher(id);
   if (error) return error;
-  await archiveAssignment(ctx(access.me), id);
+  // The log keeps who, when, its title and the grades it held (the grades themselves stay too: archived, not deleted).
+  const grades = await gradesSnapshot(access.me.tenantId, access.assignment.id);
+  if (await archiveAssignment(ctx(access.me), id)) {
+    await audit(actorOf(access.me), "assignment.delete", { type: "assignment", id: access.assignment.id },
+      { title: access.assignment.title, course: access.course.name, kind: access.assignment.kind, grades });
+  }
   return NextResponse.json({ ok: true, courseId: access.course.id });
 }

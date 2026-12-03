@@ -7,6 +7,7 @@ import { requireMe, readMe } from "@/lib/auth";
 import { isSchoolAdmin, lang } from "@/lib/access";
 import { listTools, platformInfo, registerTool, removeTool, setToolPrivacy, type DataShare } from "@/lib/lti-platform";
 import { ourOrigin } from "@/lib/lti-http";
+import { actorOf, audit } from "@/lib/audit";
 import { dict, type Dict, type Key } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
 import { SchoolSettingsMain } from "@/components/SchoolSettings";
@@ -18,12 +19,23 @@ async function act(formData: FormData) {
   const me = await readMe();
   if (!me || !isSchoolAdmin(me)) return;
   const op = String(formData.get("op") || "");
+  const toolId = String(formData.get("toolId") || "");
+  const toolName = async () => (await listTools(me.tenantId)).find((t) => t.id === toolId)?.name ?? "";
   if (op === "add") {
     const r = await registerTool(me.tenantId, me.id, Object.fromEntries(formData));
     if (!r.ok) redirect(`/school/tools?e=${r.error}`);
+    await audit(actorOf(me), "lti.tool.add", { type: "lti_tool", id: r.tool.id }, { name: r.tool.name, clientId: r.tool.clientId });
   }
-  if (op === "privacy") await setToolPrivacy(me.tenantId, String(formData.get("toolId")), formData.get("teacherData"), formData.get("studentData"));
-  if (op === "remove") await removeTool(me.tenantId, String(formData.get("toolId")));
+  if (op === "privacy") {
+    await setToolPrivacy(me.tenantId, toolId, formData.get("teacherData"), formData.get("studentData"));
+    await audit(actorOf(me), "lti.tool.change", { type: "lti_tool", id: toolId },
+      { name: await toolName(), teacherData: String(formData.get("teacherData") ?? ""), studentData: String(formData.get("studentData") ?? "") });
+  }
+  if (op === "remove") {
+    const name = await toolName();
+    await removeTool(me.tenantId, toolId);
+    await audit(actorOf(me), "lti.tool.remove", { type: "lti_tool", id: toolId }, { name });
+  }
   revalidatePath("/school/tools");
   redirect("/school/tools");
 }

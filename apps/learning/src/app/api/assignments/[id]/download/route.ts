@@ -5,6 +5,7 @@ import { dict } from "@/lib/i18n";
 import { workZip, ZipTooBig, ZIP_FILES_MAX_BYTES } from "@/lib/work-zip";
 import { fileBytes } from "@/lib/files";
 import { filesForStudents, getWorkFile } from "@/lib/work-files";
+import { actorOf, audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -52,6 +53,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (e instanceof ZipTooBig) return new Response(d.zipTooBig, { status: 413, headers: { "Content-Type": "text/plain; charset=utf-8" } });
     throw e;
   }
+  await audit(actorOf(access.me), "work.zip", { type: "assignment", id: a.id },
+    { title: a.title, course: access.course.name, student: only ?? null, students: only ? 1 : students.length, files: bytes.size });
   return new Response(new Uint8Array(zip.bytes), {
     headers: {
       "Content-Type": "application/zip",

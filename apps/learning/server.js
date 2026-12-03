@@ -182,7 +182,10 @@ async function main() {
   if (process.env.DATABASE_URL) {
     const dbbackup = require('./dbbackup');
     const { Pool } = require('pg');
-    dbbackup.start(dbbackup.pgDb(new Pool({ connectionString: process.env.DATABASE_URL, max: 2 })));
+    const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+    dbbackup.start(dbbackup.pgDb(pool));
+    // The daily retention sweep (retention.js): old pasted text, review logs, activity log.
+    require('./retention').start(dbbackup.pgDb(pool));
   }
 }
 

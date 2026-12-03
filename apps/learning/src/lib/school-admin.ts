@@ -10,7 +10,7 @@ import type { PlanDay } from "./week-plan";
 
 // ---------- School settings: one page with its sections down the left ----------
 
-export type SettingsId = "periods" | "bell" | "scales" | "desk" | "tools" | "lti" | "standards";
+export type SettingsId = "periods" | "bell" | "scales" | "desk" | "tools" | "lti" | "standards" | "activity";
 export type SettingsSection = { id: SettingsId; href: string; word: Key; sub: Key; shape: "s-circle" | "s-square" | "s-tri" | "s-arch" };
 
 const SECTIONS: SettingsSection[] = [
@@ -21,6 +21,8 @@ const SECTIONS: SettingsSection[] = [
   { id: "tools", href: "/school/tools", word: "toolsTitle", sub: "ssToolsSub", shape: "s-arch" },
   { id: "lti", href: "/school/lti", word: "ltiTitle", sub: "ssLtiSub", shape: "s-arch" },
   { id: "standards", href: "/school/standards", word: "navSchoolStandards", sub: "ssStandardsSub", shape: "s-tri" },
+  // The activity log (migration 047): read only, last.
+  { id: "activity", href: "/school/activity", word: "activityTitle", sub: "ssActivitySub", shape: "s-square" },
 ];
 
 /** The sections, in the board's order; LTI only while Learning's own tool mode is on. */

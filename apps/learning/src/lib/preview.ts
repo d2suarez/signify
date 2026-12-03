@@ -1,4 +1,5 @@
 import "server-only";
+import { actorOf, audit } from "./audit";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { requireMe, token, type Me } from "./auth";
@@ -52,5 +53,7 @@ export async function previewFor(personId: string, what: string): Promise<Previe
   ]);
   if (!cls.ok || !kids.ok) return "failed";
   previewLog(me, person, what);
+  // The activity log keeps when a preview starts (once per person previewed in 30 minutes, not every page).
+  await audit(actorOf(me), "preview.start", { type: person.kind, id: person.id }, { name: person.display_name, kind: person.kind, practice: !!person.mock }, { onceWithin: 30 });
   return { me, who: { ...person, classes: cls.classes, children: kids.children }, base: `/preview/${person.id}` };
 }

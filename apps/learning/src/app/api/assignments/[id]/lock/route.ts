@@ -3,6 +3,7 @@ import { assignmentAccess, ctx } from "@/lib/access";
 import { setClosesAt } from "@/lib/assignments";
 import { dueFrom } from "@/lib/cartridge";
 import { SCHOOL_TZ } from "@/lib/school-grading";
+import { actorOf, audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
@@ -28,5 +29,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   } else return NextResponse.json({ error: "date" }, { status: 400 });
   const r = await setClosesAt(ctx(access.me), access.assignment.id, at);
   if (!r.ok) return NextResponse.json({ error: "Not found." }, { status: 404 });
+  await audit(actorOf(access.me), r.closesAt ? "assignment.lock" : "assignment.unlock", { type: "assignment", id: access.assignment.id },
+    { title: access.assignment.title, course: access.course.name, closesAt: r.closesAt });
   return NextResponse.json({ closesAt: r.closesAt });
 }

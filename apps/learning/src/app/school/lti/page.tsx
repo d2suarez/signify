@@ -7,6 +7,7 @@ import { requireMe, readMe } from "@/lib/auth";
 import { isSchoolAdmin, lang } from "@/lib/access";
 import { SCHOOLOGY, listLinks, listPlatforms, registerPlatform, removePlatform, unlinkContext } from "@/lib/lti";
 import { ourOrigin } from "@/lib/lti-http";
+import { actorOf, audit } from "@/lib/audit";
 import { dict, type Key } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
 import { SchoolSettingsMain } from "@/components/SchoolSettings";
@@ -19,12 +20,21 @@ async function act(formData: FormData) {
   const me = await readMe();
   if (!me || !isSchoolAdmin(me)) return;
   const op = String(formData.get("op") || "");
+  const platformId = String(formData.get("platformId") || "");
   if (op === "add") {
     const r = await registerPlatform(me.tenantId, me.id, Object.fromEntries(formData));
     if (!r.ok) redirect(`/school/lti?e=${r.error}`);
+    await audit(actorOf(me), "lti.platform.add", { type: "lti_platform", id: r.platform.id }, { name: r.platform.name });
   }
-  if (op === "remove") await removePlatform(me.tenantId, String(formData.get("platformId")));
-  if (op === "unlink") await unlinkContext(me.tenantId, String(formData.get("platformId")), String(formData.get("contextId")));
+  if (op === "remove") {
+    const name = (await listPlatforms(me.tenantId)).find((p) => p.id === platformId)?.name ?? "";
+    await removePlatform(me.tenantId, platformId);
+    await audit(actorOf(me), "lti.platform.remove", { type: "lti_platform", id: platformId }, { name });
+  }
+  if (op === "unlink") {
+    await unlinkContext(me.tenantId, platformId, String(formData.get("contextId")));
+    await audit(actorOf(me), "lti.platform.unlink", { type: "lti_platform", id: platformId }, { context: String(formData.get("contextId") ?? "").slice(0, 200) });
+  }
   revalidatePath("/school/lti");
   redirect("/school/lti");
 }

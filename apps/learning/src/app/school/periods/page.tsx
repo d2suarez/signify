@@ -5,6 +5,7 @@ import { requireMe, readMe } from "@/lib/auth";
 import { isSchoolAdmin, lang } from "@/lib/access";
 import { deletePeriod, listPeriods, savePeriod, type Period } from "@/lib/grades";
 import { childrenOf } from "@/lib/periods";
+import { actorOf, audit } from "@/lib/audit";
 import { periodStatus } from "@/lib/school-admin";
 import { todayIn } from "@/lib/planner";
 import { SCHOOL_TZ } from "@/lib/school-grading";
@@ -29,8 +30,13 @@ async function act(formData: FormData) {
       parentId: String(formData.get("parentId") || "") || null,
     });
     if (!r.ok) error = r.reason;
+    else await audit(actorOf(me), "settings.periods", { type: "grading_period", id: op === "add" ? "" : id },
+      { op, name: String(formData.get("name") ?? "").slice(0, 80), from: String(formData.get("startsOn") ?? ""), to: String(formData.get("endsOn") ?? "") });
   }
-  if (op === "delete") await deletePeriod(me.tenantId, id);
+  if (op === "delete") {
+    const name = (await listPeriods(me.tenantId)).find((p) => p.id === id)?.name ?? "";
+    if (await deletePeriod(me.tenantId, id)) await audit(actorOf(me), "settings.periods", { type: "grading_period", id }, { op, name });
+  }
   revalidatePath("/school/periods");
   redirect(error ? `/school/periods?error=${error}${id ? `&p=${id}` : ""}` : "/school/periods");
 }

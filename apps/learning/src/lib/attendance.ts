@@ -79,6 +79,14 @@ export async function takeAttendance(ctx: Ctx, courseId: string, day: unknown, t
   const db = await getDb();
   await db.tx(async (t) => {
     for (const m of clean) {
+      // attendance_history (migration 047): a new or changed mark keeps a row, like grade_history.
+      const [had] = await t.query("SELECT status, note FROM attendance WHERE tenant_id = $1 AND course_id = $2 AND day = $3 AND student_id = $4",
+        [ctx.tenantId, courseId, d, m.studentId]);
+      if (!had || had.status !== m.status || String(had.note) !== m.note) {
+        await t.query(
+          "INSERT INTO attendance_history (tenant_id, course_id, day, student_id, status, note, changed_by) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+          [ctx.tenantId, courseId, d, m.studentId, m.status, m.note, ctx.userId]);
+      }
       await t.query(
         `INSERT INTO attendance (tenant_id, course_id, day, student_id, student_name, status, note, marked_by)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -99,8 +107,27 @@ export async function takeAttendance(ctx: Ctx, courseId: string, day: unknown, t
 export async function clearMark(ctx: Ctx, courseId: string, day: unknown, today: Day, studentId: string): Promise<void> {
   const d = checkAttendanceDay(day, today);
   const db = await getDb();
-  await db.query("DELETE FROM attendance WHERE tenant_id = $1 AND course_id = $2 AND day = $3 AND student_id = $4",
-    [ctx.tenantId, courseId, d, String(studentId).slice(0, 80)]);
+  await db.tx(async (t) => {
+    const gone = await t.query("DELETE FROM attendance WHERE tenant_id = $1 AND course_id = $2 AND day = $3 AND student_id = $4 RETURNING student_id",
+      [ctx.tenantId, courseId, d, String(studentId).slice(0, 80)]);
+    // Taken back: the history keeps it, with no status.
+    if (gone.length) {
+      await t.query(
+        "INSERT INTO attendance_history (tenant_id, course_id, day, student_id, status, note, changed_by) VALUES ($1, $2, $3, $4, NULL, '', $5)",
+        [ctx.tenantId, courseId, d, String(gone[0].student_id), ctx.userId]);
+    }
+  });
+}
+
+export type AttendanceChange = { status: Status | null; note: string; changedBy: string; changedAt: string };
+
+/** Every change to one student's mark for one class meeting, oldest first (migration 047). */
+export async function markHistory(ctx: Pick<Ctx, "tenantId">, courseId: string, day: Day, studentId: string): Promise<AttendanceChange[]> {
+  const db = await getDb();
+  const rows = await db.query(
+    "SELECT status, note, changed_by, changed_at FROM attendance_history WHERE tenant_id = $1 AND course_id = $2 AND day = $3 AND student_id = $4 ORDER BY id",
+    [ctx.tenantId, courseId, day, studentId]);
+  return rows.map((r) => ({ status: (r.status ?? null) as Status | null, note: String(r.note), changedBy: String(r.changed_by), changedAt: iso(r.changed_at) }));
 }
 
 export type ClassAttendance = {

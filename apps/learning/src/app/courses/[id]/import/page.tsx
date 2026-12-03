@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
 import { academicAccess as courseAccess, lang, updatesViewer, ctx } from "@/lib/access";
 import { listImports, undoImport } from "@/lib/organize";
+import { actorOf, audit } from "@/lib/audit";
 import { dict } from "@/lib/i18n";
 import { MAX_UPLOAD } from "@/lib/cc-import";
 import { TopBar } from "@/components/TopBar";
@@ -17,7 +18,9 @@ async function undo(formData: FormData) {
   if (!access || access.course.role !== "teacher") return;
   const viewer = await updatesViewer();
   if (!viewer) return;
-  await undoImport(viewer, access.course.id, String(formData.get("importId") || ""));
+  const importId = String(formData.get("importId") || "");
+  const r = await undoImport(viewer, access.course.id, importId);
+  if (r) await audit(actorOf(access.me), "import.undo", { type: "import", id: importId }, { course: access.course.name, ...r });
   revalidatePath(`/courses/${access.course.id}/import`);
   revalidatePath(`/courses/${access.course.id}`);
 }
