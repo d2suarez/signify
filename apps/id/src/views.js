@@ -401,7 +401,7 @@ function privacyPolicyPage({ retentionDays }) {
       when an account is made. It is given the email address, the subject and the message.
       Like any email service it keeps a copy of each email for 30 days, in the United States,
       then deletes it, and it is bound by a written data-processing agreement. Resend uses
-      companies of its own to run its service (Amazon Web Services sends the email itself);
+      companies of its own to run its service (its sending servers run partly on Amazon Web Services);
       it lists them publicly and must give notice before adding one. Subject lines never
       contain anything about a student: they say only what kind of email it is. The emails
       carry no tracking, and students are not emailed unless the school decides they should
