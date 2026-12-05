@@ -1,10 +1,11 @@
 // ===================================================================
 // Teacher's Desk — companion books for the Bible
 //
-// Books read ALONGSIDE the Bible, never as part of it. The first collection
-// is Ellen G. White's: only books she wrote as whole books, no compilations.
-// More public-domain authors or commentaries can be added as further
-// collections in the same shape.
+// Books read ALONGSIDE the Bible, never as part of it, one collection per
+// author: Ellen G. White (only books she wrote as whole books, no
+// compilations), Adam Clarke's commentary, John Bunyan and Oswald Chambers.
+// All public domain; text is never stored here, only links to where each is
+// read. More authors or commentaries go in COLLECTIONS in the same shape.
 //
 // The parallels come from the books themselves: the chapters of The Desire of
 // Ages, Patriarchs and Prophets and the rest open with an editor's note,
@@ -507,16 +508,62 @@
     'AA 41': { based: 'Acts 25:13-27; 26', why: 'EGW Writings prints “25:13-27; 26” with no book; the chapter is Paul before Agrippa, Acts 25–26.' },
   };
 
+  // Bible Hub's folder for each book of Adam Clarke's commentary.
+  const clarkeSlug = (book) => (book.code === 'SNG' ? 'songs' : book.name.toLowerCase().replace(/ /g, '_'));
+
+  /**
+   * One collection per author, each a switch of its own: a school turns an
+   * author on or off per role in Signify ID (Tools by role, feature
+   * `companions-<id>`, see server/tools.js). Every collection says plainly
+   * that it is not Scripture, and names its author's tradition.
+   *
+   *   books: [code, id, title, year, note, chapters, url]
+   *     chapters [n, title, para, based]: chapters with Bible notes (EGW);
+   *     url: where the whole book is read, for books without chapters here.
+   *   perChapter(ref book, chapter): a commentary that covers every chapter.
+   */
   const COLLECTIONS = [
     {
       id: 'egw',
-      author: 'Ellen G. White',
       name: 'Ellen G. White',
-      // Said wherever these books appear, in plain sight, not in a tooltip.
+      tradition: 'Seventh-day Adventist',
       notice: 'Not Scripture. Ellen G. White’s books are read alongside the Bible and tested by it.',
       source: { name: 'EGW Writings (Ellen G. White Estate)', url: 'https://egwwritings.org/' },
+      sourceNote: 'the official edition, where the White Estate’s own audio plays too',
       readUrl: (book, ch) => `https://egwwritings.org/read?panels=p${book.id}.${ch.para}`,
       books: EGW_BOOKS,
+    },
+    {
+      id: 'clarke',
+      name: 'Adam Clarke',
+      tradition: 'Methodist (Wesleyan)',
+      notice: 'Not Scripture. Adam Clarke’s commentary is read alongside the Bible and tested by it.',
+      source: { name: 'Bible Hub', url: 'https://biblehub.com/commentaries/clarke/' },
+      sourceNote: 'his original commentary (1810–1826), chapter by chapter',
+      books: [['ACC', 0, 'Commentary on the Holy Bible', '1810–1826', 'It covers every chapter of the Bible: open a passage in the Bible tool, or type one here.', [], 'https://biblehub.com/commentaries/clarke/']],
+      perChapter: (book, c) => ({ title: `On ${book.name} ${c}`, url: `https://biblehub.com/commentaries/clarke/${clarkeSlug(book)}/${c}.htm` }),
+    },
+    {
+      id: 'bunyan',
+      name: 'John Bunyan',
+      tradition: 'Reformed (Particular Baptist)',
+      notice: 'Not Scripture. John Bunyan’s books are read alongside the Bible and tested by it.',
+      source: { name: 'CCEL and Project Gutenberg', url: 'https://ccel.org/ccel/bunyan' },
+      sourceNote: 'his original texts, in older public-domain editions',
+      books: [
+        ['PILG', 0, 'The Pilgrim’s Progress (Parts 1 and 2)', 1678, 'Part 1 1678, Part 2 1684. CCEL’s text of the 1853 Derby and Miller edition, both parts.', [], 'https://ccel.org/ccel/bunyan/pilgrim/pilgrim.i.html'],
+        ['GRACE', 0, 'Grace Abounding to the Chief of Sinners', 1666, 'His own story. Project Gutenberg’s text of the 1905 Religious Tract Society edition, from the eighth edition Bunyan corrected himself (spelling modernised in places).', [], 'https://www.gutenberg.org/ebooks/654'],
+        ['HOLY', 0, 'The Holy War', 1682, 'CCEL’s text.', [], 'https://ccel.org/ccel/bunyan/holy_war/holy_war.i.html'],
+      ],
+    },
+    {
+      id: 'chambers',
+      name: 'Oswald Chambers',
+      tradition: 'Wesleyan-holiness',
+      notice: 'Not Scripture. Oswald Chambers’ readings are read alongside the Bible and tested by it.',
+      source: { name: 'HathiTrust', url: 'https://catalog.hathitrust.org/Record/103532457' },
+      sourceNote: 'page images of the original text (a 1933 printing), not the 1992 updated edition',
+      books: [['UTMOST', 0, 'My Utmost for His Highest', 1927, 'The original 1927 text only, not the 1992 “updated edition”. Put together after his death (1917) by his wife, Gertrude (“Biddy”) Chambers, from her shorthand notes of his talks. A daily reading, each with a verse; not yet linked day by day to Bible passages.', [], 'https://babel.hathitrust.org/cgi/pt?id=uiug.30112045781652']],
     },
   ];
 
@@ -619,8 +666,8 @@
 
   const books = [];
   for (const col of COLLECTIONS) {
-    for (const [code, id, title, year, note, chs] of col.books) {
-      const book = { collection: col, code, id, title, year, note: note || '', chapters: [] };
+    for (const [code, id, title, year, note, chs, url] of col.books) {
+      const book = { collection: col, code, id, title, year, note: note || '', url: url || '', chapters: [] };
       for (const [n, ctitle, para, printed] of chs) {
         const fix = FIXES[`${code} ${n}`];
         const based = fix ? fix.based : printed || '';
@@ -631,39 +678,62 @@
     }
   }
 
+  /** The collections a person may see: `ids` (from their tools), or all. */
+  const pick = (ids) => (ids ? COLLECTIONS.filter((c) => ids.includes(c.id)) : COLLECTIONS);
+
+  /** The collection ids someone's desk tools allow (`companions-egw`…). */
+  const allowedFrom = (tools) => COLLECTIONS.map((c) => c.id).filter((id) => Array.isArray(tools) && tools.includes(`companions-${id}`));
+
   /**
    * The chapters written on a passage: every chapter whose note names any
    * part of it, in the order the collections and books are listed, at most
-   * `max`. A passage can sit across two chapters of one book (John 3 is both
-   * "Nicodemus" and "He Must Increase"), so each is listed. `ref` is a Bible
-   * reference { code, c1, v1, c2, v2 }.
+   * `max` from each collection. A passage can sit across two chapters of one book (John 3 is both
+   * "Nicodemus" and "He Must Increase"), so each is listed. A commentary
+   * (Clarke) gives its page on each Bible chapter the passage touches.
+   * `ref` is a Bible reference { code, c1, v1, c2, v2 }; `ids` limits it to
+   * those collections.
    */
-  function parallels(ref, max = 12) {
-    if (!ref || !B.bookOf(ref)) return [];
+  function parallels(ref, max = 12, ids = null) {
+    const bible = ref && B.bookOf(ref);
+    if (!bible) return [];
     const [a, b] = span(ref);
     const out = [];
-    for (const book of books) {
-      for (const ch of book.chapters) {
-        if (out.length >= max) return out;
-        if (ch.ranges.some((r) => r.code === ref.code && span(r)[0] <= b && span(r)[1] >= a)) out.push(ch);
+    for (const col of pick(ids)) {
+      let n = 0;
+      for (const book of books.filter((bk) => bk.collection === col)) {
+        if (col.perChapter) {
+          for (let c = ref.c1; c <= ref.c2 && n < max; c++, n++) {
+            const page = col.perChapter(bible, c);
+            out.push({ book, n: 0, title: page.title, url: page.url, based: '', printed: '', fixed: '', ranges: [{ code: ref.code, c1: c, v1: null, c2: c, v2: null }] });
+          }
+          continue;
+        }
+        for (const ch of book.chapters) {
+          if (n >= max) break;
+          if (ch.ranges.some((r) => r.code === ref.code && span(r)[0] <= b && span(r)[1] >= a)) { out.push(ch); n++; }
+        }
       }
     }
     return out;
   }
 
   /** Is there any chapter at all on this Bible book? (For saying "none yet" honestly.) */
-  const coversBook = (code) => books.some((bk) => bk.chapters.some((ch) => ch.ranges.some((r) => r.code === code)));
+  const coversBook = (code, ids = null) => pick(ids).some((col) => !!col.perChapter
+    || books.some((bk) => bk.collection === col && bk.chapters.some((ch) => ch.ranges.some((r) => r.code === code))));
 
   /** "Ch. 19 · At Jacob’s Well" — or the foreword's own title. */
   const chapterLabel = (ch) => (ch.n ? `Ch. ${ch.n} · ${ch.title}` : ch.title);
 
+  /** "Adam Clarke · Methodist (Wesleyan)". */
+  const authorLabel = (col) => `${col.name} · ${col.tradition}`;
+
   /** The chapter on EGW Writings (or the collection's own reader). */
-  const readUrl = (ch) => ch.book.collection.readUrl(ch.book, ch);
+  const readUrl = (ch) => ch.url || ch.book.collection.readUrl(ch.book, ch);
 
   /** "John 4:1–42; Matthew 2" — a chapter's ranges as the Bible widget labels them. */
   const basedLabel = (ch) => ch.ranges.map((r) => B.label(r)).join('; ');
 
-  const api = { COLLECTIONS, FIXES, books, readBased, parallels, coversBook, chapterLabel, readUrl, basedLabel };
+  const api = { COLLECTIONS, FIXES, books, readBased, parallels, coversBook, chapterLabel, authorLabel, readUrl, basedLabel, allowedFrom };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeskCompanions = api;
 }(typeof window !== 'undefined' ? window : this));

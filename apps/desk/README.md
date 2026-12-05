@@ -184,52 +184,68 @@ browser makes up (device and tab) and nothing about the person.
 
 `widgets/companions.js` (type `companions`, its own tool) +
 `public/js/companion-books.js` (data and helpers, shared with the tests).
-Books read *alongside* the Bible, never as part of it: for now Ellen G.
-White's, only books she wrote as whole books (Patriarchs and Prophets,
-Prophets and Kings, The Desire of Ages, The Acts of the Apostles, The Great
-Controversy, Steps to Christ, Christ's Object Lessons, Thoughts From the
-Mount of Blessing, The Ministry of Healing, Education). No compilations
-(Adventist Home, Last Day Events…), no articles or letters, and none of the
-borderline titles (Early Writings, Testimonies, Spirit of Prophecy, Sketches
-from the Life of Paul). A test pins the list.
+Books read *alongside* the Bible, never as part of it. Each author is a
+collection in `COLLECTIONS` with a plain tradition label:
+
+| Author | Tradition | Books | Where they open |
+|---|---|---|---|
+| Ellen G. White | Seventh-day Adventist | Patriarchs and Prophets, Prophets and Kings, The Desire of Ages, The Acts of the Apostles, The Great Controversy, Steps to Christ, Christ's Object Lessons, Thoughts From the Mount of Blessing, The Ministry of Healing, Education | EGW Writings |
+| Adam Clarke | Methodist (Wesleyan) | Commentary on the Holy Bible (1810–1826), every chapter | Bible Hub |
+| John Bunyan | Reformed (Particular Baptist) | The Pilgrim's Progress (Parts 1 and 2), Grace Abounding, The Holy War | CCEL, Project Gutenberg |
+| Oswald Chambers | Wesleyan-holiness | My Utmost for His Highest, original 1927 text only | HathiTrust |
+
+White: only books she wrote as whole books. No compilations (Adventist
+Home, Last Day Events…), no articles or letters, and none of the borderline
+titles (Early Writings, Testimonies, Spirit of Prophecy, Sketches from the
+Life of Paul). Bunyan: not his 1685 tract against the seventh-day Sabbath.
+Chambers: never the 1992 "updated edition"; the book was put together after
+his death by his wife from her shorthand notes, and the card says so. Tests
+pin all of these lists.
 
 - **Not Scripture, in plain sight.** Wherever they appear: a "Companion
-  reading · not Scripture" tag and the sentence "…read alongside the Bible
-  and tested by it." In the Bible widget they sit in a dashed box of their
-  own *after* the Bible text and its copyright, smaller, with no verse
-  numbers and no highlighter; they never enter the passage itself.
+  reading" tag and "**Not Scripture.** …read alongside the Bible and tested
+  by it." In the Bible widget they sit in a dashed box of their own *after*
+  the Bible text and its copyright, grouped by author ("Adam Clarke ·
+  Methodist (Wesleyan)"), with no verse numbers and no highlighter; they
+  never enter the passage itself. A passage none of them covers says so.
 - **Parallels from the books' own references.** Most chapters of DA, PP, PK,
   AA and COL open with an editor's note, "This chapter is based on John
   4:1-42." Each chapter keeps that note as printed (`based`), and
   `readBased()` reads it (comma = another verse, semicolon/"and" = another
   chapter, "to" = a range). Thoughts From the Mount of Blessing has no notes:
   its chapters are matched to the Matthew 5–7 verses that head their own
-  sections. A chapter with no note links to nothing (a verse merely quoted
-  is not a chapter about it). GC, SC, MH and Ed have no notes, so they are
-  listed to browse but never offered as parallels. One plain misprint is
-  corrected in `FIXES` (DA 78 "Calvary": printed Mark 14:20-38, meant 15),
-  with the printed text kept and "(corrected)" shown.
-- **Who sees it.** It is a tool, so Signify ID's Tools by role decides. Off
-  for students (no `students: true`) until the owner says otherwise. The
-  Bible widget shows its box only to people who have the `companions` tool,
-  with a "Companion reading" show/hide in the big view.
-- **Text and audio stay on EGW Writings.** Chapters open on
-  `egwwritings.org/read?panels=p<book>.<para>`, the White Estate's official
-  edition, where its own audio plays. Nothing of the books' text is stored
-  here: the EGW Writings copyright notice forbids republishing what its
-  sites and apps serve, and the 19th–20th-century books being public domain
-  does not make their digital edition so. Reading in the card would need the
-  EGW Writings API (`a.egwwritings.org`), which needs an application
-  registered at cpanel.egwwritings.org (OAuth client; the school's to do,
-  and its terms to read). Do not borrow the token the EGW Writings web app
-  ships in its own pages.
-- **Refreshing the data.** The chapter list was read from
-  `text.egwwritings.org/book/b<id>` and each chapter's first paragraph
-  (`<span class="non-egw-comment">This chapter is based on …`) on
-  2026-12-04. To add another public-domain author or a commentary, add a
-  collection to `COLLECTIONS` in the same shape (its own `notice`,
-  `source` and `readUrl`). C. S. Lewis is still in copyright in the US
-  (except his first two poetry books): not added.
+  sections. A chapter with no note links to nothing. GC, SC, MH and Ed have
+  no notes, so they are listed to browse but never offered as parallels. Two
+  misprints are corrected in `FIXES`, with the printed text kept and
+  "(corrected)" shown. Clarke's commentary is chapter by chapter, so every
+  Bible chapter links to his page on it (`perChapter`). Bunyan's books are
+  not about passages and link at book level. Chambers' days each carry a
+  verse, but the only full-view copy of the 1927 text (HathiTrust) sits
+  behind a bot check, so the day → verse list is not built yet; the book
+  links at book level.
+- **Who sees it, per school.** The `companions` card is a tool, and each
+  author is a switch of its own: `companions-egw`, `companions-clarke`,
+  `companions-bunyan`, `companions-chambers` (non-widget entries in
+  `server/tools.js`, declared to Signify ID in the group "Companion books
+  (not Scripture)"). A school turns an author off for its campus by
+  unticking it for every role in ID's Tools by role; off means hidden from
+  the card and the Bible box for everyone there. A school that has not
+  chosen gets the default: teachers and staff on, students off (no
+  `students: true`), until the owner says otherwise. No ID change was
+  needed.
+- **Text and audio stay where they are published.** Nothing of any book's
+  text is stored here. EGW chapters open on
+  `egwwritings.org/read?panels=p<book>.<para>`, where its own audio plays:
+  the EGW Writings copyright notice forbids republishing what its sites
+  serve, and audio is all rights reserved. Reading in the card would need
+  the EGW Writings API (an app registered at cpanel.egwwritings.org; the
+  school's to do). Do not borrow the token the EGW Writings web app ships
+  in its own pages.
+- **Refreshing the data.** The EGW chapter list was read from
+  `text.egwwritings.org/book/b<id>` on 2026-12-04. To add another
+  public-domain author, add a collection in the same shape (`tradition`,
+  `notice`, `source`, books); `server/tools.js` makes its switch from the
+  list. C. S. Lewis is still in copyright in the US: not added.
 
 ## The ones with an outside dependency
 

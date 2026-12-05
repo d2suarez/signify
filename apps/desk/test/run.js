@@ -2773,11 +2773,12 @@ describe('companion books (Ellen G. White)', () => {
   const C = require('../public/js/companion-books');
   const B = require('../public/js/bible-books');
   const ids = (text) => C.readBased(text).ranges.map((r) => `${r.code}.${r.c1}${r.v1 != null ? `:${r.v1}` : ''}-${r.c2}${r.v2 != null ? `:${r.v2}` : ''}`);
-  const on = (q) => C.parallels(B.parse(q).refs[0]).map((ch) => `${ch.book.code} ${ch.n}`);
+  const on = (q) => C.parallels(B.parse(q).refs[0], 12, ['egw']).map((ch) => `${ch.book.code} ${ch.n}`);
+  const egw = C.books.filter((b) => b.collection.id === 'egw');
 
   it('holds only whole books she wrote, no compilations', () => {
-    equal(C.books.map((b) => b.code), ['PP', 'PK', 'DA', 'AA', 'GC', 'SC', 'COL', 'MB', 'MH', 'Ed']);
-    for (const b of C.books) assert(b.chapters.length >= 6 && b.chapters.every((ch, i) => ch.n === i + 1), `${b.code} has its chapters in order`);
+    equal(egw.map((b) => b.code), ['PP', 'PK', 'DA', 'AA', 'GC', 'SC', 'COL', 'MB', 'MH', 'Ed']);
+    for (const b of egw) assert(b.chapters.length >= 6 && b.chapters.every((ch, i) => ch.n === i + 1), `${b.code} has its chapters in order`);
   });
 
   it('says plainly that they are not Scripture', () => {
@@ -2823,15 +2824,16 @@ describe('companion books (Ellen G. White)', () => {
     equal(on('Daniel 3:25'), ['PK 41']);
     equal(on('Luke 10:30'), ['DA 54', 'COL 27']);
     equal(on('Jude 3'), []);
-    const well = C.parallels(B.parse('John 4:7').refs[0])[0];
+    const well = C.parallels(B.parse('John 4:7').refs[0], 12, ['egw'])[0];
     equal(C.chapterLabel(well), 'Ch. 19 · At Jacob’s Well');
     equal(C.readUrl(well), 'https://egwwritings.org/read?panels=p130.815');
     equal(C.basedLabel(well), 'John 4:1–42');
   });
 
   it('says honestly which Bible books it has nothing on', () => {
-    assert(C.coversBook('JHN') && C.coversBook('GEN'));
-    assert(!C.coversBook('JUD'));
+    assert(C.coversBook('JHN', ['egw']) && C.coversBook('GEN', ['egw']));
+    assert(!C.coversBook('JUD', ['egw']));
+    assert(C.coversBook('JUD'), 'Clarke covers every chapter');
   });
 
   it('corrects a plain misprint openly, keeping what was printed', () => {
@@ -2851,6 +2853,56 @@ describe('companion books (Ellen G. White)', () => {
     const policy = require('../server/policy');
     assert(!policy.resolve('student', null, {}).has('companions'), 'students: off');
     assert(policy.resolve('teacher', null, {}).has('companions'), 'teachers: on');
+  });
+
+  it('gives each author a switch of its own in Tools by role: teachers on, students off, a school can turn it off', () => {
+    const tools = require('../server/tools');
+    const policy = require('../server/policy');
+    const keys = ['companions-egw', 'companions-clarke', 'companions-bunyan', 'companions-chambers'];
+    equal(tools.COMPANION_FEATURES.map((f) => f.type), keys);
+    for (const k of keys) {
+      const f = tools.FEATURES.find((x) => x.key === k);
+      assert(f && f.students === false && /not Scripture/i.test(f.group) && /^Not Scripture\./.test(f.description), k);
+      assert(/^[a-z0-9][a-z0-9_-]{0,39}$/.test(k), 'a key Signify ID accepts');
+      assert(policy.resolve('teacher', null, {}).has(k), `${k}: teachers by default`);
+      assert(!policy.resolve('student', null, {}).has(k), `${k}: not students by default`);
+    }
+    // A school that has turned Adam Clarke off for teachers (and so for everyone).
+    const school = { 'companions-clarke': false };
+    assert(!policy.resolve('teacher', school, {}).has('companions-clarke'));
+    assert(policy.resolve('teacher', school, {}).has('companions-egw'));
+    equal(C.allowedFrom([...policy.resolve('teacher', school, {})]), ['egw', 'bunyan', 'chambers']);
+    equal(C.allowedFrom(undefined), []);
+  });
+
+  it('names each author’s tradition, and says each is not Scripture', () => {
+    equal(C.COLLECTIONS.map((c) => C.authorLabel(c)), [
+      'Ellen G. White · Seventh-day Adventist', 'Adam Clarke · Methodist (Wesleyan)',
+      'John Bunyan · Reformed (Particular Baptist)', 'Oswald Chambers · Wesleyan-holiness',
+    ]);
+  });
+
+  it('opens Adam Clarke on every Bible chapter a passage touches', () => {
+    const at = (q) => C.parallels(B.parse(q).refs[0], 12, ['clarke']).map((ch) => C.readUrl(ch));
+    equal(at('John 3:16-4:2'), ['https://biblehub.com/commentaries/clarke/john/3.htm', 'https://biblehub.com/commentaries/clarke/john/4.htm']);
+    equal(at('Song 2:1'), ['https://biblehub.com/commentaries/clarke/songs/2.htm']);
+    equal(at('1 Sam 17'), ['https://biblehub.com/commentaries/clarke/1_samuel/17.htm']);
+    equal(at('Ps 119:105'), ['https://biblehub.com/commentaries/clarke/psalms/119.htm']);
+    equal(C.chapterLabel(C.parallels(B.parse('Jude 3').refs[0], 12, ['clarke'])[0]), 'On Jude 1');
+  });
+
+  it('keeps Bunyan to the three books asked for, never his tract against the seventh-day Sabbath', () => {
+    const bunyan = C.books.filter((b) => b.collection.id === 'bunyan');
+    equal(bunyan.map((b) => b.title), ['The Pilgrim’s Progress (Parts 1 and 2)', 'Grace Abounding to the Chief of Sinners', 'The Holy War']);
+    for (const b of C.books) assert(!/sabbath/i.test(b.title), b.title);
+    for (const b of bunyan) assert(/^https:\/\/(ccel\.org|www\.gutenberg\.org)\//.test(b.url), b.url);
+  });
+
+  it('uses only the original 1927 Chambers, and says his wife put it together', () => {
+    const [utmost] = C.books.filter((b) => b.collection.id === 'chambers');
+    equal([utmost.title, utmost.year], ['My Utmost for His Highest', 1927]);
+    assert(/1927/.test(utmost.note) && /not the 1992/.test(utmost.note) && /wife/.test(utmost.note));
+    assert(utmost.url.startsWith('https://babel.hathitrust.org/'));
   });
 
   it('the Bible widget keeps a show/hide choice for the companion box', () => {
@@ -3560,8 +3612,9 @@ describe('tools by role', () => {
   const Desk = loadRegistry();
 
   it('the server reads the same tools the catalogue offers', () => {
-    equal(tools.TOOLS.map((t) => t.type).sort(), Desk.widgets.all().map((d) => d.type).filter((t) => !t.startsWith('test-')).sort());
-    for (const t of tools.TOOLS) equal(t.students, Desk.widgets.get(t.type).students === true, `${t.type} agrees on students`);
+    const widgets = tools.TOOLS.filter((t) => !t.feature);
+    equal(widgets.map((t) => t.type).sort(), Desk.widgets.all().map((d) => d.type).filter((t) => !t.startsWith('test-')).sort());
+    for (const t of widgets) equal(t.students, Desk.widgets.get(t.type).students === true, `${t.type} agrees on students`);
   });
 
   it('groups tools under the catalogue’s own drawer names', () => {

@@ -170,11 +170,15 @@
       let loading = false;
       let words = [];                // every word on the page, in order
       let drag = null;
-      // Companion books (Ellen G. White's, for now) are their own tool, so a
-      // school decides per role in Signify ID whether they are offered: off
-      // for students unless the school turns them on. Never part of the Bible
-      // text, never highlighted, always labelled as not Scripture.
-      const companionsOn = !!(C() && ctx.me && Array.isArray(ctx.me.tools) && ctx.me.tools.includes('companions'));
+      // Companion books (Ellen G. White, Adam Clarke, John Bunyan, Oswald
+      // Chambers): a school decides per author and role in Signify ID whether
+      // they are offered; off for students unless the school turns them on.
+      // Never part of the Bible text, never highlighted, always labelled as
+      // not Scripture.
+      // Each author is a switch of its own (`companions-egw`, …); a school
+      // that turns one off for every role hides it from its whole campus.
+      const companionIds = C() && ctx.me ? C().allowedFrom(ctx.me.tools) : [];
+      const companionsOn = companionIds.length > 0;
 
       let player = null;             // { key, node, audio } — the one recording open
       const docs = [];               // document listeners to take down
@@ -738,49 +742,45 @@
        */
       function companionBox() {
         const refs = shown.filter((x) => x.data).map((x) => x.ref);
-        const seen = new Set();
-        const chapters = [];
-        const without = [];
-        for (const ref of refs) {
-          if (!C().parallels(ref, 1).length) without.push(B().label(ref));
-          for (const ch of C().parallels(ref)) {
-            const k = `${ch.book.code}.${ch.n}`;
-            if (!seen.has(k)) { seen.add(k); chapters.push(ch); }
-          }
-        }
-        const col = C().COLLECTIONS[0];
         const box = el('aside.bib-comp', { 'aria-label': 'Companion reading, not Scripture' }, [
           el('p.bib-comp-tag', {}, [el('span', { svg: icon('books', 15) }), ' Companion reading']),
-          el('p.bib-comp-note', {}, [el('strong', { text: col.notice.split('. ')[0] + '.' }), ' ' + col.notice.split('. ').slice(1).join('. ')]),
+          el('p.bib-comp-note', {}, [el('strong', { text: 'Not Scripture.' }), ' These books are read alongside the Bible and tested by it.']),
         ]);
         if (!refs.length) return box;
-        if (!chapters.length) {
-          const which = refs.map((r) => B().label(r)).join(', ');
-          box.append(el('p.bib-comp-none', { text: refs.some((r) => C().coversBook(r.code))
-            ? `None of ${col.name}’s chapters is written on ${which}.`
-            : `None of ${col.name}’s chapters is written on ${B().bookOf(refs[0]).name}${refs.length > 1 ? ' or the other passages here' : ''}.` }));
-          return box;
-        }
-        const list = el('ul.bib-comp-list');
-        for (const ch of chapters.slice(0, 12)) {
-          list.append(el('li', {}, [
-            el('a.bib-comp-link', {
-              href: C().readUrl(ch), target: '_blank', rel: 'noopener noreferrer',
-              title: `Read or listen to ${ch.book.title}, ${C().chapterLabel(ch)}, on EGW Writings`,
-            }, [
-              el('span.bib-comp-book', { text: `${ch.book.title} (${ch.book.year})` }),
-              el('span.bib-comp-ch', { text: C().chapterLabel(ch) }),
-              el('span.bib-comp-on', { text: `Written on ${C().basedLabel(ch)}${ch.fixed ? ' (corrected)' : ''}` }),
-            ]),
+        const without = refs.filter((r) => !C().parallels(r, 1, companionIds).length).map((r) => B().label(r));
+        for (const col of C().COLLECTIONS.filter((c) => companionIds.includes(c.id))) {
+          const seen = new Set();
+          const items = [];
+          for (const ref of refs) {
+            for (const ch of C().parallels(ref, 12, [col.id])) {
+              const k = `${ch.book.code}.${ch.n}.${C().readUrl(ch)}`;
+              if (!seen.has(k)) { seen.add(k); items.push(ch); }
+            }
+          }
+          if (!items.length) continue;
+          const group = el('section.bib-comp-group', {}, [el('p.bib-comp-author', { text: C().authorLabel(col) })]);
+          const list = el('ul.bib-comp-list');
+          for (const ch of items.slice(0, 12)) {
+            list.append(el('li', {}, [
+              el('a.bib-comp-link', {
+                href: C().readUrl(ch), target: '_blank', rel: 'noopener noreferrer',
+                title: `${ch.book.title}, ${C().chapterLabel(ch)}, on ${col.source.name}`,
+              }, [
+                el('span.bib-comp-book', { text: `${ch.book.title} (${ch.book.year})` }),
+                el('span.bib-comp-ch', { text: C().chapterLabel(ch) }),
+                ch.based ? el('span.bib-comp-on', { text: `Written on ${C().basedLabel(ch)}${ch.fixed ? ' (corrected)' : ''}` }) : null,
+              ].filter(Boolean)),
+            ]));
+          }
+          group.append(list);
+          group.append(el('p.bib-comp-src', {}, [
+            'Opens on ',
+            el('a', { href: col.source.url, target: '_blank', rel: 'noopener noreferrer', text: col.source.name }),
+            `: ${col.sourceNote}.`,
           ]));
+          box.append(group);
         }
-        box.append(list);
-        if (without.length) box.append(el('p.bib-comp-none', { text: `Nothing here is written on ${without.join(', ')}.` }));
-        box.append(el('p.bib-comp-src', {}, [
-          'Opens on ',
-          el('a', { href: col.source.url, target: '_blank', rel: 'noopener noreferrer', text: col.source.name }),
-          ', where the White Estate’s own audio plays too.',
-        ]));
+        if (without.length) box.append(el('p.bib-comp-none', { text: `Nothing in these books is written on ${without.join(', ')}.` }));
         return box;
       }
 

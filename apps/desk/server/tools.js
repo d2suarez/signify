@@ -59,16 +59,34 @@ function load() {
   }));
 }
 
-const TOOLS = load();
+// Companion books (public/js/companion-books.js): each author is a switch of
+// its own in Signify ID's Tools by role, though none is a card on the desk.
+// A school turns an author off for every role to hide it from everyone on
+// its campus. Like every new tool, off for students until the owner says.
+const COMPANIONS = require('../public/js/companion-books');
+const COMPANION_GROUP = 'Companion books (not Scripture)';
+const COMPANION_FEATURES = COMPANIONS.COLLECTIONS.map((c) => ({
+  type: `companions-${c.id}`,
+  name: `${c.name} (${c.tradition})`,
+  blurb: `${c.notice} Shown beside Bible passages and in the Companion books tool.`,
+  category: 'board',
+  students: false,
+  guest: false,
+  readsRoster: false,
+  permission: null,
+  feature: true,      // not a widget: never on the board or in the catalogue
+}));
+
+const TOOLS = [...load(), ...COMPANION_FEATURES];
 const BY_TYPE = new Map(TOOLS.map((t) => [t.type, t]));
 
 /** What the desk declares to Signify ID as its features, drawer by drawer. */
 const ORDER = Object.keys(GROUPS);
-const FEATURES = [...TOOLS].sort((a, b) => ORDER.indexOf(a.category) - ORDER.indexOf(b.category) || a.name.localeCompare(b.name)).map((t) => ({
-  key: t.type, label: t.name, description: t.blurb.slice(0, 200), group: GROUPS[t.category], students: t.students,
+const FEATURES = [...TOOLS].sort((a, b) => (a.feature ? 1 : 0) - (b.feature ? 1 : 0) || ORDER.indexOf(a.category) - ORDER.indexOf(b.category) || a.name.localeCompare(b.name)).map((t) => ({
+  key: t.type, label: t.name, description: t.blurb.slice(0, 200), group: t.feature ? COMPANION_GROUP : GROUPS[t.category], students: t.students,
 }));
 
 // The tools behind the class-list routes; the routes refuse anyone with none.
 const ROSTER_TOOLS = TOOLS.filter((t) => t.readsRoster).map((t) => t.type);
 
-module.exports = { TOOLS, BY_TYPE, FEATURES, ROSTER_TOOLS, GROUPS, RAW };
+module.exports = { TOOLS, BY_TYPE, FEATURES, ROSTER_TOOLS, GROUPS, RAW, COMPANION_FEATURES };

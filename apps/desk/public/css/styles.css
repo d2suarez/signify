@@ -3135,7 +3135,11 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-comp-tag span, .comp-tag span { display: inline-flex; }
 .bib-comp-note, .comp-note { margin: 0 0 .5em; font-style: italic; opacity: .85; }
 .bib-comp-none { margin: 0; opacity: .8; }
-.bib-comp-list + .bib-comp-none { margin-top: .45em; }
+.bib-comp-group + .bib-comp-none { margin-top: .45em; }
+.bib-comp-group { margin-top: .55em; }
+.bib-comp-author, .comp-author { margin: 0 0 .25em; font: 700 .9em/1.25 var(--body); }
+.comp-author { margin-top: .7rem; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; }
+.comp-section:first-child .comp-author { margin-top: .1rem; }
 .bib-comp-list, .comp-list, .comp-books { list-style: none; margin: 0; padding: 0; display: grid; gap: .3em; }
 .bib-comp-link, .comp-link, .comp-pick {
   display: flex; flex-direction: column; gap: .05em; padding: .35em .5em; border-radius: var(--r-sm);

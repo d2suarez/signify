@@ -1,17 +1,18 @@
 // ===================================================================
 // Widget — Companion books
 //
-// Books read alongside the Bible, and never as part of it: for now Ellen G.
-// White's own books (whole books she wrote, no compilations). Browse a book's
-// chapters, or type a passage to find the chapters written on it. Every
-// chapter opens on EGW Writings, the White Estate's official edition, where
-// its own audio plays too. The data and its sources are in
-// public/js/companion-books.js.
+// Books read alongside the Bible, and never as part of it: Ellen G. White,
+// Adam Clarke's commentary, John Bunyan and Oswald Chambers, each with its
+// tradition named. Browse the books, or type a passage to find what they
+// wrote on it. Everything opens where the text is published (EGW Writings,
+// Bible Hub, CCEL, Project Gutenberg, HathiTrust). The data and sources are
+// in public/js/companion-books.js.
 //
-// Being its own tool is what makes it a switch: a school chooses per role in
-// Signify ID (Tools by role) who has it, and the Bible widget shows its
-// "Companion reading" box only to those who do. Off for students by default,
-// like every new tool, until the owner decides otherwise.
+// The card itself is a tool (`companions`); each author is a switch of its
+// own (`companions-<id>`), set per role in Signify ID's Tools by role, so a
+// school can take an author off its whole campus. The Bible widget's
+// "Companion reading" box follows the same author switches. Off for
+// students by default, like every new tool, until the owner decides.
 // ===================================================================
 
 (function (Desk) {
@@ -24,7 +25,7 @@
   Desk.widget({
     type: 'companions',
     name: 'Companion books',
-    blurb: 'Ellen G. White’s books beside the Bible: the chapters written on a passage, to read or listen to. Not Scripture.',
+    blurb: 'Ellen G. White, Adam Clarke, John Bunyan and Oswald Chambers beside the Bible: what they wrote on a passage, opened where it is published. Not Scripture.',
     icon: 'books',
     category: 'board',
     fills: true,
@@ -39,53 +40,66 @@
 
     mount(ctx) {
       const s = ctx.state;
-      const col = C().COLLECTIONS[0];
+      // Only the authors this person's school allows (Tools by role in
+      // Signify ID, one switch per author).
+      const ids = C().allowedFrom(ctx.me && ctx.me.tools);
+      const cols = C().COLLECTIONS.filter((c) => ids.includes(c.id));
 
       const find = el('input.input.comp-find', {
         type: 'search', maxlength: 120, value: s.find, enterkeyhint: 'search',
         placeholder: 'A passage, e.g. John 4',
-        'aria-label': 'Find the chapters written on a Bible passage',
+        'aria-label': 'Find what these books say on a Bible passage',
         oninput: () => { s.find = find.value; ctx.save(); draw(); },
       });
       const body = el('div.comp-body');
       const wrap = el('div.comp', {}, [
         el('p.comp-tag', {}, [el('span', { svg: icon('books', 15) }), ' Companion reading']),
-        el('p.comp-note', {}, [el('strong', { text: col.notice.split('. ')[0] + '.' }), ' ' + col.notice.split('. ').slice(1).join('. ')]),
-        find,
+        el('p.comp-note', {}, [el('strong', { text: 'Not Scripture.' }), ' These books are read alongside the Bible and tested by it.']),
+        cols.length ? find : null,
         body,
-      ]);
+      ].filter(Boolean));
       ctx.root.append(wrap);
 
       const chapterRow = (ch, showBook) => el('li', {}, [
         el('a.comp-link', {
           href: C().readUrl(ch), target: '_blank', rel: 'noopener noreferrer',
-          title: `Read or listen on EGW Writings: ${ch.book.title}, ${C().chapterLabel(ch)}`,
+          title: `Open on ${ch.book.collection.source.name}: ${ch.book.title}, ${C().chapterLabel(ch)}`,
         }, [
           showBook ? el('span.comp-book', { text: ch.book.title }) : null,
           el('span.comp-ch', { text: C().chapterLabel(ch) }),
-          ch.ranges.length ? el('span.comp-on', { text: `Written on ${C().basedLabel(ch)}${ch.fixed ? ' (corrected)' : ''}`, title: ch.fixed || '' }) : null,
+          ch.based ? el('span.comp-on', { text: `Written on ${C().basedLabel(ch)}${ch.fixed ? ' (corrected)' : ''}`, title: ch.fixed || '' }) : null,
         ].filter(Boolean)),
+      ]);
+
+      const section = (col, kids) => el('section.comp-section', {}, [el('p.comp-author', { text: C().authorLabel(col) }), ...kids]);
+      const source = (col) => el('p.comp-src', {}, [
+        'Opens on ', el('a', { href: col.source.url, target: '_blank', rel: 'noopener noreferrer', text: col.source.name }), `: ${col.sourceNote}.`,
       ]);
 
       function draw() {
         Desk.clear(body);
+        if (!cols.length) { body.append(el('p.comp-none', { text: 'Your school has not turned on any companion books for you.' })); return; }
         const q = s.find.trim();
         if (q) {
           const { refs, errors } = B().parse(q);
           if (!refs.length) { body.append(el('p.comp-none', { text: errors[0] || 'Type a Bible passage.' })); return; }
-          const seen = new Set();
-          const hits = [];
-          for (const r of refs) for (const ch of C().parallels(r, 40)) {
-            const k = `${ch.book.code}.${ch.n}`;
-            if (!seen.has(k)) { seen.add(k); hits.push(ch); }
-          }
           const which = refs.map((r) => B().label(r)).join(', ');
-          if (!hits.length) { body.append(el('p.comp-none', { text: `None of these chapters is written on ${which}.` })); return; }
-          body.append(el('p.comp-head', { text: `Written on ${which}` }));
-          body.append(el('ul.comp-list', {}, hits.map((ch) => chapterRow(ch, true))));
+          let any = false;
+          for (const col of cols) {
+            const seen = new Set();
+            const hits = [];
+            for (const r of refs) for (const ch of C().parallels(r, 40, [col.id])) {
+              const k = `${ch.book.code}.${ch.n}.${C().readUrl(ch)}`;
+              if (!seen.has(k)) { seen.add(k); hits.push(ch); }
+            }
+            if (!hits.length) continue;
+            any = true;
+            body.append(section(col, [el('ul.comp-list', {}, hits.map((ch) => chapterRow(ch, true)))]));
+          }
+          if (!any) body.append(el('p.comp-none', { text: `Nothing in these books is written on ${which}.` }));
           return;
         }
-        const book = C().books.find((b) => b.code === s.book);
+        const book = C().books.find((b) => b.code === s.book && ids.includes(b.collection.id) && b.chapters.length);
         if (book) {
           body.append(el('div.comp-top', {}, [
             el('button.btn.btn--small', { onclick: () => { s.book = ''; ctx.save(); draw(); } }, '← Books'),
@@ -93,20 +107,22 @@
           ]));
           if (book.note) body.append(el('p.comp-book-note', { text: book.note }));
           body.append(el('ul.comp-list', {}, book.chapters.map((ch) => chapterRow(ch, false))));
+          body.append(source(book.collection));
           return;
         }
-        body.append(el('ul.comp-books', {}, C().books.map((b) => {
-          const linked = b.chapters.filter((ch) => ch.ranges.length).length;
-          return el('li', {}, [el('button.comp-pick', { onclick: () => { s.book = b.code; ctx.save(); draw(); } }, [
-            el('span.comp-book', { text: b.title }),
-            el('span.comp-meta', { text: `${b.year} · ${b.chapters.filter((ch) => ch.n).length} chapters${linked ? ` · ${linked} on Bible passages` : ''}` }),
-          ])]);
-        })));
-        body.append(el('p.comp-src', {}, [
-          'Chapters open on ',
-          el('a', { href: col.source.url, target: '_blank', rel: 'noopener noreferrer', text: col.source.name }),
-          ', the official edition, where the White Estate’s own audio plays too.',
-        ]));
+        for (const col of cols) {
+          const items = C().books.filter((b) => b.collection === col).map((b) => {
+            const linked = b.chapters.filter((ch) => ch.ranges.length).length;
+            const meta = b.chapters.length
+              ? `${b.year} · ${b.chapters.length} chapters${linked ? ` · ${linked} on Bible passages` : ''}`
+              : `${b.year} · ${b.note}`;
+            const kids = [el('span.comp-book', { text: b.title }), el('span.comp-meta', { text: meta })];
+            return el('li', {}, [b.chapters.length
+              ? el('button.comp-pick', { onclick: () => { s.book = b.code; ctx.save(); draw(); } }, kids)
+              : el('a.comp-pick.comp-link', { href: b.url, target: '_blank', rel: 'noopener noreferrer', title: `Open ${b.title} on ${col.source.name}` }, kids)]);
+          });
+          body.append(section(col, [el('ul.comp-books', {}, items), source(col)]));
+        }
       }
 
       draw();
