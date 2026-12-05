@@ -35,7 +35,13 @@ def ccel_sections(name):
         out.append((title, '\n'.join(lines[1:])))
     return out
 
+def tidy_text(t):
+    t = re.sub(r'^\[(?:Picture|Illustration)[^\]]*\]\s*', '', t, flags=re.M)   # picture captions
+    t = re.sub(r'^\s*-+0-+\s*', '', t)                                           # a "----0----" divider before the text
+    return re.sub(r'^(["“‘]?)([a-z])', lambda m: m.group(1) + m.group(2).upper(), t)   # a lowercased first letter
+
 def save(code, title, chapters):
+    for c in chapters: c['text'] = tidy_text(c['text'])
     for c in chapters: assert c['text'].strip(), (code, c['title'])
     json.dump({'code': code, 'title': title, 'chapters': chapters}, open(f'{OUT}/{code}.json', 'w'), ensure_ascii=False)
     print(code, len(chapters), sum(len(c['text']) for c in chapters))
@@ -72,7 +78,7 @@ for title, body in ccel_sections('pilgrim.txt'):
     if title == "THE AUTHOR'S WAY": part = 2; chs.append({'title': "Part 2: The Author's Way of Sending Forth His Second Part", 'text': paras(body)}); continue
     if title == 'PART I': part = 1; continue
     if title == 'courteous companions,':   # Part 2 opens mid-sentence after its preface heading
-        chs.append({'title': 'Part 2: The Opening', 'text': paras(title + '\n' + body)}); continue
+        chs.append({'title': 'Part 2: The Opening', 'text': paras('Courteous Companions,\n' + body)}); continue   # printed in small capitals; the copy lowercased it
     m = re.match(r'THE (\w+) STAGE$', title)
     if m and part: chs.append({'title': f'Part {part}: The {m.group(1).title()} Stage', 'text': paras(body)}); continue
     if title == 'CONCLUSION': chs.append({'title': 'Part 1: Conclusion', 'text': paras(body)})
