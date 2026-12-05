@@ -264,10 +264,12 @@ the seventh-day Sabbath; Murray's Divine Healing.
   Andrews 1873) and Internet Archive scans (DA 1898, AA 1911, SC 1908, COL
   1900, MH 1909, Smith 1897, Waggoner 1893), never EGW Writings' text. Their
   chapters line up one to one with the chapter lists, so the links and
-  "based on" parallels are unchanged. GC 1911 names four chapters
-  differently from later printings; the card shows the 1911 names. The
-  scans keep a few slips (a lost drop-cap letter at a chapter's start, now
-  and then a word). Thoughts From the Mount of Blessing has no public copy
+  "based on" parallels are unchanged. GC is the 1911 edition, the last
+  she published (she died in 1915), with its own chapter names everywhere
+  (later printings renamed four: The Apostasy, The Investigative Judgment,
+  Spiritualism, Aims of the Papacy). Each scanned chapter's large first
+  letter, which never scans, is put back by hand (tools/companion-texts/
+  dropcaps.py); the scans still keep a few slips now and then in a word. Thoughts From the Mount of Blessing has no public copy
   of an early printing that can be downloaded: it stays a link. Made by
   `tools/companion-texts` (sources and steps in its README). `server/companions.js`
   serves it: `/api/companions/notes?c=&r=` (a commentary's notes on a

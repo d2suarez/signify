@@ -3054,6 +3054,24 @@ describe('companion books kept on the desk (read and searched in the Bible card)
     assert(/Samaria|Sychar|Jacob/.test(d.chapter.text), d.chapter.title);
   });
 
+  it('every White and pioneer chapter opens on a whole first word, with no picture markers', () => {
+    for (const b of C.books.filter((x) => x.local && ['egw', 'smith', 'andrews', 'waggoner'].includes(x.collection.id))) {
+      const n = comp.book(b.collection.id, b.code).chapters.length;
+      for (let i = 0; i < n; i++) {
+        const t = comp.book(b.collection.id, b.code, i).chapter.text;
+        assert(/^["“‘'(]*[A-Z]/.test(t) && !/^\[Illustration/m.test(t), `${b.code} ${i}: ${t.slice(0, 40)}`);
+      }
+    }
+    // the scans' first words, put back by hand
+    equal(comp.book('egw', 'DA', 0).chapter.text.slice(0, 8), 'HIS name');
+    equal(comp.book('egw', 'COL', 1).chapter.text.slice(0, 6), 'BY the');
+  });
+
+  it('The Great Controversy is the 1911 edition, with its own chapter names', () => {
+    const d = comp.book('egw', 'GC');
+    equal([3, 28, 34, 35].map((i) => d.chapters[i - 1].title), ['The Apostasy', 'The Investigative Judgment', 'Spiritualism', 'Aims of the Papacy']);
+  });
+
   it('the Bible card keeps an open companion reading, and drops a bad one', () => {
     const w = loadWidget('bible');
     let s = { read: { c: 'clarke', r: 'JHN.3.16' } }; w.init(s); equal(s.read, { c: 'clarke', r: 'JHN.3.16' });

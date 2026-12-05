@@ -25,14 +25,18 @@ Nothing is taken from EGW Writings.
 `egw.py` splits the White and pioneer books on their printed chapter headings
 (or "CHAPTER TEN" lines, or Smith's "Verse 1." notes), in the order of the
 desk's chapter lists, cleans the scans (page numbers, running heads, captions,
-broken hyphens) and stops before appendices and indexes. Write its output
-into texts/ with the `based` labels from companion-books.js (see the git log
-of 2026-12-05 for the one-off node snippet), and check that every chapter
-count matches: the tests do.
+broken hyphens) and stops before appendices and indexes. Where a scan's
+heading is too garbled to find, the chapter's first line is pinned in its
+`START` table. `dropcaps.py` puts back each scanned chapter's first word (the
+large initial letter never scans), read chapter by chapter; the run reports
+any fix it no longer finds. `write-texts.js` (run from apps/desk) writes the
+output into texts/ with the `based` labels from companion-books.js; the tests
+check that every chapter count matches.
 
 ```
 python3 -I books.py <work>/dl <work>/books-out
 python3 -I egw.py <work>/dl2 <titles.json> <work>/egw-out
+node tools/companion-texts/write-texts.js <work>/egw-out   # from apps/desk
 node build.js <work> <path to apps/desk>
 ```
 
