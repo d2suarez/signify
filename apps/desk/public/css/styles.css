@@ -3160,6 +3160,39 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-comp-src, .comp-src { margin: .55em 0 0; font-size: .9em; opacity: .75; }
 .bib-comp-src a, .comp-src a { color: inherit; }
 
+/* Reading a companion book in the Bible card, the "Bible Commentaries"
+   shelf under the Bible's own books, and word-search results. The same
+   dashed, labelled box: never the Bible's own type. */
+.bib-compread { flex: 1 1 0; min-height: 0; overflow: auto; outline: none; color: var(--ink); font: 400 calc(var(--bib-type) * var(--bib-scale))/1.55 var(--body); }
+.bib[data-theme="paper"] .bib-compread { background: #f7f1e3; color: #2b2520; padding: 0 .6rem; }
+.bib[data-theme="night"] .bib-compread { background: #121110; color: #efebe6; padding: 0 .6rem; }
+.bib-comp-readtop { position: sticky; top: 0; z-index: 1; display: flex; padding: .3rem 0; background: inherit; }
+.bib-comp--read { margin-top: .4em; font-size: max(.86em, .85rem); line-height: 1.55; }
+.bib-comp--read p { margin: 0 0 .7em; }
+.bib-comp-title { margin: .3em 0 .2em; font: 700 1.15em/1.25 var(--display); }
+.bib-comp-at { margin: 1em 0 .25em; font: 800 .82em/1.2 var(--body); text-transform: uppercase; letter-spacing: .06em; opacity: .8; }
+.bib-comp-nav { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: space-between; margin-top: 1em; }
+.bib-comp-item { display: flex; align-items: stretch; gap: .35em; }
+.bib-comp-item > .bib-comp-link { flex: 1 1 auto; min-width: 0; }
+.bib-comp-read { flex: none; align-self: center; }
+button.bib-comp-link { width: 100%; text-align: left; background: transparent; font: inherit; cursor: pointer; }
+.bib-comp--shelf { max-width: none; margin: 1rem 0 .4rem; font-size: .85rem; color: var(--ink); }
+.bib-comp--shelf .bib-pick-head { margin-top: 0; }
+.bib-shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .35rem; }
+.bib-shelf-item {
+  display: flex; flex-direction: column; gap: .1em; padding: .4em .55em; border-radius: var(--r-sm); text-align: left;
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: var(--surface); color: inherit; font: inherit; text-decoration: none; cursor: pointer;
+}
+.bib-shelf-item:hover, .bib-shelf-item:focus-visible { border-color: currentColor; }
+.bib-shelf-title { font-weight: 700; line-height: 1.25; }
+.bib-shelf-by { font-size: .85em; opacity: .75; }
+.bib-comp-chapters { margin-top: .5rem; }
+.bib-found-count { margin: 0 0 .5em; opacity: .75; font-size: .9em; }
+.bib-found-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35em; }
+.bib-found-hit { display: block; width: 100%; text-align: left; padding: .35em .5em; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.bib-found-hit:hover, .bib-found-hit:focus-visible { border-color: color-mix(in srgb, currentColor 30%, transparent); }
+.bib-found-ref { display: block; font-weight: 700; font-size: .85em; }
+
 /* The Companion books tool itself. */
 .comp { display: flex; flex-direction: column; gap: .4rem; height: 100%; min-height: 0; flex: 1 1 0; font-size: .9rem; color: var(--ink); }
 .comp-note { font-size: .85rem; }

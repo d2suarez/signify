@@ -236,10 +236,10 @@ the seventh-day Sabbath; Murray's Divine Healing.
   "(corrected)" shown. The commentaries (Clarke, Wesley, Henry, Barnes)
   link each Bible chapter to their page on it (`perChapter`), limited by
   `covers` to what the author wrote himself. Smith's chapters are named for
-  the chapters of Daniel and Revelation they study. Bunyan, Spurgeon, Murray,
-  Andrews and Waggoner link at book (or chapter-list) level: Spurgeon's and
-  Murray's daily readings each carry a verse, but no day → verse list is
-  built yet.
+  the chapters of Daniel and Revelation they study. Each of Spurgeon's 732
+  Morning and Evening readings carries its verse (`SPURGEON_MORN`), so they
+  are offered as parallels. Bunyan, Murray, Andrews and Waggoner are listed
+  at book (or chapter-list) level.
 - **Who sees it, per school.** The `companions` card is a tool, and each
   author is a switch of its own: `companions-egw`, `companions-clarke`,
   …`companions-waggoner`, one per collection (non-widget entries in
@@ -250,14 +250,38 @@ the seventh-day Sabbath; Murray's Divine Healing.
   chosen gets the default: on for everyone, students included (the
   owner's choice, 2026-12-05). No ID change was
   needed.
-- **Text and audio stay where they are published.** Nothing of any book's
-  text is stored here. EGW chapters open on
-  `egwwritings.org/read?panels=p<book>.<para>`, where its own audio plays:
-  the EGW Writings copyright notice forbids republishing what its sites
-  serve, and audio is all rights reserved. Reading in the card would need
-  the EGW Writings API (an app registered at cpanel.egwwritings.org; the
-  school's to do). Do not borrow the token the EGW Writings web app ships
-  in its own pages.
+- **Public-domain text is kept here and read in the Bible card.**
+  `texts/<collection>/<CODE>.json.gz` (about 25 MB) holds Clarke (all 66
+  books), Wesley (NT), Henry (Genesis–Acts), Barnes (NT), Morning and
+  Evening, School of Prayer, Humility, The Pilgrim's Progress, Grace
+  Abounding and The Holy War (`LOCAL` in companion-books.js). Made by
+  `tools/companion-texts` (sources and steps in its README). `server/companions.js`
+  serves it: `/api/companions/notes?c=&r=` (a commentary's notes on a
+  passage), `/api/companions/book?c=&b=[&n=]` (a book's chapters, or one),
+  `/api/companions/search?q=`. Each needs the `bible` or `companions` tool,
+  and only the authors the school has on (`companions-<id>`) are served; any
+  other is refused (403). In the Bible card a reading opens in place of the
+  Bible text, in the same dashed "Not Scripture" box, with "Back to the
+  Bible", previous/next and a button to read the passage it is on.
+- **Bible Commentaries under Books.** The Books picker lists the Bible's
+  books, then a separate "Bible Commentaries" section (dashed, "Not
+  Scripture"): a commentary opens a book → chapter grid, a kept book its
+  chapter list, an EGW or pioneer book its chapters as links.
+- **Search: the Bible first, the companions under it.** Words that are not
+  references search the chosen translation (ESV search API, or API.Bible
+  search with FUMS reported; KJV/WEB use API.Bible's copy of the same
+  translation when the desk has one, or say they cannot search). The hits
+  are never saved or cached (Crossway's terms): only the query is kept in
+  the card. Underneath, the kept companion texts, best 8 per author (whole
+  phrase first, then how often the words come, shorter notes favoured).
+- **EGW and the pioneers stay links.** Nothing of their text is stored here.
+  EGW chapters open on `egwwritings.org/read?panels=p<book>.<para>`, where
+  its own audio plays: the EGW Writings copyright notice forbids
+  republishing what its sites serve, and audio is all rights reserved.
+  Reading or searching them in the card would need the EGW Writings API (an
+  app registered at cpanel.egwwritings.org/applications/create; the
+  owner's to do). Do not borrow the token the EGW Writings web app ships in
+  its own pages.
 - **Refreshing the data.** The EGW chapter list was read from
   `text.egwwritings.org/book/b<id>` on 2026-12-04. To add another
   public-domain author, add a collection in the same shape (`tradition`,

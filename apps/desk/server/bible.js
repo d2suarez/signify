@@ -422,8 +422,71 @@ async function fromFree(version, ref) {
   };
 }
 
+// ---------- word search ----------
+
+const ESV_SEARCH_URL = 'https://api.esv.org/v3/passage/search/';
+const SEARCH_MAX = 20;
+
+/** A search hit's reference as the desk's own id, or null. */
+function hitRef(reference) {
+  const { refs } = books.parse(String(reference || '').replace(/[–—]/g, '-'));
+  return refs[0] ? books.toId(refs[0]) : null;
+}
+
+/**
+ * Verses with these words, from the translation being read: the ESV's own
+ * search, or API.Bible's. The KJV and WEB come from bible-api.com, which has
+ * no search, so they are searched in the same translation on API.Bible when
+ * the key has it. Nothing is kept (the ESV may not be stored at all).
+ */
+async function search(versionId, q, viewer) {
+  const query = clean(q, 120);
+  if (query.replace(/[^\p{L}\p{N}]/gu, '').length < 2) throw new BibleError('Type a word or two to search for.', 400);
+  let version = await findVersion(versionId);
+  if (!version) throw new BibleError('That translation is not available on this desk.', 400);
+  let via = '';
+  if (version.source === 'free') {
+    const twin = (await apiBibleList()).find((v) => v.abbrev === version.abbrev);
+    if (!twin) throw new BibleError(`Word search needs the ESV or one of the API.Bible translations; ${version.abbrev} has no search.`, 400);
+    version = twin; via = 'API.Bible';
+  }
+  if (version.source === 'esv') {
+    const p = new URLSearchParams({ q: query, 'page-size': String(SEARCH_MAX) });
+    let res;
+    try { res = await get(`${ESV_SEARCH_URL}?${p}`, { authorization: `Token ${keys().esv}` }); }
+    catch { throw new BibleError('The ESV could not be reached just now.'); }
+    if (res.status === 429) throw new BibleError('The ESV has had too many lookups this hour. Try another translation for now.', 429);
+    if (!res.ok) throw new BibleError(`The ESV said ${res.status}.`);
+    const body = await res.json();
+    return {
+      version: { id: 'esv', abbrev: 'ESV' },
+      total: Number(body.total_results) || 0,
+      hits: (body.results || []).slice(0, SEARCH_MAX).map((r) => ({ ref: hitRef(r.reference), label: clean(r.reference, 80), text: clean(r.content, 600) })).filter((h) => h.ref),
+      copyright: 'Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.',
+      link: ESV_LINK,
+    };
+  }
+  const p = new URLSearchParams({ query, limit: String(SEARCH_MAX), sort: 'relevance', 'fums-version': '3' });
+  const res = await ab(`bibles/${encodeURIComponent(version.bibleId)}/search?${p}`);
+  if (res.status === 401) throw new BibleError('API.Bible refused this desk’s key.');
+  if (!res.ok) throw new BibleError(`API.Bible said ${res.status}.`);
+  const body = await res.json();
+  const data = body.data || {};
+  const token = String((body.meta && body.meta.fumsToken) || '');
+  if (/^[\w.~+/=-]{8,2000}$/.test(token)) reportView(token, viewer);
+  const verses = (data.verses || []).map((v) => ({ ref: hitRef(v.reference), label: clean(v.reference, 80), text: clean(String(v.text || '').replace(/<[^>]+>/g, ' '), 600) }));
+  const passages = (data.passages || []).map((v) => ({ ref: hitRef(v.reference), label: clean(v.reference, 80), text: clean(String(v.content || '').replace(/<[^>]+>/g, ' '), 600) }));
+  return {
+    version: { id: version.id, abbrev: version.abbrev },
+    total: Number(data.total) || verses.length + passages.length,
+    hits: [...verses, ...passages].filter((h) => h.ref).slice(0, SEARCH_MAX),
+    cite: `${version.abbrev} · ${version.name} · Bible text from API.Bible${via ? ' (searched there)' : ''}`,
+    link: AB_LINK,
+  };
+}
+
 module.exports = {
-  versions, passage, audio, about, mediaFor, BibleError, STUDENT_MEDIA,
+  versions, passage, audio, about, search, mediaFor, BibleError, STUDENT_MEDIA,
   _reset: () => { cache.clear(); aboutCache.clear(); abList = null; abHost = null; },
   _setFetch: (fn) => { fetcher = fn || ((...args) => fetch(...args)); },
 };

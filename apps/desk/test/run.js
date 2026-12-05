@@ -2959,6 +2959,101 @@ describe('companion books', () => {
 });
 
 // ===================================================================
+describe('companion books kept on the desk (read and searched in the Bible card)', () => {
+  const comp = require('../server/companions');
+  const C = require('../public/js/companion-books');
+
+  it('Clarke on John 3:16 is his note on that verse; Henry on John 3 starts with his note on the chapter', () => {
+    const d = comp.notes('clarke', 'JHN.3.16');
+    equal(d.label, 'John 3:16');
+    assert(d.notes.some((n) => n.v <= 16 && n.to >= 16 && /^For God so loved/i.test(n.text)), 'has the verse, without a repeated "Verse 16" heading');
+    const ch = comp.notes('henry', 'JHN.3');
+    equal(ch.notes[0].v, 0, 'a note on the whole chapter comes first');
+    assert(ch.notes.every((n, i, a) => !i || n.v >= a[i - 1].v), 'in verse order');
+    assert(/^https:\/\//.test(d.link));
+  });
+
+  it('keeps each commentary to what its author wrote on', () => {
+    throws(() => comp.notes('henry', 'ROM.1'), /did not write/);
+    throws(() => comp.notes('wesley', 'GEN.1'), /did not write/);
+    throws(() => comp.notes('barnes', 'PSA.23'), /did not write/);
+    assert(comp.notes('henry', 'ACT.2').notes.length > 0, 'Henry reaches Acts');
+    assert(comp.notes('clarke', 'REV.22').notes.length > 0, 'Clarke reaches Revelation');
+    throws(() => comp.notes('egw', 'JHN.3'), /not kept/);
+  });
+
+  it('Clarke, Wesley, Henry and Barnes have a text for every book they cover', () => {
+    const B = require('../public/js/bible-books');
+    for (const id of ['clarke', 'wesley', 'henry', 'barnes']) {
+      const col = C.COLLECTIONS.find((c) => c.id === id);
+      for (const b of B.BOOKS.filter((x) => !col.covers || col.covers(x))) {
+        assert(fs.existsSync(path.join(__dirname, '..', 'texts', id, `${b.code}.json.gz`)), `${id} ${b.code}`);
+      }
+    }
+  });
+
+  it('every book marked as kept here has its text, with titled chapters', () => {
+    for (const b of C.books.filter((x) => x.local)) {
+      const d = comp.book(b.collection.id, b.code);
+      assert(d.chapters.length > 1, b.code);
+      assert(d.chapters.every((ch) => ch.title), b.code);
+      const one = comp.book(b.collection.id, b.code, 1);
+      assert(one.chapter.text.length > 500, `${b.code} chapter 1`);
+    }
+    throws(() => comp.book('bunyan', 'PILG', 999), /no such chapter/);
+    throws(() => comp.book('egw', 'DA'), /not kept/);
+    throws(() => comp.book('../x', 'PILG'), /not kept/);
+  });
+
+  it('Morning and Evening: 732 readings, each on its passage, shown beside the Bible', () => {
+    const d = comp.book('spurgeon', 'MORN');
+    equal(d.chapters.length, 732);
+    assert(d.chapters.every((ch) => ch.based), 'every reading has its text');
+    const B = require('../public/js/bible-books');
+    const ref = B.parse('Psalm 23').refs[0];
+    assert(C.parallels(ref, 1, ['spurgeon']).length > 0, 'a reading on Psalm 23');
+  });
+
+  it('search finds the companion books, best first, only from the authors allowed', () => {
+    const r = comp.search('born again', ['clarke', 'bunyan', 'spurgeon']);
+    assert(r.results.length > 0);
+    assert(r.results.every((g) => ['clarke', 'bunyan', 'spurgeon'].includes(g.collection)));
+    const clarke = r.results.find((g) => g.collection === 'clarke');
+    assert(clarke && clarke.hits.length <= 8 && clarke.total >= clarke.hits.length);
+    assert(clarke.hits.every((h) => h.kind === 'notes' && /born/i.test(h.snippet)));
+    equal(comp.search('born again', []).results, []);
+    throws(() => comp.search(' ', ['clarke']), /Type a word/);
+  });
+
+  it('a readable item is a kept commentary or a kept book, never Ellen G. White', () => {
+    const B = require('../public/js/bible-books');
+    const ref = B.parse('John 3').refs[0];
+    const all = C.parallels(ref, 1, C.COLLECTIONS.map((c) => c.id));
+    assert(all.some((ch) => ch.book.collection.id === 'egw' && !C.readable(ch)), 'EGW stays a link');
+    assert(all.some((ch) => ch.book.collection.id === 'clarke' && C.readable(ch)), 'Clarke reads here');
+  });
+
+  it('the Bible card keeps an open companion reading, and drops a bad one', () => {
+    const w = loadWidget('bible');
+    let s = { read: { c: 'clarke', r: 'JHN.3.16' } }; w.init(s); equal(s.read, { c: 'clarke', r: 'JHN.3.16' });
+    s = { read: { c: 'bunyan', b: 'PILG', n: 3 } }; w.init(s); equal(s.read, { c: 'bunyan', b: 'PILG', n: 3 });
+    s = { read: { c: 'bunyan', b: '../x', n: 3 } }; w.init(s); equal(s.read, null);
+    s = { read: { c: 'clarke', r: '<b>' } }; w.init(s); equal(s.read, null);
+    s = {}; w.init(s); equal(s.read, null);
+  });
+
+  it('Bible word search: KJV/WEB without a searchable twin say so; one word is not enough', async () => {
+    const bible = require('../server/bible');
+    let msg = '';
+    try { await bible.search('kjv', 'so loved'); } catch (e) { msg = e.message; }
+    assert(/search/i.test(msg), msg);
+    msg = '';
+    try { await bible.search('kjv', 'a'); } catch (e) { msg = e.message; }
+    assert(/word or two/.test(msg), msg);
+  });
+});
+
+// ===================================================================
 describe('Bible places (links to Classroom Atlas)', () => {
   const T = require('../public/js/bible-text');
   const Places = require('../public/js/bible-places');

@@ -148,6 +148,13 @@
       if (typeof s.numbers !== 'boolean') s.numbers = true;
       if (typeof s.headings !== 'boolean') s.headings = true;
       if (typeof s.companions !== 'boolean') s.companions = true;
+      // A companion book open in the card: { c, r } a commentary on a
+      // passage, or { c, b, n } a chapter of a book. Never Bible text.
+      const rd = s.read && typeof s.read === 'object' ? s.read : null;
+      const REF = /^[1-3A-Z]{3}\.\d{1,3}(\.\d{1,3})?(-[1-3A-Z]{3}\.\d{1,3}(\.\d{1,3})?)?$/;
+      if (rd && /^[a-z]{2,12}$/.test(rd.c) && typeof rd.r === 'string' && REF.test(rd.r)) s.read = { c: rd.c, r: rd.r };
+      else if (rd && /^[a-z]{2,12}$/.test(rd.c) && /^[A-Z]{2,8}$/.test(rd.b) && Number.isInteger(rd.n) && rd.n >= 0 && rd.n < 2000) s.read = { c: rd.c, b: rd.b, n: rd.n };
+      else s.read = null;
       if (!s.marks || typeof s.marks !== 'object' || Array.isArray(s.marks)) s.marks = {};
       for (const [k, v] of Object.entries(s.marks)) {
         if (!/^[\w-]{1,80}\|[1-3A-Z]{3}\.\d{1,3}\.\d{1,3}$/.test(k) || !Array.isArray(v)) { delete s.marks[k]; continue; }
@@ -165,7 +172,9 @@
       let versions = null;           // { versions, default, keys }
       let shown = [];                // [{ ref, data|error }]
       let pen = null;                // a PEN key, 'erase', or null
-      let picking = null;            // null, 'books', or a book code
+      let picking = null;            // null, 'books', a book code, or a companion shelf ('comm:clarke', 'book:bunyan:PILG'…)
+      let found = null;              // a word search: { q, bible, comp } — in memory only (the ESV may not be kept)
+      let readSeq = 0;
       let loadSeq = 0;
       let loading = false;
       let words = [];                // every word on the page, in order
@@ -197,6 +206,7 @@
       const tools = el('div.bib-tools');
       const picker = el('div.bib-picker', { hidden: true });
       const reader = el('div.bib-read', { tabindex: '0' });
+      const comp = el('div.bib-compread', { hidden: true });
       const status = el('p.bib-status', { 'aria-live': 'polite' });
       const recent = el('div.bib-recent');
 
@@ -206,6 +216,7 @@
         tools,
         status,
         picker,
+        comp,
         reader,
       ].filter(Boolean));
       ctx.root.append(wrap);
@@ -243,6 +254,7 @@
           s.recent = [s.query, ...s.recent.filter((q) => q.toLowerCase() !== s.query.toLowerCase())].slice(0, MAX_RECENT);
         }
         picking = null;
+        if (s.read) { s.read = null; drawComp(); }
         ctx.save();
         lookup();
       }
@@ -263,6 +275,8 @@
         if (!versions) await loadVersions();
         if (mine !== loadSeq) return;
         const { refs, errors } = B().parse(s.query);
+        found = null;
+        if (!refs.length && /\p{L}{2}/u.test(s.query)) { await searchWords(mine); return; }
         loading = true;
         status.textContent = errors.join(' ');
         drawTools();
@@ -435,10 +449,12 @@
       function drawPicker() {
         Desk.clear(picker);
         const empty = !s.query;
-        const mode = picking || (empty ? 'books' : null);
+        const mode = picking || (empty && !s.read ? 'books' : null);
         picker.hidden = !mode;
-        reader.hidden = !!picking;
+        reader.hidden = !!picking || !!s.read;
+        comp.hidden = !!picking || !s.read;
         if (!mode) return;
+        if (/^(comm|book|links):/.test(mode)) { drawShelf(mode); return; }
 
         if (mode === 'books') {
           for (const testament of ['old', 'new']) {
@@ -451,7 +467,8 @@
               },
             }, b.short))));
           }
-          if (empty) picker.append(el('p.hint', { text: 'Or type references above — several at once, separated by commas.' }));
+          if (companionsOn) drawCommentaries();
+          if (empty) picker.append(el('p.hint', { text: 'Or type references above — several at once, separated by commas — or words to search for.' }));
           return;
         }
 
@@ -467,12 +484,228 @@
         picker.append(el('div.bib-grid.bib-grid--chapters', {}, cells));
       }
 
+      // ----- companion books: the shelf under Books, reading them here, search -----
+      const colOf = (id) => C().COLLECTIONS.find((c) => c.id === id && companionIds.includes(c.id)) || null;
+      const back = (to, label) => el('button.btn.btn--small', { onclick: () => { picking = to; drawPicker(); drawTools(); } }, label);
+      const paras = (text) => String(text || '').split('\n\n').map((p) => {
+        const node = el('p');
+        p.split('\n').forEach((line, i) => { if (i) node.append(el('br')); node.append(document.createTextNode(line)); });
+        return node;
+      });
+      const notScripture = () => [
+        el('p.bib-comp-tag', {}, [el('span', { svg: icon('book', 15) }), ' Companion reading']),
+        el('p.bib-comp-note', {}, [el('strong', { text: 'Not Scripture.' }), ' Read alongside the Bible and tested by it.']),
+      ];
+
+      /** Under the Bible's own books: the commentaries and books, set apart. */
+      function drawCommentaries() {
+        const shelf = el('div.bib-shelf');
+        for (const col of C().COLLECTIONS.filter((c) => companionIds.includes(c.id))) {
+          for (const bk of C().books.filter((b) => b.collection === col)) {
+            const kids = [el('span.bib-shelf-title', { text: bk.title }), el('span.bib-shelf-by', { text: `${col.name} · ${bk.year}` })];
+            const kind = col.perChapter ? `comm:${col.id}` : bk.local ? `book:${col.id}:${bk.code}` : bk.chapters.length ? `links:${col.id}:${bk.code}` : null;
+            shelf.append(kind
+              ? el('button.bib-shelf-item', { onclick: () => { picking = kind; drawPicker(); drawTools(); } }, kids)
+              : el('a.bib-shelf-item', { href: bk.url, target: '_blank', rel: 'noopener noreferrer', title: `Open on ${col.source.name}` }, kids));
+          }
+        }
+        picker.append(el('section.bib-comp.bib-comp--shelf', {}, [
+          el('p.bib-pick-head', { text: 'Bible Commentaries' }),
+          el('p.bib-comp-note', {}, [el('strong', { text: 'Not Scripture.' }), ' Commentaries and other books read alongside the Bible and tested by it.']),
+          shelf,
+        ]));
+      }
+
+      function drawShelf(mode) {
+        const [kind, id, code] = mode.split(':');
+        const col = colOf(id);
+        if (!col) { picking = 'books'; drawPicker(); return; }
+        if (kind === 'comm' && !code) {
+          picker.append(el('div.bib-pick-top', {}, [back('books', '← Books'), el('p.bib-pick-head', { text: `${col.name}: ${col.books[0][2]}` })]));
+          picker.append(el('div.bib-grid.bib-grid--books', {}, B().BOOKS.filter((b) => !col.covers || col.covers(b)).map((b) => el('button.bib-cell', {
+            title: b.name,
+            onclick: () => { if (b.chapters === 1) openRead({ c: id, r: `${b.code}.1` }); else { picking = `comm:${id}:${b.code}`; drawPicker(); } },
+          }, b.short))));
+          return;
+        }
+        if (kind === 'comm') {
+          const b = B().BY_CODE.get(code);
+          picker.append(el('div.bib-pick-top', {}, [back(`comm:${id}`, '← Books'), el('p.bib-pick-head', { text: `${col.name} on ${b.name}` })]));
+          const cells = [];
+          for (let c = 1; c <= b.chapters; c++) cells.push(el('button.bib-cell.bib-cell--num', { onclick: () => openRead({ c: id, r: `${code}.${c}` }) }, String(c)));
+          picker.append(el('div.bib-grid.bib-grid--chapters', {}, cells));
+          return;
+        }
+        const bk = C().books.find((b) => b.collection === col && b.code === code);
+        if (!bk) { picking = 'books'; drawPicker(); return; }
+        picker.append(el('div.bib-pick-top', {}, [back('books', '← Books'), el('p.bib-pick-head', { text: bk.title })]));
+        const list = el('ul.bib-comp-list.bib-comp-chapters');
+        picker.append(list);
+        if (kind === 'links') {
+          for (const ch of bk.chapters) {
+            list.append(el('li', {}, [el('a.bib-comp-link', { href: C().readUrl(ch), target: '_blank', rel: 'noopener noreferrer' }, [
+              el('span.bib-comp-ch', { text: C().chapterLabel(ch) }),
+              ch.based ? el('span.bib-comp-on', { text: `On ${C().basedLabel(ch)}` }) : null,
+            ].filter(Boolean))]));
+          }
+          picker.append(el('p.bib-comp-src', { text: `Opens on ${col.source.name}, where this book is published.` }));
+          return;
+        }
+        list.append(el('li.bib-wait', { text: 'Loading…' }));
+        Desk.api.companionBook(id, code).then((d) => {
+          if (picking !== mode) return;
+          Desk.clear(list);
+          for (const ch of d.chapters) {
+            list.append(el('li', {}, [el('button.bib-comp-link', { onclick: () => openRead({ c: id, b: code, n: ch.n }) }, [
+              el('span.bib-comp-ch', { text: ch.title }),
+              ch.based ? el('span.bib-comp-on', { text: ch.based }) : null,
+            ].filter(Boolean))]));
+          }
+        }, (e) => { Desk.clear(list); list.append(el('li.bib-error', { text: e.message || 'Could not load that book.' })); });
+      }
+
+      function openRead(spec) {
+        s.read = spec;
+        picking = null;
+        ctx.save();
+        drawPicker();
+        drawTools();
+        drawComp();
+        comp.scrollTop = 0;
+      }
+
+      function closeRead() {
+        s.read = null;
+        ctx.save();
+        drawPicker();
+        drawTools();
+        drawComp();
+      }
+
+      /** A companion book open in the card: dashed, labelled, never mixed with the Bible text. */
+      function drawComp() {
+        Desk.clear(comp);
+        const col = s.read && colOf(s.read.c);
+        if (s.read && !col) { s.read = null; }
+        comp.hidden = !!picking || !s.read;
+        reader.hidden = !!picking || !!s.read;
+        if (!s.read) return;
+        const seq = ++readSeq;
+        const body = el('div.bib-comp-body', {}, [el('p.bib-wait', { text: 'Loading…' })]);
+        const nav = el('div.bib-comp-nav');
+        comp.append(el('div.bib-comp-readtop', {}, [
+          el('button.btn.btn--small', { onclick: closeRead }, s.query ? '← Back to the Bible' : '← Bible'),
+        ]));
+        comp.append(el('article.bib-comp.bib-comp--read', {}, [...notScripture(), el('p.bib-comp-author', { text: C().authorLabel(col) }), body, nav]));
+        const fail = (e) => { if (seq !== readSeq) return; Desk.clear(body); body.append(el('p.bib-error', { text: e.message || 'Could not load that.' })); };
+        if (s.read.r) {
+          const ref = B().fromId(s.read.r);
+          Desk.api.companionNotes(col.id, s.read.r).then((d) => {
+            if (seq !== readSeq) return;
+            Desk.clear(body);
+            body.append(el('h3.bib-comp-title', { text: `${col.name} on ${d.label}` }));
+            const many = new Set(d.notes.map((n) => n.c)).size > 1;
+            if (!d.notes.length) body.append(el('p.bib-comp-none', { text: `${col.name} has no note on ${d.label}.` }));
+            for (const n of d.notes) {
+              const at = n.v === 0 ? `On chapter ${n.c}` : `${many ? `${n.c}:` : 'Verse '}${n.v}${n.to > n.v ? `–${n.to}` : ''}`;
+              body.append(el('h4.bib-comp-at', { text: n.v !== 0 && n.to > n.v && !many ? at.replace('Verse ', 'Verses ') : at }));
+              body.append(...paras(n.text));
+            }
+            if (d.cut) body.append(el('p.bib-comp-src', {}, ['There is more than fits here: ', el('a', { href: d.link, target: '_blank', rel: 'noopener noreferrer', text: `read on on ${col.source.name}` }), '.']));
+            const bible = ref && B().bookOf(ref);
+            const step = (dir) => {
+              const c = ref.c1 + dir;
+              return bible && c >= 1 && c <= bible.chapters ? el('button.btn.btn--small', { onclick: () => openRead({ c: col.id, r: `${ref.code}.${c}` }) }, dir < 0 ? `← ${bible.name} ${c}` : `${bible.name} ${c} →`) : null;
+            };
+            nav.append(...[step(-1),
+              el('button.btn.btn--small', { onclick: () => { s.read = null; go(d.label); } }, `Read ${d.label} in the Bible`),
+              step(1)].filter(Boolean));
+          }, fail);
+          return;
+        }
+        Desk.api.companionBook(col.id, s.read.b, s.read.n).then((d) => {
+          if (seq !== readSeq) return;
+          Desk.clear(body);
+          body.append(el('h3.bib-comp-title', { text: d.chapter.title }), el('p.bib-comp-src', { text: d.title }));
+          body.append(...paras(d.chapter.text));
+          const to = (n, label) => (n >= 0 && n < d.of ? el('button.btn.btn--small', { onclick: () => openRead({ c: col.id, b: d.code, n }) }, label) : null);
+          nav.append(...[to(d.n - 1, '← Before'),
+            el('button.btn.btn--small', { onclick: () => { picking = `book:${col.id}:${d.code}`; drawPicker(); } }, 'All chapters'),
+            d.chapter.based ? el('button.btn.btn--small', { onclick: () => { s.read = null; go(d.chapter.based); } }, `Read ${d.chapter.based}`) : null,
+            to(d.n + 1, 'Next →')].filter(Boolean));
+        }, fail);
+      }
+
+      /** Words rather than references: the Bible first, the companion books under it. */
+      async function searchWords(mine) {
+        const q = s.query;
+        shown = [];
+        loading = true;
+        status.textContent = '';
+        drawTools();
+        drawReader();
+        const [bible, comps] = await Promise.allSettled([
+          Desk.api.bibleSearch(s.version, q),
+          companionsOn ? Desk.api.companionSearch(q) : Promise.resolve(null),
+        ]);
+        if (mine !== loadSeq) return;
+        found = { q, bible, comps };
+        loading = false;
+        drawTools();
+        drawReader();
+        reader.scrollTop = 0;
+      }
+
+      function drawFound() {
+        const { q, bible, comps } = found;
+        const sec = el('section.bib-pass.bib-found');
+        sec.append(el('header.bib-pass-head', {}, [el('h3.bib-ref', { text: `“${q}” in the Bible` }),
+          bible.status === 'fulfilled' ? el('span.bib-ver-tag', { text: bible.value.version.abbrev }) : null].filter(Boolean)));
+        if (bible.status === 'rejected') sec.append(el('p.bib-error', { text: bible.reason && bible.reason.message ? bible.reason.message : 'The search did not work just now.' }));
+        else {
+          const r = bible.value;
+          sec.append(el('p.bib-found-count', { text: r.total ? `${r.total} found${r.total > r.hits.length ? `; the first ${r.hits.length} are here` : ''}.` : 'Nothing found.' }));
+          const list = el('ul.bib-found-list');
+          for (const h of r.hits) {
+            list.append(el('li', {}, [el('button.bib-found-hit', { onclick: () => go(h.label) }, [
+              el('span.bib-found-ref', { text: h.label }), el('span.bib-found-text', { text: h.text }),
+            ])]));
+          }
+          sec.append(list);
+          if (r.copyright || r.cite) sec.append(el('p.bib-copy', {}, [r.cite || r.copyright, ' ', r.link ? el('a', { href: r.link, target: '_blank', rel: 'noopener noreferrer', text: r.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') }) : null].filter(Boolean)));
+        }
+        reader.append(sec);
+        if (!companionsOn || !s.companions) return;
+        const box = el('aside.bib-comp', { 'aria-label': 'Companion reading, not Scripture' }, notScripture());
+        if (comps.status === 'rejected') box.append(el('p.bib-error', { text: comps.reason && comps.reason.message ? comps.reason.message : 'The search did not work just now.' }));
+        else if (!comps.value || !comps.value.results.length) box.append(el('p.bib-comp-none', { text: `Nothing in the companion books has “${q}”. (Ellen G. White and the early Adventist books are not searched here: their text stays on EGW Writings.)` }));
+        else {
+          for (const g of comps.value.results) {
+            const col = colOf(g.collection);
+            if (!col) continue;
+            const list = el('ul.bib-comp-list');
+            for (const h of g.hits) {
+              list.append(el('li', {}, [el('button.bib-comp-link', {
+                onclick: () => openRead(h.kind === 'notes' ? { c: col.id, r: h.ref } : { c: col.id, b: h.code, n: h.n }),
+              }, [el('span.bib-comp-book', { text: h.label }), el('span.bib-comp-on', { text: h.snippet })])]));
+            }
+            box.append(el('section.bib-comp-group', {}, [
+              el('p.bib-comp-author', { text: `${C().authorLabel(col)}${g.total > g.hits.length ? ` · ${g.total} found, the best ${g.hits.length} here` : ''}` }),
+              list,
+            ]));
+          }
+          box.append(el('p.bib-comp-none', { text: 'Ellen G. White and the early Adventist books are not searched here: their text stays on EGW Writings.' }));
+        }
+        reader.append(box);
+      }
+
       // ----- the reader -----
       function drawReader() {
         Desk.clear(reader);
         words = [];
         if (loading) { reader.append(el('p.bib-wait', { text: 'Looking it up…' })); return; }
         if (!s.query) return;
+        if (found) { drawFound(); return; }
         if (!shown.length) return;
 
         const cites = new Map();     // translation id -> its citation, for API.Bible
@@ -743,7 +976,7 @@
       function companionBox() {
         const refs = shown.filter((x) => x.data).map((x) => x.ref);
         const box = el('aside.bib-comp', { 'aria-label': 'Companion reading, not Scripture' }, [
-          el('p.bib-comp-tag', {}, [el('span', { svg: icon('books', 15) }), ' Companion reading']),
+          el('p.bib-comp-tag', {}, [el('span', { svg: icon('book', 15) }), ' Companion reading']),
           el('p.bib-comp-note', {}, [el('strong', { text: 'Not Scripture.' }), ' These books are read alongside the Bible and tested by it.']),
         ]);
         if (!refs.length) return box;
@@ -768,7 +1001,18 @@
           ]));
           const list = el('ul.bib-comp-list');
           for (const ch of items.slice(0, 12)) {
-            list.append(el('li', {}, [
+            // Read it here when its text is kept on the desk: a commentary on
+            // the passage on screen (that chapter of it), or a book's chapter.
+            let spec = null;
+            if (C().readable(ch)) {
+              if (col.perChapter) {
+                const c = ch.ranges[0].c1;
+                const on = refs.find((r) => r.code === ch.ranges[0].code && r.c1 === c && r.c2 === c);
+                spec = { c: col.id, r: on ? B().toId(on) : `${ch.ranges[0].code}.${c}` };
+              } else spec = { c: col.id, b: ch.book.code, n: ch.book.chapters.indexOf(ch) };
+            }
+            list.append(el('li.bib-comp-item', {}, [
+              spec ? el('button.btn.btn--small.bib-comp-read', { title: `Read ${ch.book.title}, ${C().chapterLabel(ch)}, here`, onclick: () => openRead(spec) }, 'Read here') : null,
               el('a.bib-comp-link', {
                 href: C().readUrl(ch), target: '_blank', rel: 'noopener noreferrer',
                 title: `${ch.book.title}, ${C().chapterLabel(ch)}, on ${col.source.name}`,
@@ -898,6 +1142,7 @@
       drawTools();
       drawPicker();
       loadVersions().then(() => lookup());
+      if (s.read) drawComp();
       if (ctx.expanded && fullscreenFor && ctx.item && fullscreenFor === ctx.item.id) {
         fullscreenFor = null;
         setFull(true);

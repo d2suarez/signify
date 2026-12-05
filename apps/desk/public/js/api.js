@@ -159,6 +159,10 @@ window.Desk = window.Desk || {};
     biblePassage: (version, ref) => request('GET', `/api/bible/passage?v=${encodeURIComponent(version)}&r=${encodeURIComponent(ref)}${anonymousIds()}`),
     bibleAudio: (version, ref) => request('GET', `/api/bible/audio?v=${encodeURIComponent(version)}&r=${encodeURIComponent(ref)}`),
     bibleAbout: (version) => request('GET', `/api/bible/about?v=${encodeURIComponent(version)}`),
+    bibleSearch: (version, q) => request('GET', `/api/bible/search?v=${encodeURIComponent(version)}&q=${encodeURIComponent(q)}${anonymousIds()}`),
+    companionNotes: (id, ref) => request('GET', `/api/companions/notes?c=${encodeURIComponent(id)}&r=${encodeURIComponent(ref)}`),
+    companionBook: (id, code, n) => request('GET', `/api/companions/book?c=${encodeURIComponent(id)}&b=${encodeURIComponent(code)}${n == null ? '' : `&n=${n}`}`),
+    companionSearch: (q) => request('GET', `/api/companions/search?q=${encodeURIComponent(q)}`),
 
     videoTitle: (id) => request('GET', `/api/video/${encodeURIComponent(id)}`),
 

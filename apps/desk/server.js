@@ -21,6 +21,8 @@ const templates = require('./server/templates');
 const assets = require('./server/assets');
 const video = require('./server/video');
 const bible = require('./server/bible');
+const companions = require('./server/companions');
+const COMPANIONS = require('./public/js/companion-books');
 const inventory = require('./server/inventory');
 const weather = require('./server/weather');
 const visitors = require('./server/visitors');
@@ -492,6 +494,38 @@ app.get('/api/bible/audio', wrap(async (req, res) => {
   if (!auth.requireTool(req, res, 'bible')) return;
   if (!bible.mediaFor(req.user && req.user.role).audio) return bad(res, 403, 'Bible audio is not turned on for students.');
   await bibleAnswer(res, () => bible.audio(req.query.v, req.query.r));
+}));
+
+app.get('/api/bible/search', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  res.set('Cache-Control', 'no-store');
+  await bibleAnswer(res, () => bible.search(req.query.v, req.query.q, { device: String(req.query.d || ''), session: String(req.query.s || '') }));
+}));
+
+// The companion books' own public-domain text (server/companions.js), only
+// for the authors this person's school allows.
+const companionIds = (req) => COMPANIONS.COLLECTIONS.map((c) => c.id).filter((id) => req.deskTools && req.deskTools.has(`companions-${id}`));
+const companionAnswer = (res, work) => {
+  try { ok(res, work()); } catch (e) {
+    if (!(e instanceof companions.CompanionError)) throw e;
+    bad(res, e.status, e.message);
+  }
+};
+app.get('/api/companions/notes', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, ['bible', 'companions'])) return;
+  const id = String(req.query.c || '');
+  if (!companionIds(req).includes(id)) return bad(res, 403, 'Your school has not turned on that author.');
+  companionAnswer(res, () => companions.notes(id, req.query.r));
+}));
+app.get('/api/companions/book', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, ['bible', 'companions'])) return;
+  const id = String(req.query.c || '');
+  if (!companionIds(req).includes(id)) return bad(res, 403, 'Your school has not turned on that author.');
+  companionAnswer(res, () => companions.book(id, String(req.query.b || ''), req.query.n));
+}));
+app.get('/api/companions/search', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, ['bible', 'companions'])) return;
+  companionAnswer(res, () => companions.search(String(req.query.q || '').slice(0, 120), companionIds(req)));
 }));
 
 app.get('/api/bible/about', wrap(async (req, res) => {
