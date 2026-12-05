@@ -3025,15 +3025,20 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-size { font: 700 .85rem/1 var(--body); }
 .bib-books span, .bib-blb span, .bib-maps span, .bib-vid span { display: inline-flex; }
 .bib-out { flex-wrap: wrap; }
-.bib .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
-/* On the dark ground the paper-coloured buttons read as black and shout over
-   the passage. There they take the palette's primary colour, darkened
-   (--accent-dark), so they follow whatever theme the teacher has chosen.
+/* A switched-on button (Verse numbers, Headings, Companion reading…) was ink,
+   i.e. black, and shouted over the passage. It takes the palette's primary
+   colour, darkened (--accent-dark), so it follows the teacher's theme. */
+.bib .btn[aria-pressed="true"] { background: var(--accent-dark); border-color: var(--accent-dark); color: var(--on-accent); }
+/* On the dark ground the paper-coloured buttons read as black too, so there
+   every button takes --accent-dark, and a switched-on one the brighter
+   primary with a ring, to stay tellable from the rest.
    Written twice for the same reason as the dark ground itself. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) :is(.bib-bar, .bib-tools) .btn:not([aria-pressed="true"]) { background: var(--accent-dark); color: var(--on-accent); }
+  :root:not([data-theme="light"]) .bib .btn[aria-pressed="true"] { background: var(--p2); border-color: var(--p2); box-shadow: 0 0 0 2px var(--ink); }
 }
 :root[data-theme="dark"] :is(.bib-bar, .bib-tools) .btn:not([aria-pressed="true"]) { background: var(--accent-dark); color: var(--on-accent); }
+:root[data-theme="dark"] .bib .btn[aria-pressed="true"] { background: var(--p2); border-color: var(--p2); box-shadow: 0 0 0 2px var(--ink); }
 .bib-pen { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; margin: 0 1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
 .bib-pen[aria-pressed="true"], .bib-erase[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .bib-erase[aria-pressed="true"] { background: var(--desk); color: var(--ink); }
