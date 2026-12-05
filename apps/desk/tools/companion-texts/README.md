@@ -15,11 +15,24 @@ Sources (all public domain; downloaded 2026-12-05):
 | bunyan PILG | CCEL 1853 *Pilgrim's Progress* text (`pilgrim.txt`, editor's notes stripped) |
 | bunyan GRACE, HOLY | Project Gutenberg 654 and 395 (`grace.txt`, `holy_war_pg.txt`) |
 
-Not converted: *Abide in Christ* (the only copy is rough OCR: it stays a link),
-Ellen G. White and the Adventist Pioneer Library (EGW Writings' terms: links only).
+| egw PP, GC, Ed; andrews HSFD | Project Gutenberg 79498, 25833, 62102, 68714 |
+| egw DA, AA, SC, COL, MH; smith DAR; waggoner CHR | Internet Archive `_djvu.txt` of desireofages013385mbp, actsofapostlesin00whitrich, stepstochrist00whit_1, christsobjectles00whit_0, ministryofhealin01whit, danielrevelation00smit_3, christ-and-his-righteousness-1893-echo-publishing |
+
+Not converted: *Abide in Christ* (the only copy is rough OCR: it stays a link)
+and *Thoughts From the Mount of Blessing* (no downloadable early printing).
+Nothing is taken from EGW Writings.
+
+`egw.py` splits the White and pioneer books on their printed chapter headings
+(or "CHAPTER TEN" lines, or Smith's "Verse 1." notes), in the order of the
+desk's chapter lists, cleans the scans (page numbers, running heads, captions,
+broken hyphens) and stops before appendices and indexes. Write its output
+into texts/ with the `based` labels from companion-books.js (see the git log
+of 2026-12-05 for the one-off node snippet), and check that every chapter
+count matches: the tests do.
 
 ```
 python3 -I books.py <work>/dl <work>/books-out
+python3 -I egw.py <work>/dl2 <titles.json> <work>/egw-out
 node build.js <work> <path to apps/desk>
 ```
 

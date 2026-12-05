@@ -17,11 +17,11 @@
 // Where a note is plainly a misprint, the fix is in `fixed` with the reason,
 // and the printed text is kept beside it.
 //
-// No text of the books is kept here. The White Estate's EGW Writings site and
-// apps are the official edition, and its copyright notice does not allow
-// republishing what it serves; chapters open there, where the White Estate's
-// own audio plays too. Reading in the card would need EGW Writings API access
-// (an application registered by the school) — see README, "Companion books".
+// The links open the White Estate's EGW Writings (its official edition, with
+// its own audio). The text read in the card is NOT taken from EGW Writings,
+// whose terms do not allow copying what it serves: it is the public-domain
+// first printings (or early ones) from Project Gutenberg and the Internet
+// Archive (`TEXT_FROM`), kept in texts/ — see README, "Companion books".
 //
 // Loaded as a plain script in the browser (window.DeskCompanions) and with
 // require() on the server and in the tests.
@@ -740,12 +740,32 @@
 
   // Books whose public-domain text is kept on the desk (texts/), to read in
   // the Bible card and to search. The commentaries (perChapter) are kept too.
-  const LOCAL = new Set(['PILG', 'GRACE', 'HOLY', 'MORN', 'PRAYER', 'HUMBLE']);
+  // TEXT_FROM says which printing the kept text is, and where it came from.
+  const TEXT_FROM = {
+    PILG: 'the 1853 text, from CCEL',
+    GRACE: 'Project Gutenberg’s text',
+    HOLY: 'the 1907 edition, from Project Gutenberg',
+    MORN: 'Project Gutenberg’s text',
+    PRAYER: 'Project Gutenberg’s text',
+    HUMBLE: 'Project Gutenberg’s text',
+    PP: 'a 1913 printing, from Project Gutenberg',
+    GC: 'the 1911 edition, from Project Gutenberg (four chapters carry the names they had in 1911)',
+    Ed: 'the 1903 first edition, from Project Gutenberg',
+    DA: 'the 1898 first edition, scanned (Internet Archive): a few scanning slips remain',
+    AA: 'the 1911 first edition, scanned (Internet Archive): a few scanning slips remain',
+    SC: 'a 1908 printing, scanned (Internet Archive): a few scanning slips remain',
+    COL: 'the 1900 first edition, scanned (Internet Archive): a few scanning slips remain',
+    MH: 'a 1909 printing, scanned (Internet Archive): a few scanning slips remain',
+    DAR: 'the 1897 edition, scanned (Internet Archive): a few scanning slips remain',
+    HSFD: 'the 1873 first edition, from Project Gutenberg (its footnotes are not included)',
+    CHR: 'an 1893 printing (Echo Publishing), scanned (Internet Archive): a few scanning slips remain',
+  };
+  const LOCAL = new Set(Object.keys(TEXT_FROM));
 
   const books = [];
   for (const col of COLLECTIONS) {
     for (const [code, id, title, year, note, chs, url, about] of col.books) {
-      const book = { collection: col, code, id, title, year, note: note || '', url: url || '', about: about || '', local: LOCAL.has(code), chapters: [] };
+      const book = { collection: col, code, id, title, year, note: note || '', url: url || '', about: about || '', local: LOCAL.has(code), textFrom: TEXT_FROM[code] || '', chapters: [] };
       for (const [n, ctitle, para, printed] of chs) {
         const fix = FIXES[`${code} ${n}`];
         const based = fix ? fix.based : printed || '';
@@ -815,7 +835,7 @@
   /** "John 4:1–42; Matthew 2" — a chapter's ranges as the Bible widget labels them. */
   const basedLabel = (ch) => ch.ranges.map((r) => B.label(r)).join('; ');
 
-  const api = { COLLECTIONS, FIXES, LOCAL, books, readBased, readable, parallels, coversBook, chapterLabel, authorLabel, readUrl, basedLabel, allowedFrom };
+  const api = { COLLECTIONS, FIXES, LOCAL, TEXT_FROM, books, readBased, readable, parallels, coversBook, chapterLabel, authorLabel, readUrl, basedLabel, allowedFrom };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeskCompanions = api;
 }(typeof window !== 'undefined' ? window : this));

@@ -632,7 +632,9 @@
         Desk.api.companionBook(col.id, s.read.b, s.read.n).then((d) => {
           if (seq !== readSeq) return;
           Desk.clear(body);
-          body.append(el('h3.bib-comp-title', { text: d.chapter.title }), el('p.bib-comp-src', { text: d.title }));
+          const meta = C().books.find((b) => b.collection === col && b.code === d.code);
+          body.append(el('h3.bib-comp-title', { text: d.chapter.title }),
+            el('p.bib-comp-src', { text: `${d.title}${meta && meta.textFrom ? ` · Text: ${meta.textFrom}.` : ''}` }));
           body.append(...paras(d.chapter.text));
           const to = (n, label) => (n >= 0 && n < d.of ? el('button.btn.btn--small', { onclick: () => openRead({ c: col.id, b: d.code, n }) }, label) : null);
           nav.append(...[to(d.n - 1, '← Before'),
@@ -684,7 +686,7 @@
         if (!companionsOn || !s.companions) return;
         const box = el('aside.bib-comp', { 'aria-label': 'Companion reading, not Scripture' }, notScripture());
         if (comps.status === 'rejected') box.append(el('p.bib-error', { text: comps.reason && comps.reason.message ? comps.reason.message : 'The search did not work just now.' }));
-        else if (!comps.value || !comps.value.results.length) box.append(el('p.bib-comp-none', { text: `Nothing in the companion books has “${q}”. (Ellen G. White and the early Adventist books are not searched here: their text stays on EGW Writings.)` }));
+        else if (!comps.value || !comps.value.results.length) box.append(el('p.bib-comp-none', { text: `Nothing in the companion books has “${q}”.` }));
         else {
           for (const g of comps.value.results) {
             const col = colOf(g.collection);
@@ -700,7 +702,6 @@
               list,
             ]));
           }
-          box.append(el('p.bib-comp-none', { text: 'Ellen G. White and the early Adventist books are not searched here: their text stays on EGW Writings.' }));
         }
         reader.append(box);
       }

@@ -3001,7 +3001,7 @@ describe('companion books kept on the desk (read and searched in the Bible card)
       assert(one.chapter.text.length > 500, `${b.code} chapter 1`);
     }
     throws(() => comp.book('bunyan', 'PILG', 999), /no such chapter/);
-    throws(() => comp.book('egw', 'DA'), /not kept/);
+    throws(() => comp.book('egw', 'MB'), /not kept/);
     throws(() => comp.book('../x', 'PILG'), /not kept/);
   });
 
@@ -3025,12 +3025,33 @@ describe('companion books kept on the desk (read and searched in the Bible card)
     throws(() => comp.search(' ', ['clarke']), /Type a word/);
   });
 
-  it('a readable item is a kept commentary or a kept book, never Ellen G. White', () => {
+  it('a readable item is a kept commentary or a kept book; Mount of Blessing stays a link', () => {
     const B = require('../public/js/bible-books');
     const ref = B.parse('John 3').refs[0];
     const all = C.parallels(ref, 1, C.COLLECTIONS.map((c) => c.id));
-    assert(all.some((ch) => ch.book.collection.id === 'egw' && !C.readable(ch)), 'EGW stays a link');
+    assert(all.some((ch) => ch.book.code === 'DA' && C.readable(ch)), 'The Desire of Ages reads here');
     assert(all.some((ch) => ch.book.collection.id === 'clarke' && C.readable(ch)), 'Clarke reads here');
+    const mb = C.books.find((b) => b.code === 'MB');
+    assert(!mb.local && mb.chapters.every((ch) => !C.readable(ch)), 'no public-domain copy of MB: a link');
+  });
+
+  it('every kept book says which printing its text is, and none of it comes from EGW Writings', () => {
+    for (const b of C.books.filter((x) => x.local)) {
+      assert(b.textFrom && !/EGW Writings/i.test(b.textFrom), b.code);
+      if (b.collection.id === 'egw' || ['smith', 'andrews', 'waggoner'].includes(b.collection.id)) {
+        const d = comp.book(b.collection.id, b.code);
+        equal(d.chapters.length, b.chapters.length, `${b.code} chapters line up with the list`);
+        assert(d.chapters.every((ch, i) => comp.book(b.collection.id, b.code, i).chapter.text.length > 1000), `${b.code}: no empty chapter`);
+      }
+    }
+  });
+
+  it('the kept Desire of Ages chapter is the one the passage link names', () => {
+    const B = require('../public/js/bible-books');
+    const ch = C.parallels(B.parse('John 4:1-42').refs[0], 1, ['egw']).find((x) => x.book.code === 'DA');
+    const n = ch.book.chapters.indexOf(ch);
+    const d = comp.book('egw', 'DA', n);
+    assert(/Samaria|Sychar|Jacob/.test(d.chapter.text), d.chapter.title);
   });
 
   it('the Bible card keeps an open companion reading, and drops a bad one', () => {
