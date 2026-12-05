@@ -55,7 +55,7 @@ This is not legal advice. Re-read the clause before acting on an item, because t
 - [ ] **What:** API. Desk Bible widget (NIV etc.), Lectern. Atlas deliberately does not use it (one free application per person).
 - **Terms:** Starter is free and "Noncommercial use"; its agreement says "I will have no ads, revenue, paid-subscriptions, or in-app purchases". Commercial is "as part of a product or service that is monetized" and needs a Pro Commercial plan, licensed per Bible; prices shown were $25/month and $50/month, unclear which applies; prepaid, non-refundable. Starter also requires a visible link to api.bible and FUMS usage reporting. <https://api.bible/terms-and-conditions>, <https://api.bible/>
 - **Change:** pay for the commercial plan, one licence per copyrighted Bible (NIV is Biblica's). Ask support@api.bible for a real quote.
-- **Already a gap today (free version):** the Desk's live API.Bible text has no api.bible link and no FUMS reporting (found by the bible-av-research session; the desk-bible-media session is working on it).
+- **Free version:** the api.bible citation and FUMS reporting were missing from the Desk; added in 159a3c4 (2026-12-04).
 - **Sure?:** read 2026-12-04 (price table unclear).
 
 ### bible-api.com (KJV, WEB)
@@ -64,7 +64,7 @@ This is not legal advice. Re-read the clause before acting on an item, because t
 - **Change:** replace. KJV and WEB are public domain, so serve them from our own copy (e.g. eBible.org files). Nothing to pay.
 - **Sure?:** read 2026-12-04.
 
-### Bible audio sources researched, not yet built
+### Bible audio and video (ESV and WEB audio and BibleProject videos built in 159a3c4 and on for students in c787d5a; the rest researched only)
 - [ ] **ESV audio** (`api.esv.org/v3/passage/audio`): same ESV conditions as above. Sure?: inferred from the ESV terms (the audio page has none of its own).
 - [ ] **BSB audio**: public domain per Berean (<https://berean.bible/terms.htm>). Through API.Bible it carries API.Bible's terms; self-hosted it costs nothing. Sure?: read by bible-av-research 2026-12-04.
 - [ ] **WEB audio (eBible.org)**: public domain, "free to download, copy, mirror". <https://ebible.org/webaudio/>. Change: nothing. Sure?: read by bible-av-research.
