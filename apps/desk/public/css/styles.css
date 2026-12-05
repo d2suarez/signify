@@ -3023,7 +3023,8 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-tbtn[disabled] { opacity: .35; cursor: default; }
 .bib-prev svg { transform: rotate(180deg); }
 .bib-size { font: 700 .85rem/1 var(--body); }
-.bib-books span, .bib-blb span, .bib-maps span { display: inline-flex; }
+.bib-books span, .bib-blb span, .bib-maps span, .bib-vid span { display: inline-flex; }
+.bib-out { flex-wrap: wrap; }
 .bib .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 /* On the dark ground the paper-coloured buttons read as black and shout over
    the passage. There they take the palette's primary colour, darkened
@@ -3101,12 +3102,10 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-listen[aria-pressed="true"] { border-color: currentColor; }
 .bib-audio { margin: .2em 0 .8em; display: grid; gap: .35em; }
 .bib-audio audio { width: 100%; max-width: 32rem; }
-.bib-audio-nav, .bib-video-list { display: flex; flex-wrap: wrap; gap: .4em; }
+.bib-audio-nav { display: flex; flex-wrap: wrap; gap: .4em; }
 .bib-audio p, .bib-video-credit { margin: 0; font-size: max(.62em, .68rem); opacity: .75; }
-.bib-audio a, .bib-video a { color: inherit; }
-.bib-video { margin: 1.2em auto 0; max-width: 40rem; display: grid; gap: .5em; font-size: max(.75em, .78rem); }
-.bib-video-head { margin: 0; font-size: 1em; }
-.bib-video-stage { display: grid; gap: .4em; justify-items: start; }
+.bib-audio a, .bib-video-credit a { color: inherit; }
+.bib-video-stage { max-width: 40rem; margin: 0 auto .9em; display: grid; gap: .4em; justify-items: start; }
 .bib-video-frame { width: 100%; min-width: 200px; min-height: 200px; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
 
 /* Reading mode: just the words, big, with the controls kept to a strip.

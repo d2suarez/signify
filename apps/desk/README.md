@@ -168,7 +168,8 @@ a chapter at a time; its irregular file names are in `server/web-audio.json`
 
 **Book overview videos** are BibleProject's, from YouTube
 (`public/js/bible-videos.js`, ids checked against YouTube's oEmbed answer).
-The `youtube-nocookie.com` iframe is not on the page until Play, has nothing
+Their buttons sit in the card’s toolbar beside Blue Letter Bible, and the
+player opens at the top of the passage. The `youtube-nocookie.com` iframe is not on the page until one is pressed, has nothing
 laid over it, and sends only the desk's origin as Referer. Their terms: credit
 and a link to bibleproject.com, no editing or re-hosting, nothing paid.
 

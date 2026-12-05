@@ -190,6 +190,7 @@
       const companionsOn = companionIds.length > 0;
 
       let player = null;             // { key, node, audio } — the one recording open
+      let playing = null;            // the id of the overview video open
       const docs = [];               // document listeners to take down
       const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); docs.push(() => target.removeEventListener(type, fn, opts)); };
 
@@ -206,6 +207,8 @@
       const tools = el('div.bib-tools');
       const picker = el('div.bib-picker', { hidden: true });
       const reader = el('div.bib-read', { tabindex: '0' });
+      const stage = el('div.bib-video-stage', { hidden: true });
+      reader.append(stage);
       const comp = el('div.bib-compread', { hidden: true });
       const status = el('p.bib-status', { 'aria-live': 'polite' });
       const recent = el('div.bib-recent');
@@ -373,7 +376,7 @@
           }, 'Companion reading') : null,
         ].filter(Boolean));
 
-        const out = el('span.bib-group', {}, [
+        const out = el('span.bib-group.bib-out', {}, [
           span ? el('a.btn.btn--small.bib-blb', {
             href: B().blbUrl(span.first, abbrev()), target: '_blank', rel: 'noopener noreferrer',
             title: 'Open on Blue Letter Bible',
@@ -382,6 +385,7 @@
             href: B().mapsUrl(span.first), target: '_blank', rel: 'noopener noreferrer',
             title: `Show the places in ${B().label(span.first)} on Classroom Atlas`,
           }, [el('span', { svg: icon('external', 14) }), ' Maps']) : null,
+          ...overviews().map(videoButton),
           tbtn(isFull() ? 'collapse' : 'expand', isFull() ? 'Leave full screen (Esc)' : 'Read full screen', toggleFull),
         ].filter(Boolean));
 
@@ -451,6 +455,7 @@
         const empty = !s.query;
         const mode = picking || (empty && !s.read ? 'books' : null);
         picker.hidden = !mode;
+        if (picking || s.read) closeVideo();        // not left playing out of sight
         reader.hidden = !!picking || !!s.read;
         comp.hidden = !!picking || !s.read;
         if (!mode) return;
@@ -588,6 +593,7 @@
         const col = s.read && colOf(s.read.c);
         if (s.read && !col) { s.read = null; }
         comp.hidden = !!picking || !s.read;
+        if (picking || s.read) closeVideo();        // not left playing out of sight
         reader.hidden = !!picking || !!s.read;
         if (!s.read) return;
         const seq = ++readSeq;
@@ -701,7 +707,11 @@
 
       // ----- the reader -----
       function drawReader() {
-        Desk.clear(reader);
+        if (playing && !loading && !overviews().some((v) => v.id === playing)) closeVideo();
+        // The video's stage stays where it is while the page is redrawn under
+        // it: taking an iframe out and putting it back would start it again.
+        for (const n of [...reader.childNodes]) if (n !== stage) n.remove();
+        if (stage.parentNode !== reader) reader.prepend(stage);
         words = [];
         if (loading) { reader.append(el('p.bib-wait', { text: 'Looking it up…' })); return; }
         if (!s.query) return;
@@ -825,8 +835,6 @@
             ...[...links].map((href) => el('p', {}, [el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: href.replace(/^https:\/\/(www\.)?|\/$/g, '') })])),
           ]));
         }
-        const videos = videoBox();
-        if (videos) reader.append(videos);
         if (companionsOn && s.companions) reader.append(companionBox());
         paint();
       }
@@ -882,7 +890,7 @@
         const again = player && player.key === key;
         stopAudio();
         if (again) return;
-        closeVideos();
+        closeVideo();
         const node = el('div.bib-audio', {}, [el('p.bib-audio-say', { text: 'Getting the audio…' })]);
         const mine = { key, node, audio: null };
         player = mine;
@@ -928,43 +936,51 @@
       }
 
       // ----- BibleProject's overview videos -----
-      function closeVideos() {
-        for (const stage of reader.querySelectorAll('.bib-video-stage')) { Desk.clear(stage); stage.hidden = true; }
-      }
-
-      /** A box after the passages: nothing from YouTube until Play is pressed. */
-      function videoBox() {
-        if (!V() || !(versions && versions.media && versions.media.video)) return null;
-        const seen = new Set();
-        const list = [];
+      // Their buttons sit in the toolbar; the player opens at the top of the
+      // page. Nothing from YouTube is on it until one is pressed.
+      function overviews() {
+        if (!V() || !(versions && versions.media && versions.media.video)) return [];
+        const seen = new Map();
         for (const { ref, data } of shown) {
           if (!data) continue;
-          for (const v of V().forBook(ref.code, ref.c1, B().bookOf(ref).name)) {
-            if (!seen.has(v.id)) { seen.add(v.id); list.push(v); }
-          }
+          for (const v of V().forBook(ref.code, ref.c1, B().bookOf(ref).name)) if (!seen.has(v.id)) seen.set(v.id, v);
         }
-        if (!list.length) return null;
-        const stage = el('div.bib-video-stage', { hidden: true });
-        const play = (v) => {
-          stopAudio();
-          Desk.clear(stage);
-          stage.hidden = false;
-          Desk.append(stage, el('iframe.bib-video-frame', {
-            src: V().embedUrl(v.id),
-            title: `${v.label}, by BibleProject`,
-            allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
-            allowfullscreen: 'true',
-            // YouTube refuses a player that sends no Referer, and the desk's
-            // own policy sends none to other sites: this sends only its origin.
-            referrerpolicy: 'strict-origin',
-          }), el('button.btn.btn--small', { onclick: closeVideos }, 'Close video'));
-        };
-        return el('section.bib-video', { 'aria-label': 'Book overview videos by BibleProject' }, [
-          el('h4.bib-video-head', { text: 'Book overview video' }),
-          el('div.bib-video-list', {}, list.map((v) => el('button.btn.btn--small', { onclick: () => play(v), title: `Play ${v.label} from YouTube` }, [el('span', { svg: icon('play', 13) }), ` ${v.label}`]))),
-          stage,
-          el('p.bib-video-credit', {}, ['Videos by BibleProject · ', outside('https://bibleproject.com', 'bibleproject.com'), ' · played from YouTube, which may show ads or suggestions.']),
-        ]);
+        return [...seen.values()];
+      }
+
+      const videoButton = (v) => el('button.btn.btn--small.bib-vid', {
+        title: `${playing === v.id ? 'Close' : 'Play'} BibleProject’s ${v.label}`,
+        'aria-pressed': playing === v.id ? 'true' : 'false',
+        onclick: () => (playing === v.id ? closeVideo() : playVideo(v)),
+      }, [el('span', { svg: icon('play', 13) }), ` ${v.short}`]);
+
+      function playVideo(v) {
+        stopAudio();
+        if (picking || s.read) { picking = null; s.read = null; ctx.save(); drawPicker(); drawReader(); }
+        playing = v.id;
+        Desk.clear(stage);
+        stage.hidden = false;
+        Desk.append(stage, el('iframe.bib-video-frame', {
+          src: V().embedUrl(v.id),
+          title: `${v.label}, by BibleProject`,
+          allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+          allowfullscreen: 'true',
+          // YouTube refuses a player that sends no Referer, and the desk's
+          // own policy sends none to other sites: this sends only its origin.
+          referrerpolicy: 'strict-origin',
+        }),
+        el('p.bib-video-credit', {}, [`${v.label} · Video by BibleProject · `, outside('https://bibleproject.com', 'bibleproject.com'), ' · played from YouTube, which may show ads or suggestions.']),
+        el('button.btn.btn--small', { onclick: closeVideo }, 'Close video'));
+        drawTools();
+        reader.scrollTop = 0;
+      }
+
+      function closeVideo() {
+        if (!playing) return;
+        playing = null;
+        Desk.clear(stage);
+        stage.hidden = true;
+        drawTools();
       }
 
       /**

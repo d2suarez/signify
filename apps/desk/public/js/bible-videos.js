@@ -80,12 +80,18 @@
   // Books BibleProject covers together with a neighbour.
   const SHARED = { '2KI': '1KI', '2CH': '1CH', 'NEH': 'EZR', '2JN': '1JN', '3JN': '1JN' };
 
-  /** The overviews for a book, the part with this chapter first: [{ id, label }]. */
+  /** The overviews for a book, the part with this chapter first: [{ id, label, short }]. */
   function forBook(code, chapter, bookName) {
     const entry = TABLE[SHARED[code] || code];
     if (!entry) return [];
     const name = entry.name || bookName;
-    const list = entry.ids.map((id, i) => ({ id, label: entry.ids.length > 1 ? `${name} overview, part ${i + 1}` : `${name} overview` }));
+    // `short` is what fits on a toolbar button.
+    const two = entry.ids.length > 1;
+    const list = entry.ids.map((id, i) => ({
+      id,
+      label: two ? `${name} overview, part ${i + 1}` : `${name} overview`,
+      short: two ? `${name} video ${i + 1}` : `${name} video`,
+    }));
     // In a shared video the second book's chapters are not the first's.
     if (entry.at && chapter > entry.at) list.reverse();
     return list;

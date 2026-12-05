@@ -3329,6 +3329,8 @@ describe('Bible text from the server', () => {
     equal(Vids.forBook('JHN', 3, 'John')[0].label, 'John overview, part 1');
     equal(Vids.forBook('JHN', 14, 'John')[0].label, 'John overview, part 2');
     equal(Vids.forBook('2KI', 20, '2 Kings')[0].label, '1–2 Kings overview');
+    equal(Vids.forBook('JHN', 3, 'John').map((v) => v.short), ['John video 1', 'John video 2']);
+    equal(Vids.forBook('RUT', 1, 'Ruth')[0].short, 'Ruth video');
     assert(Vids.embedUrl('GQI72THyO5I').startsWith('https://www.youtube-nocookie.com/embed/GQI72THyO5I?'));
   });
 
