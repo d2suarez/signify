@@ -34,6 +34,7 @@ Use `--project/--environment/--service` if the folder is not linked. Never touch
 **Sabbath:** no deploys from Friday sunset to Saturday sunset, and none in school hours (deploy evenings and weekends).
 
 ## Rules across apps
+- **`PAID-PLAN.md`** lists every outside API, data set, font, sound, model and library whose terms would matter if Signify were ever sold. Whenever any app (in this repo or not) gains a new one, add it there: what it is, a short quote of its commercial terms with a link, what a paid version would need, and how sure you are.
 - `signify-auth.js` is one file copied into id (`client/`), desk, boards and helpdesk. It was identical in all three at the move (and equals `packages/auth`). Never fork it in one app; fix it in all, then in `packages/auth`.
 - The old repos (`signify-id`, `teachers-desk`, `classroom-whiteboard`) are left as they were. Do not delete them; Desmond archives them read-only after a week of normal use. New work goes here.
 
