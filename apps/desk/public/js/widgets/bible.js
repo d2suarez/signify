@@ -9,6 +9,10 @@
 // Atlas's gazetteer and rules) links to that place on the atlas, with the
 // passage mapped around it.
 //
+// The ESV and the World English Bible can be listened to as well, and each
+// book on screen offers BibleProject's overview video (js/bible-videos.js).
+// Neither contacts anybody until Listen or Play is pressed.
+//
 // Signed-in only: the text comes through this desk's server (server/bible.js),
 // which holds the ESV and API.Bible keys so no classroom browser ever does.
 //
@@ -28,6 +32,7 @@
   const { el, icon, toast } = Desk;
   const B = () => window.DeskBible;
   const C = () => window.DeskCompanions;
+  const V = () => window.DeskBibleVideos;
   const T = () => window.DeskBibleText;            // public/js/bible-text.js, shared with Classroom Atlas
   // public/js/bible-places.js, made from the atlas's gazetteer. A top-level
   // const there, so it is a global name but not on window.
@@ -171,6 +176,7 @@
       // text, never highlighted, always labelled as not Scripture.
       const companionsOn = !!(C() && ctx.me && Array.isArray(ctx.me.tools) && ctx.me.tools.includes('companions'));
 
+      let player = null;             // { key, node, audio } — the one recording open
       const docs = [];               // document listeners to take down
       const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); docs.push(() => target.removeEventListener(type, fn, opts)); };
 
@@ -261,7 +267,9 @@
         const version = s.version;
         // The ESV may not be kept: only the passages on screen stay in memory.
         const wanted = new Set(refs.map((r) => `${version}|${B().toId(r)}`));
-        for (const k of [...passages.keys()]) if (k.startsWith('esv|') && !wanted.has(k)) passages.delete(k);
+        // API.Bible's text is let go too, so that coming back to it asks the
+        // server again and the view is reported (server/bible.js).
+        for (const k of [...passages.keys()]) if (/^(esv|ab-)/.test(k) && !wanted.has(k)) passages.delete(k);
         const got = await Promise.all(refs.map((ref) => fetchPassage(version, B().toId(ref))
           .then((data) => ({ ref, data }), (e) => ({ ref, error: e.message || 'Could not load that passage.' }))));
         if (mine !== loadSeq) return;
@@ -463,6 +471,8 @@
         if (!s.query) return;
         if (!shown.length) return;
 
+        const cites = new Map();     // translation id -> its citation, for API.Bible
+        let heard = false;
         const copyrights = new Set();
         const links = new Set();
         // Crossway's page limit: no more than 500 ESV verses, or half of any
@@ -472,10 +482,17 @@
         for (const { ref, data, error } of shown) {
           const book = B().bookOf(ref);
           const section = el('section.bib-pass');
+          const audioKey = data && canHear(data.version.id) ? `${data.version.id}|${B().toId(ref)}` : null;
           section.append(el('header.bib-pass-head', {}, [
             el('h3.bib-ref', { text: B().label(ref) }),
             el('span.bib-ver-tag', { text: data ? data.version.abbrev : abbrev() }),
-          ]));
+            audioKey ? el('button.btn.btn--small.bib-listen', {
+              title: `Listen to ${B().label(ref)}`,
+              'aria-pressed': player && player.key === audioKey ? 'true' : 'false',
+              onclick: (e) => listen(audioKey, data.version.id, ref, e.currentTarget),
+            }, [el('span', { svg: icon('play', 13) }), ' Listen']) : null,
+          ].filter(Boolean)));
+          if (audioKey && player && player.key === audioKey && !heard) { section.append(player.node); heard = true; }
           if (error) {
             section.append(el('p.bib-error', { text: error }));
             reader.append(section);
@@ -560,16 +577,157 @@
           section.append(body);
           reader.append(section);
           if (data.copyright) copyrights.add(data.copyright);
-          if (data.link) links.add(data.link);
+          if (data.cite) cites.set(data.version.id, data);
+          else if (data.link) links.add(data.link);
         }
-        if (copyrights.size || links.size) {
+        if (player && !heard) stopAudio();
+        if (copyrights.size || links.size || cites.size) {
           reader.append(el('footer.bib-copy', {}, [
             ...[...copyrights].map((t) => el('p', { text: t })),
+            ...[...cites].map(([id, data]) => citation(id, data)),
             ...[...links].map((href) => el('p', {}, [el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: href.replace(/^https:\/\/(www\.)?|\/$/g, '') })])),
           ]));
         }
+        const videos = videoBox();
+        if (videos) reader.append(videos);
         if (companionsOn && s.companions) reader.append(companionBox());
         paint();
+      }
+
+      // ----- API.Bible's citation -----
+      function citation(id, data) {
+        const more = el('div.bib-about', { hidden: true });
+        const button = el('button.bib-about-btn', {
+          'aria-expanded': 'false',
+          onclick: async () => {
+            more.hidden = !more.hidden;
+            button.setAttribute('aria-expanded', more.hidden ? 'false' : 'true');
+            if (more.hidden || more.childNodes.length) return;
+            more.append(el('p', { text: 'Looking it up…' }));
+            try {
+              const a = await Desk.api.bibleAbout(id);
+              Desk.clear(more);
+              Desk.append(more, ...[
+                el('p', { text: `${a.name} (${a.abbrev})` }),
+                el('p', { text: a.copyright }),
+                ...String(a.info || '').split('\n').filter(Boolean).map((t) => el('p', { text: t })),
+                ...(a.links || []).map((href) => el('p', {}, [outside(href, href.replace(/^https?:\/\/(www\.)?|\/$/g, ''))])),
+              ]);
+            } catch (e) {
+              Desk.clear(more);
+              more.append(el('p', { text: e.message || 'Could not load the copyright information.' }));
+            }
+          },
+        }, 'Copyright information');
+        return el('div.bib-cite', {}, [
+          el('p', {}, [`${data.cite}: `, outside(data.link, 'api.bible'), ' · ', button]),
+          more,
+        ]);
+      }
+
+      const outside = (href, text) => el('a', { href, target: '_blank', rel: 'noopener noreferrer', text });
+
+      // ----- listening -----
+      // One recording at a time. The address is asked for when Listen is
+      // pressed and lives only in the player; nothing is kept.
+      const canHear = (id) => !!(versions && versions.media && versions.media.audio
+        && versions.versions.some((v) => v.id === id && v.audio));
+
+      function stopAudio() {
+        if (!player) return;
+        if (player.audio) { player.audio.pause(); player.audio.removeAttribute('src'); player.audio.load(); }
+        player.node.remove();
+        player = null;
+        for (const b of reader.querySelectorAll('.bib-listen')) b.setAttribute('aria-pressed', 'false');
+      }
+
+      async function listen(key, version, ref, button) {
+        const again = player && player.key === key;
+        stopAudio();
+        if (again) return;
+        closeVideos();
+        const node = el('div.bib-audio', {}, [el('p.bib-audio-say', { text: 'Getting the audio…' })]);
+        const mine = { key, node, audio: null };
+        player = mine;
+        button.setAttribute('aria-pressed', 'true');
+        button.closest('.bib-pass-head').after(node);
+        let got;
+        try { got = await Desk.api.bibleAudio(version, B().toId(ref)); }
+        catch (e) {
+          if (player !== mine) return;
+          Desk.clear(node);
+          node.append(el('p.bib-error', { text: e.message || 'Could not get the audio.' }));
+          return;
+        }
+        if (player !== mine) return;
+        let at = 0;
+        const audio = el('audio.bib-player', { controls: true, preload: 'auto', 'aria-label': `Audio of ${B().label(ref)}` });
+        const say = el('p.bib-audio-say', { 'aria-live': 'polite' });
+        const several = got.tracks.length > 1;
+        const prev = el('button.btn.btn--small', { onclick: () => track(at - 1) }, '← Previous');
+        const next = el('button.btn.btn--small', { onclick: () => track(at + 1) }, 'Next →');
+        function track(i) {
+          if (i < 0 || i >= got.tracks.length) return;
+          at = i;
+          audio.src = got.tracks[i].url;
+          say.textContent = [several ? `${got.tracks[i].label} (${i + 1} of ${got.tracks.length})` : '', got.note].filter(Boolean).join(' · ');
+          prev.disabled = i === 0;
+          next.disabled = i === got.tracks.length - 1;
+          audio.play().catch(() => { /* the browser wants its own Play pressed */ });
+        }
+        audio.addEventListener('ended', () => track(at + 1));
+        audio.addEventListener('error', () => { if (audio.getAttribute('src')) say.textContent = 'The audio could not be played. A school filter may be blocking it.'; });
+        // Another card's recording stops when this one starts.
+        audio.addEventListener('play', () => { for (const other of document.querySelectorAll('audio.bib-player')) if (other !== audio) other.pause(); });
+        mine.audio = audio;
+        Desk.clear(node);
+        Desk.append(node, ...[
+          audio,
+          several ? el('div.bib-audio-nav', {}, [prev, next]) : null,
+          say,
+          el('p.bib-audio-credit', {}, [`${got.credit} · `, outside(got.link, got.link.replace(/^https:\/\/(www\.)?|\/.*$/g, ''))]),
+        ].filter(Boolean));
+        track(0);
+      }
+
+      // ----- BibleProject's overview videos -----
+      function closeVideos() {
+        for (const stage of reader.querySelectorAll('.bib-video-stage')) { Desk.clear(stage); stage.hidden = true; }
+      }
+
+      /** A box after the passages: nothing from YouTube until Play is pressed. */
+      function videoBox() {
+        if (!V() || !(versions && versions.media && versions.media.video)) return null;
+        const seen = new Set();
+        const list = [];
+        for (const { ref, data } of shown) {
+          if (!data) continue;
+          for (const v of V().forBook(ref.code, ref.c1, B().bookOf(ref).name)) {
+            if (!seen.has(v.id)) { seen.add(v.id); list.push(v); }
+          }
+        }
+        if (!list.length) return null;
+        const stage = el('div.bib-video-stage', { hidden: true });
+        const play = (v) => {
+          stopAudio();
+          Desk.clear(stage);
+          stage.hidden = false;
+          Desk.append(stage, el('iframe.bib-video-frame', {
+            src: V().embedUrl(v.id),
+            title: `${v.label}, by BibleProject`,
+            allow: 'autoplay; encrypted-media; picture-in-picture; fullscreen',
+            allowfullscreen: 'true',
+            // YouTube refuses a player that sends no Referer, and the desk's
+            // own policy sends none to other sites: this sends only its origin.
+            referrerpolicy: 'strict-origin',
+          }), el('button.btn.btn--small', { onclick: closeVideos }, 'Close video'));
+        };
+        return el('section.bib-video', { 'aria-label': 'Book overview videos by BibleProject' }, [
+          el('h4.bib-video-head', { text: 'Book overview video' }),
+          el('div.bib-video-list', {}, list.map((v) => el('button.btn.btn--small', { onclick: () => play(v), title: `Play ${v.label} from YouTube` }, [el('span', { svg: icon('play', 13) }), ` ${v.label}`]))),
+          stage,
+          el('p.bib-video-credit', {}, ['Videos by BibleProject · ', outside('https://bibleproject.com', 'bibleproject.com'), ' · played from YouTube, which may show ads or suggestions.']),
+        ]);
       }
 
       /**
@@ -718,7 +876,7 @@
       // ----- keys, in the big view -----
       if (ctx.expanded) {
         on(document, 'keydown', (e) => {
-          if (e.target && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+          if (e.target && /^(INPUT|SELECT|TEXTAREA|AUDIO)$/.test(e.target.tagName)) return;
           if (e.metaKey || e.ctrlKey || e.altKey) return;
           const span = chapterSpan();
           if (e.key === 'ArrowRight' && span) { const n = B().adjacent(span.last.code, span.last.c2, 1); if (n) { e.preventDefault(); openRef(n); } }
@@ -741,6 +899,7 @@
       return {
         destroy() {
           loadSeq += 1;
+          stopAudio();
           for (const off of docs) off();
           if (document.fullscreenElement === wrap) document.exitFullscreen().catch(() => {});
         },

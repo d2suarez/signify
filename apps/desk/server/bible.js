@@ -14,18 +14,46 @@
 // With neither key set it still works: bible-api.com serves the KJV and the
 // World English Bible with no key at all.
 //
+// Audio is never proxied, stored or logged: the answer is only the address
+// the browser's own player reads. The ESV's comes from Crossway, one passage
+// at a time; the World English Bible's is a public-domain reading on
+// eBible.org (server/web-audio.json holds its irregular file names, every one
+// checked on 2026-12-04).
+//
+// API.Bible's terms ask for usage reporting (FUMS): each time its text is
+// sent to a desk, from the cache or not, this server reports the view with
+// the browser's random device and session ids — nothing about who it is.
+//
 // Answers are either { kind: 'html', html } — the provider's own markup,
 // which the widget reads with DOMParser and rebuilds from text alone, never
 // inserting it — or { kind: 'verses', verses: [{ c, v, text }] }.
 // ===================================================================
 
+const { randomUUID } = require('crypto');
+
 const books = require('../public/js/bible-books');
+const WEB_AUDIO = require('./web-audio.json');
 
 const ESV_URL = 'https://api.esv.org/v3/passage/html/';
 // API.Bible moved to rest.api.bible in 2025 and kept the old host running.
 // Whichever answers first is remembered.
 const AB_HOSTS = ['https://rest.api.bible/v1/', 'https://api.scripture.api.bible/v1/'];
 const FREE_URL = 'https://bible-api.com/';
+const ESV_AUDIO_URL = 'https://api.esv.org/v3/passage/audio/';
+const ESV_AUDIO_HOST = 'audio.esv.org';
+const WEB_AUDIO_URL = 'https://ebible.org/eng-web/audio/';
+const FUMS_URL = 'https://fums.api.bible/f3';
+const AB_LINK = 'https://api.bible';
+const ESV_LINK = 'https://www.esv.org/';
+
+// Whether students get the audio and the YouTube videos. Off until the
+// owner says otherwise; the widget itself is already on for students.
+const STUDENT_MEDIA = { audio: false, video: false };
+const mediaFor = (role) => (role === 'student' ? { ...STUDENT_MEDIA } : { audio: true, video: true });
+
+// Which translations there is a recording of. Only the plain World English
+// Bible: the British and Updated editions word it differently.
+const hasAudio = (v) => v.source === 'esv' || v.abbrev === 'WEB';
 
 const FREE = [
   { id: 'kjv', abbrev: 'KJV', name: 'King James Version', source: 'free' },
@@ -54,8 +82,9 @@ class BibleError extends Error {
 // Swappable so the tests can answer for the services without the network.
 let fetcher = (...args) => fetch(...args);
 
-async function get(url, headers) {
+async function get(url, headers, options) {
   return fetcher(url, {
+    ...options,
     headers: { 'user-agent': "Teacher's Desk (desk.signify.one)", accept: 'application/json', ...headers },
     signal: AbortSignal.timeout(TIMEOUT),
   });
@@ -136,7 +165,7 @@ async function versions() {
   for (const f of FREE) if (!out.some((v) => v.abbrev === f.abbrev)) out.push(f);
   out.sort((a, b) => rank(a.abbrev) - rank(b.abbrev) || a.name.localeCompare(b.name));
   return {
-    versions: out.map(({ id, abbrev, name }) => ({ id, abbrev, name })),
+    versions: out.map((v) => ({ id: v.id, abbrev: v.abbrev, name: v.name, ...(hasAudio(v) ? { audio: true } : {}) })),
     default: out[0] ? out[0].id : 'kjv',
     keys: { esv: !!k.esv, apiBible: !!k.ab },
   };
@@ -156,26 +185,59 @@ function remember(key, value) {
   if (cache.size > MAX_CACHE) for (const k of [...cache.keys()].slice(0, 50)) cache.delete(k);
 }
 
-/** One passage, from whichever service carries that translation. */
-async function passage(versionId, refId) {
+// Crossway's terms: at most half a book in one request (one- and two-chapter
+// books excepted).
+function checkEsvSize(ref) {
+  const book = books.bookOf(ref);
+  if (book.chapters > 2 && ref.c2 - ref.c1 + 1 > Math.floor(book.chapters / 2)) {
+    throw new BibleError(`The ESV can be read at most half a book at a time — try fewer chapters of ${book.name}.`, 400);
+  }
+}
+
+async function lookUp(versionId, refId) {
   const ref = books.fromId(refId);
   if (!ref) throw new BibleError('That is not a passage the desk knows how to look up.', 400);
   const version = await findVersion(versionId);
   if (!version) throw new BibleError('That translation is not available on this desk.', 400);
+  return { ref, version };
+}
 
-  // Crossway's terms: at most half a book in one request (one- and
-  // two-chapter books excepted), and no stored copy of the text. The ESV is
+// ---------- API.Bible usage reporting (FUMS) ----------
+
+const ANON = /^[A-Za-z0-9-]{16,64}$/;
+const ownIds = { device: randomUUID(), session: randomUUID() };   // when a browser sends none
+
+/** Reports one view. Never holds up or fails the passage, and never logs the token. */
+function reportView(token, viewer = {}) {
+  const q = new URLSearchParams({
+    t: token,
+    dId: ANON.test(viewer.device || '') ? viewer.device : ownIds.device,
+    sId: ANON.test(viewer.session || '') ? viewer.session : ownIds.session,
+  });
+  Promise.resolve()
+    .then(() => get(`${FUMS_URL}?${q}`, { accept: '*/*' }))
+    .then((res) => { if (!res.ok) console.error(`desk: API.Bible usage report refused (${res.status})`); })
+    .catch((e) => console.error(`desk: API.Bible usage report failed (${e.name})`));
+}
+
+/** One passage, from whichever service carries that translation. */
+async function passage(versionId, refId, viewer) {
+  const { ref, version } = await lookUp(versionId, refId);
+
+  // Crossway's terms also forbid a stored copy of the text. The ESV is
   // therefore never cached here; the limits (5,000 a day, 60 a minute) are
   // far above what one desk uses.
   const esv = version.source === 'esv';
-  const book = books.bookOf(ref);
-  if (esv && book.chapters > 2 && ref.c2 - ref.c1 + 1 > Math.floor(book.chapters / 2)) {
-    throw new BibleError(`The ESV can be read at most half a book at a time — try fewer chapters of ${book.name}.`, 400);
-  }
+  if (esv) checkEsvSize(ref);
+
+  const answer = ({ fums, ...value }) => {
+    if (fums) reportView(fums, viewer);
+    return value;
+  };
 
   const key = `${version.id}|${books.toId(ref)}`;
   const hit = !esv && cache.get(key);
-  if (hit && Date.now() - hit.at < PASSAGE_MS) return hit.value;
+  if (hit && Date.now() - hit.at < PASSAGE_MS) return answer(hit.value);
 
   let value;
   if (version.source === 'esv') value = await fromEsv(ref);
@@ -183,6 +245,84 @@ async function passage(versionId, refId) {
   else value = await fromFree(version, ref);
   value = { ...value, label: books.label(ref), ref: books.toId(ref), version: { id: version.id, abbrev: version.abbrev } };
   if (!esv) remember(key, value);
+  return answer(value);
+}
+
+/**
+ * Where a passage can be heard: { tracks: [{ label, url }], note, credit,
+ * link }. Addresses only — the sound goes straight from the publisher to the
+ * browser.
+ */
+async function audio(versionId, refId) {
+  const { ref, version } = await lookUp(versionId, refId);
+  if (!hasAudio(version)) throw new BibleError(`There is no recording of the ${version.abbrev} on this desk.`, 400);
+  if (version.source === 'esv') {
+    checkEsvSize(ref);
+    return {
+      tracks: [{ label: books.label(ref), url: await esvAudioUrl(ref) }],
+      note: '',
+      credit: 'ESV® audio © Crossway. Used by permission. All rights reserved.',
+      link: ESV_LINK,
+    };
+  }
+  const book = books.bookOf(ref);
+  const files = WEB_AUDIO[book.code];
+  const tracks = [];
+  for (let c = ref.c1; c <= ref.c2; c++) {
+    tracks.push({ label: `${book.name} ${c}`, url: `${WEB_AUDIO_URL}${files.dir}/${files.files[c - 1]}` });
+  }
+  return {
+    tracks,
+    note: ref.v1 != null ? 'This recording reads the whole chapter.' : '',
+    credit: 'World English Bible read by Winfred W. Henson · Public domain · from eBible.org',
+    link: 'https://ebible.org/eng-web/audio/',
+  };
+}
+
+/** Crossway answers with a redirect to the MP3; only that address is passed on. */
+async function esvAudioUrl(ref) {
+  const q = new URLSearchParams({ q: books.toQuery(ref) });
+  let res;
+  try { res = await get(`${ESV_AUDIO_URL}?${q}`, { authorization: `Token ${keys().esv}`, accept: '*/*' }, { redirect: 'manual' }); }
+  catch { throw new BibleError('The ESV could not be reached just now.'); }
+  if (res.status === 401 || res.status === 403) {
+    console.error(`desk: ESV API refused the key (${res.status})`);
+    throw new BibleError('The ESV refused this desk’s key.');
+  }
+  if (res.status === 429) throw new BibleError('The ESV has had too many lookups this hour. Try again later.', 429);
+  let to = null;
+  if (res.status >= 300 && res.status < 400) {
+    try { to = new URL(res.headers.get('location')); } catch { /* handled below */ }
+  }
+  if (!to || to.protocol !== 'https:' || to.host !== ESV_AUDIO_HOST) throw new BibleError(`The ESV has no audio just now (it said ${res.status}).`);
+  return to.href;
+}
+
+const plain = (html) => String(html || '')
+  .replace(/<\/(p|h\d|li|div)>|<br\s*\/?>/gi, '\n').replace(/<[^>]*>/g, '')
+  .replace(/&nbsp;/g, ' ').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+  .split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n').slice(0, 4000);
+
+const aboutCache = new Map();
+
+/** The full copyright information API.Bible asks to be linked beside its text. */
+async function about(versionId) {
+  const version = await findVersion(versionId);
+  if (!version || version.source !== 'ab') throw new BibleError('There is no further copyright information for that translation.', 400);
+  const hit = aboutCache.get(version.id);
+  if (hit && Date.now() - hit.at < LIST_MS) return hit.value;
+  const res = await ab(`bibles/${encodeURIComponent(version.bibleId)}`);
+  if (!res.ok) throw new BibleError(`API.Bible said ${res.status}.`);
+  const d = (await res.json()).data || {};
+  const links = [...String(d.info || '').matchAll(/href="(https?:\/\/[^"\s]{4,200})"/g)].map((m) => m[1]);
+  const value = {
+    name: clean(d.nameLocal || d.name, 100),
+    abbrev: version.abbrev,
+    copyright: clean(d.copyright, 2000),
+    info: plain(d.info),
+    links: [...new Set(links)].slice(0, 6),
+  };
+  aboutCache.set(version.id, { at: Date.now(), value });
   return value;
 }
 
@@ -226,13 +366,13 @@ async function fromEsv(ref) {
     html: html.slice(0, 400000),
     copyright: 'Scripture quotations are from the ESV® Bible (The Holy Bible, English Standard Version®), © 2001 by Crossway, a publishing ministry of Good News Publishers. Used by permission. All rights reserved.',
     // Crossway asks for a link to esv.org on every page that shows the text.
-    link: 'https://www.esv.org/',
+    link: ESV_LINK,
   };
 }
 
 async function fromApiBible(version, ref) {
   const id = books.toId(ref);
-  const params = 'content-type=html&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=false';
+  const params = 'content-type=html&fums-version=3&include-notes=false&include-titles=true&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=false';
   let res = await ab(`bibles/${encodeURIComponent(version.bibleId)}/passages/${encodeURIComponent(id)}?${params}`);
   // A whole chapter sometimes answers only on the chapters endpoint.
   if (!res.ok && res.status !== 401 && ref.v1 == null && ref.c1 === ref.c2) {
@@ -248,10 +388,15 @@ async function fromApiBible(version, ref) {
   const body = await res.json();
   const html = String((body.data && body.data.content) || '').trim();
   if (!html) throw new BibleError(`${version.abbrev} has nothing at ${books.label(ref)}.`, 404);
+  const token = String((body.meta && body.meta.fumsToken) || '');
   return {
     kind: 'html',
     html: html.slice(0, 400000),
-    copyright: clean(body.data && body.data.copyright, 400) || version.name || '',
+    copyright: clean(body.data && body.data.copyright, 1000) || version.name || '',
+    // API.Bible's terms: a citation and a visible link to api.bible.
+    cite: `${version.abbrev} · ${version.name} · Bible text from API.Bible`,
+    link: AB_LINK,
+    fums: /^[\w.~+/=-]{8,2000}$/.test(token) ? token : '',
   };
 }
 
@@ -278,7 +423,7 @@ async function fromFree(version, ref) {
 }
 
 module.exports = {
-  versions, passage, BibleError,
-  _reset: () => { cache.clear(); abList = null; abHost = null; },
+  versions, passage, audio, about, mediaFor, BibleError, STUDENT_MEDIA,
+  _reset: () => { cache.clear(); aboutCache.clear(); abList = null; abHost = null; },
   _setFetch: (fn) => { fetcher = fn || ((...args) => fetch(...args)); },
 };

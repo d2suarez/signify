@@ -158,6 +158,27 @@ server) before any URL is built. Providers' HTML is read with DOMParser and
 rebuilt from text; it is never inserted. Highlights live in the card's
 state, per translation and verse by word position.
 
+**Listen** (ESV and the World English Bible). `GET /api/bible/audio` answers
+only with addresses, which the page's own player reads straight from the
+publisher; the server never fetches, stores or logs the sound. The ESV's is
+the redirect Crossway's audio endpoint gives (`audio.esv.org`, same half-a-book
+limit). The WEB's is Winfred W. Henson's public-domain reading on eBible.org,
+a chapter at a time; its irregular file names are in `server/web-audio.json`
+(all 1,189 checked on 2026-12-04). `media-src` in the CSP names those two hosts.
+
+**Book overview videos** are BibleProject's, from YouTube
+(`public/js/bible-videos.js`, ids checked against YouTube's oEmbed answer).
+The `youtube-nocookie.com` iframe is not on the page until Play, has nothing
+laid over it, and sends only the desk's origin as Referer. Their terms: credit
+and a link to bibleproject.com, no editing or re-hosting, nothing paid.
+
+**Students get neither yet**: `STUDENT_MEDIA` in `server/bible.js`.
+
+**API.Bible's terms.** Its translations carry a citation, a link to api.bible
+and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,
+cached or not, is reported to FUMS by the server, with two random ids the
+browser makes up (device and tab) and nothing about the person.
+
 ## Companion books
 
 `widgets/companions.js` (type `companions`, its own tool) +

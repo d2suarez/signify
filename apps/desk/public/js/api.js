@@ -7,6 +7,21 @@ window.Desk = window.Desk || {};
 (function (Desk) {
   'use strict';
 
+  // Random ids for API.Bible's usage reports (server/bible.js): one for this
+  // browser, one for this tab. They are made up here and say nothing about
+  // who is using it. Where storage is blocked they last as long as the page.
+  const made = {};
+  function randomId(store, key) {
+    try {
+      let id = window[store].getItem(key);
+      if (!id) { id = crypto.randomUUID(); window[store].setItem(key, id); }
+      return id;
+    } catch {
+      return made[key] || (made[key] = crypto.randomUUID ? crypto.randomUUID() : '');
+    }
+  }
+  const anonymousIds = () => `&d=${randomId('localStorage', 'desk-fums-device')}&s=${randomId('sessionStorage', 'desk-fums-session')}`;
+
   async function request(method, path, body, again) {
     const headers = body ? { 'content-type': 'application/json' } : {};
     // A desk opened from Schoology carries its session in a header, not a
@@ -141,7 +156,9 @@ window.Desk = window.Desk || {};
     deleteGrouping: (id) => request('DELETE', `/api/groupings/${encodeURIComponent(id)}`),
 
     bibleVersions: () => request('GET', '/api/bible/versions'),
-    biblePassage: (version, ref) => request('GET', `/api/bible/passage?v=${encodeURIComponent(version)}&r=${encodeURIComponent(ref)}`),
+    biblePassage: (version, ref) => request('GET', `/api/bible/passage?v=${encodeURIComponent(version)}&r=${encodeURIComponent(ref)}${anonymousIds()}`),
+    bibleAudio: (version, ref) => request('GET', `/api/bible/audio?v=${encodeURIComponent(version)}&r=${encodeURIComponent(ref)}`),
+    bibleAbout: (version) => request('GET', `/api/bible/about?v=${encodeURIComponent(version)}`),
 
     videoTitle: (id) => request('GET', `/api/video/${encodeURIComponent(id)}`),
 

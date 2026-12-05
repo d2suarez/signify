@@ -3005,6 +3005,8 @@ describe('Bible text from the server', () => {
       const p = await bibleSrv.passage(niv, 'JHN.3.16');
       equal(p.kind, 'html');
       equal(p.copyright, 'NIV® ©');
+      equal(p.link, 'https://api.bible', 'a visible link to api.bible, as its terms ask');
+      assert(/NIV · New International Version · Bible text from API\.Bible/.test(p.cite), p.cite);
       const last = seen[seen.length - 1];
       assert(last.u.startsWith('https://rest.api.bible/v1/bibles/78a9f6124f344018-01/passages/JHN.3.16?'), last.u);
       equal(last.key, 'ab-test-key');
@@ -3027,6 +3029,121 @@ describe('Bible text from the server', () => {
       await bibleSrv.passage('esv', '2JN.1');
       equal(asked, 4, 'half a book, and a one-chapter book, are fine');
     } finally { restore(); }
+  });
+
+  inTurn('reports every API.Bible view, cached or not, with random ids and nothing else', async () => {
+    process.env.ESV_API_KEY = ''; process.env.API_BIBLE_KEY = 'ab-test-key';
+    const fums = [];
+    let passagesAsked = 0;
+    mock(async (url) => {
+      const u = String(url);
+      if (u.startsWith('https://fums.api.bible/')) { fums.push(new URL(u)); return reply(200, {}); }
+      if (u.includes('/bibles?')) return reply(200, { data: [{ id: '78a9f6124f344018-01', abbreviationLocal: 'NIV', nameLocal: 'New International Version' }] });
+      passagesAsked += 1;
+      assert(u.includes('fums-version=3'), u);
+      return reply(200, { data: { content: '<p>For God</p>', copyright: 'NIV' }, meta: { fumsToken: 'tok.en+123/abc=' } });
+    });
+    try {
+      const viewer = { device: '11111111-2222-3333-4444-555555555555', session: 'someone@school.example' };
+      const first = await bibleSrv.passage('ab-78a9f6124f344018-01', 'JHN.3.16', viewer);
+      const second = await bibleSrv.passage('ab-78a9f6124f344018-01', 'JHN.3.16', viewer);
+      await new Promise((r) => setTimeout(r, 5));
+      equal(passagesAsked, 1, 'the second came from the cache');
+      equal(fums.length, 2, 'and was reported all the same');
+      assert(!('fums' in first) && !('fums' in second), 'the token stays on the server');
+      equal([...fums[1].searchParams.keys()], ['t', 'dId', 'sId']);
+      equal(fums[1].searchParams.get('t'), 'tok.en+123/abc=');
+      equal(fums[1].searchParams.get('dId'), viewer.device);
+      assert(!fums[1].href.includes('school'), 'anything that is not a random id is replaced');
+    } finally { restore(); }
+  });
+
+  inTurn('a failed usage report never costs anybody the passage', async () => {
+    process.env.ESV_API_KEY = ''; process.env.API_BIBLE_KEY = 'ab-test-key';
+    mock(async (url) => {
+      const u = String(url);
+      if (u.startsWith('https://fums.api.bible/')) throw new Error('down');
+      if (u.includes('/bibles?')) return reply(200, { data: [{ id: '78a9f6124f344018-01', abbreviationLocal: 'NIV', nameLocal: 'NIV' }] });
+      return reply(200, { data: { content: '<p>For God</p>' }, meta: { fumsToken: 'token-123456' } });
+    });
+    const err = console.error; const logged = []; console.error = (...a) => logged.push(a.join(' '));
+    try {
+      equal((await bibleSrv.passage('ab-78a9f6124f344018-01', 'JHN.3.16')).kind, 'html');
+      await new Promise((r) => setTimeout(r, 5));
+      equal(logged.length, 1);
+      assert(!logged[0].includes('token-123456'), logged[0]);
+    } finally { console.error = err; restore(); }
+  });
+
+  inTurn('hands back where the ESV audio is, and nothing but that address', async () => {
+    process.env.ESV_API_KEY = 'esv-test-key'; process.env.API_BIBLE_KEY = '';
+    let to = 'https://audio.esv.org/hw/John%203.mp3';
+    const seen = [];
+    mock(async (url, opts) => { seen.push({ url: String(url), opts }); return { ok: false, status: 302, headers: { get: () => to } }; });
+    const err = console.error; console.error = () => {};
+    try {
+      const a = await bibleSrv.audio('esv', 'JHN.3');
+      equal(a.tracks, [{ label: 'John 3', url: to }]);
+      equal(a.link, 'https://www.esv.org/');
+      assert(/Crossway/.test(a.credit));
+      equal(seen[0].url, 'https://api.esv.org/v3/passage/audio/?q=John+3');
+      equal(seen[0].opts.redirect, 'manual', 'the MP3 itself is never fetched here');
+      equal(seen[0].opts.headers.authorization, 'Token esv-test-key');
+      await bibleSrv.audio('esv', 'JHN.3');
+      equal(seen.length, 2, 'not stored');
+      for (const bad of ['https://evil.test/x.mp3', 'http://audio.esv.org/x.mp3', 'https://audio.esv.org.evil.test/x.mp3', null]) {
+        to = bad;
+        let status = 0;
+        try { await bibleSrv.audio('esv', 'JHN.3'); } catch (e) { status = e.status; }
+        equal(status, 502, `${bad} refused`);
+      }
+      const asked = seen.length;
+      for (const [v, r] of [['esv', 'PHP.1-PHP.3'], ['kjv', 'JHN.3'], ['esv', 'JHN.3;x']]) {
+        let status = 0;
+        try { await bibleSrv.audio(v, r); } catch (e) { status = e.status; }
+        equal(status, 400, `${v} ${r}`);
+      }
+      equal(seen.length, asked, 'refused before asking');
+    } finally { console.error = err; restore(); }
+  });
+
+  inTurn('offers the World English Bible recording a chapter at a time, from eBible.org', async () => {
+    process.env.ESV_API_KEY = ''; process.env.API_BIBLE_KEY = '';
+    mock(async () => { throw new Error('nothing to ask'); });
+    try {
+      const v = await bibleSrv.versions();
+      equal(v.versions.map((x) => [x.id, !!x.audio]), [['kjv', false], ['web', true]]);
+      const a = await bibleSrv.audio('web', 'PSA.119.1-PSA.119.8');
+      equal(a.tracks, [{ label: 'Psalms 119', url: 'https://ebible.org/eng-web/audio/19_Psalms/0597%20Psalms-One%20Hundred%20Nineteen.mp3' }]);
+      assert(/whole chapter/.test(a.note));
+      equal((await bibleSrv.audio('web', 'JHN.3-JHN.4')).tracks.map((t) => t.label), ['John 3', 'John 4']);
+      const table = require('../server/web-audio.json');
+      for (const book of require('../public/js/bible-books').BOOKS) {
+        equal(table[book.code].files.length, book.chapters, book.name);
+        assert(table[book.code].files.every((f) => /^[\w%.-]+\.mp3$/.test(f)), book.name);
+      }
+    } finally { restore(); }
+  });
+
+  it('has a BibleProject overview for every book, none of it contacted until Play', () => {
+    const Vids = require('../public/js/bible-videos');
+    const B = require('../public/js/bible-books');
+    for (const book of B.BOOKS) {
+      const list = Vids.forBook(book.code, 1, book.name);
+      assert(list.length, book.name);
+      assert(list.every((v) => /^[\w-]{11}$/.test(v.id)), book.name);
+    }
+    equal(Vids.forBook('JHN', 3, 'John')[0].label, 'John overview, part 1');
+    equal(Vids.forBook('JHN', 14, 'John')[0].label, 'John overview, part 2');
+    equal(Vids.forBook('2KI', 20, '2 Kings')[0].label, '1–2 Kings overview');
+    assert(Vids.embedUrl('GQI72THyO5I').startsWith('https://www.youtube-nocookie.com/embed/GQI72THyO5I?'));
+  });
+
+  it('students get neither the audio nor the videos until the owner says so', () => {
+    equal(bibleSrv.mediaFor('student'), { audio: false, video: false });
+    equal(bibleSrv.mediaFor('teacher'), { audio: true, video: true });
+    const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert(/media-src 'self' https:\/\/audio\.esv\.org https:\/\/ebible\.org/.test(src));
   });
 
   inTurn('says plainly when a service refuses the key', async () => {

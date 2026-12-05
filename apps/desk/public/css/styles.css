@@ -3085,6 +3085,21 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-wait { margin: .5em 0; opacity: .6; }
 .bib-copy { text-align: center; margin: 1.2em auto 0; font-size: max(.62em, .68rem); opacity: .6; line-height: 1.4; }
 .bib-copy p { margin: 0 0 .3em; }
+.bib-cite a, .bib-copy a { color: inherit; }
+.bib-about-btn { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.bib-about[hidden], .bib-video-stage[hidden] { display: none; }
+.bib-about { margin-top: .5em; }
+.bib-listen { margin-left: auto; align-self: center; }
+.bib-listen[aria-pressed="true"] { border-color: currentColor; }
+.bib-audio { margin: .2em 0 .8em; display: grid; gap: .35em; }
+.bib-audio audio { width: 100%; max-width: 32rem; }
+.bib-audio-nav, .bib-video-list { display: flex; flex-wrap: wrap; gap: .4em; }
+.bib-audio p, .bib-video-credit { margin: 0; font-size: max(.62em, .68rem); opacity: .75; }
+.bib-audio a, .bib-video a { color: inherit; }
+.bib-video { margin: 1.2em auto 0; max-width: 40rem; display: grid; gap: .5em; font-size: max(.75em, .78rem); }
+.bib-video-head { margin: 0; font-size: 1em; }
+.bib-video-stage { display: grid; gap: .4em; justify-items: start; }
+.bib-video-frame { width: 100%; min-width: 200px; min-height: 200px; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }
 
 /* Reading mode: just the words, big, with the controls kept to a strip.
    Fills the window by itself; the browser's full screen goes on top when

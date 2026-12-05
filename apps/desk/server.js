@@ -86,6 +86,9 @@ app.use((req, res, next) => {
     // created, so it grants no reach anywhere new.
     "img-src 'self' data: blob: https://lh3.googleusercontent.com",
     "font-src 'self'",
+    // Bible audio, played straight from its publisher: Crossway's ESV and the
+    // public-domain World English Bible reading on eBible.org.
+    "media-src 'self' https://audio.esv.org https://ebible.org",
     // The help desk box sends requests to the help desk itself, a sibling on
     // the same site, with that app's own sign-in cookie.
     `connect-src 'self' blob: ${HELPDESK_ORIGIN}`,
@@ -466,18 +469,34 @@ app.get('/api/video/:id', wrap(async (req, res) => {
 // Signed-in only: the ESV and API.Bible keys are the teacher's own, so the
 // desk is not a free relay for visitors. See server/bible.js.
 
-app.get('/api/bible/versions', wrap(async (req, res) => {
-  if (!auth.requireTool(req, res, 'bible')) return;
-  ok(res, await bible.versions());
-}));
-
-app.get('/api/bible/passage', wrap(async (req, res) => {
-  if (!auth.requireTool(req, res, 'bible')) return;
-  try { ok(res, await bible.passage(req.query.v, req.query.r)); }
+const bibleAnswer = async (res, work) => {
+  try { ok(res, await work()); }
   catch (e) {
     if (!(e instanceof bible.BibleError)) throw e;
     bad(res, e.status, e.message);
   }
+};
+
+app.get('/api/bible/versions', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  ok(res, { ...await bible.versions(), media: bible.mediaFor(req.user && req.user.role) });
+}));
+
+app.get('/api/bible/passage', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  // d and s: random ids this browser made up, for API.Bible's usage reports.
+  await bibleAnswer(res, () => bible.passage(req.query.v, req.query.r, { device: String(req.query.d || ''), session: String(req.query.s || '') }));
+}));
+
+app.get('/api/bible/audio', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  if (!bible.mediaFor(req.user && req.user.role).audio) return bad(res, 403, 'Bible audio is not turned on for students.');
+  await bibleAnswer(res, () => bible.audio(req.query.v, req.query.r));
+}));
+
+app.get('/api/bible/about', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  await bibleAnswer(res, () => bible.about(req.query.v));
 }));
 
 // ---------------- uploads ----------------
