@@ -3139,8 +3139,8 @@ describe('Bible text from the server', () => {
     assert(Vids.embedUrl('GQI72THyO5I').startsWith('https://www.youtube-nocookie.com/embed/GQI72THyO5I?'));
   });
 
-  it('students get neither the audio nor the videos until the owner says so', () => {
-    equal(bibleSrv.mediaFor('student'), { audio: false, video: false });
+  it('students get the audio and the videos, turned on at the owner’s request', () => {
+    equal(bibleSrv.mediaFor('student'), { audio: true, video: true });
     equal(bibleSrv.mediaFor('teacher'), { audio: true, video: true });
     const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
     assert(/media-src 'self' https:\/\/audio\.esv\.org https:\/\/ebible\.org/.test(src));

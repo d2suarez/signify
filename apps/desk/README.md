@@ -172,7 +172,8 @@ The `youtube-nocookie.com` iframe is not on the page until Play, has nothing
 laid over it, and sends only the desk's origin as Referer. Their terms: credit
 and a link to bibleproject.com, no editing or re-hosting, nothing paid.
 
-**Students get neither yet**: `STUDENT_MEDIA` in `server/bible.js`.
+**Students get both** (the owner's choice, 2026-12-04); `STUDENT_MEDIA` in
+`server/bible.js` switches either off for them.
 
 **API.Bible's terms.** Its translations carry a citation, a link to api.bible
 and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,

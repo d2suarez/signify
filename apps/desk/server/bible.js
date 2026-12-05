@@ -46,9 +46,9 @@ const FUMS_URL = 'https://fums.api.bible/f3';
 const AB_LINK = 'https://api.bible';
 const ESV_LINK = 'https://www.esv.org/';
 
-// Whether students get the audio and the YouTube videos. Off until the
-// owner says otherwise; the widget itself is already on for students.
-const STUDENT_MEDIA = { audio: false, video: false };
+// Whether students get the audio and the YouTube videos. Both on, at the
+// owner's request (2026-12-04), like the widget itself.
+const STUDENT_MEDIA = { audio: true, video: true };
 const mediaFor = (role) => (role === 'student' ? { ...STUDENT_MEDIA } : { audio: true, video: true });
 
 // Which translations there is a recording of. Only the plain World English
