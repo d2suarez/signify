@@ -30,7 +30,7 @@ This is not legal advice. Re-read the clause before acting on an item, because t
 | Georgia standards (CC BY-NC-SA) | Learning | NonCommercial licence | switch off, or ask |
 | NGSS, CPALMS, Virginia, NAD and no-licence state sets | Learning | Free for schools; commercial use needs permission | ask (each publisher) |
 | BibleProject video, Jesus Film | Desk (planned) | No fee or "indirect monetary benefit" | keep free, or ask |
-| Ellen G. White (EGW Writings) | Desk (in progress) | All rights reserved; links only | keep as links; ask before any more |
+| Ellen G. White (EGW Writings) | Desk | All rights reserved; links only | keep as links; ask before any more |
 | Railway Hobby plan | ID, Desk, Boards, Help Desk, Learning, Atlas, Lectern, Times Tables, Oust, PC Build Lab | Hobby is for "personal projects" | pay (Pro, US$20/month per workspace + usage) |
 | Resend | ID | Free tier is 100 emails/day | pay (US$20/month) once volume grows |
 | Pixel Football 26 real player names | apps.signify.one | Right of publicity in a sold game | replace with made-up names |
@@ -75,7 +75,7 @@ This is not legal advice. Re-read the clause before acting on an item, because t
 
 Full notes: `side-session-notes/.../bible-audio-video.md` (bible-av-research, 2026-12-04).
 
-### Ellen G. White books (Desk "Companion books" tool, in progress on branch `egw-books`)
+### Ellen G. White books (Desk "Companion books" tool, 6d983d5, teacher-only for now)
 - [ ] **What:** links (chapter lists and the books' own "based on" references, no text) to egwwritings.org, where the White Estate's audio plays. A per-school on/off switch (its own tool, off for students).
 - **Terms:** all rights reserved; no republishing or derivative works; brief quotation is fair use. Nothing grants embedding or streaming the audio. <https://whiteestate.org/legal-notice/>, <https://whiteestate.org/eula/>. The books are public domain, but the EGW Writings digital edition is not.
 - **Change:** links only are fine either way. Showing text or audio in the card would need the EGW Writings API (school-registered OAuth app, terms not read) or written permission from the White Estate. Ask before charging even for the links-only version, since the chapter tables were read from their site.
