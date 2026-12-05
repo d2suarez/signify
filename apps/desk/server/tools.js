@@ -70,7 +70,7 @@ const COMPANION_FEATURES = COMPANIONS.COLLECTIONS.map((c) => ({
   name: `${c.name} (${c.tradition})`,
   blurb: `${c.notice} Shown beside Bible passages and in the Companion books tool.`,
   category: 'board',
-  students: false,
+  students: true,
   guest: false,
   readsRoster: false,
   permission: null,

@@ -230,8 +230,8 @@ pin all of these lists.
   (not Scripture)"). A school turns an author off for its campus by
   unticking it for every role in ID's Tools by role; off means hidden from
   the card and the Bible box for everyone there. A school that has not
-  chosen gets the default: teachers and staff on, students off (no
-  `students: true`), until the owner says otherwise. No ID change was
+  chosen gets the default: on for everyone, students included (the
+  owner's choice, 2026-12-05). No ID change was
   needed.
 - **Text and audio stay where they are published.** Nothing of any book's
   text is stored here. EGW chapters open on

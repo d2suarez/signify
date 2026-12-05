@@ -2846,26 +2846,26 @@ describe('companion books (Ellen G. White)', () => {
     equal(C.basedLabel(agrippa), 'Acts 25:13–27; Acts 26');
   });
 
-  it('is its own tool, off for students unless the school turns it on', () => {
+  it('is its own tool, on for students too (the owner said yes) unless the school turns it off', () => {
     const w = loadWidget('companions');
-    assert(w.students !== true, 'never students: true without asking the owner');
+    assert(w.students === true, 'students: the owner said yes on 2026-12-05');
     equal(w.guest, undefined);
     const policy = require('../server/policy');
-    assert(!policy.resolve('student', null, {}).has('companions'), 'students: off');
+    assert(policy.resolve('student', null, {}).has('companions'), 'students: on by default');
     assert(policy.resolve('teacher', null, {}).has('companions'), 'teachers: on');
   });
 
-  it('gives each author a switch of its own in Tools by role: teachers on, students off, a school can turn it off', () => {
+  it('gives each author a switch of its own in Tools by role: teachers and students on, a school can turn it off', () => {
     const tools = require('../server/tools');
     const policy = require('../server/policy');
     const keys = ['companions-egw', 'companions-clarke', 'companions-bunyan', 'companions-chambers'];
     equal(tools.COMPANION_FEATURES.map((f) => f.type), keys);
     for (const k of keys) {
       const f = tools.FEATURES.find((x) => x.key === k);
-      assert(f && f.students === false && /not Scripture/i.test(f.group) && /^Not Scripture\./.test(f.description), k);
+      assert(f && f.students === true && /not Scripture/i.test(f.group) && /^Not Scripture\./.test(f.description), k);
       assert(/^[a-z0-9][a-z0-9_-]{0,39}$/.test(k), 'a key Signify ID accepts');
       assert(policy.resolve('teacher', null, {}).has(k), `${k}: teachers by default`);
-      assert(!policy.resolve('student', null, {}).has(k), `${k}: not students by default`);
+      assert(policy.resolve('student', null, {}).has(k), `${k}: students on by default`);
     }
     // A school that has turned Adam Clarke off for teachers (and so for everyone).
     const school = { 'companions-clarke': false };
@@ -3625,7 +3625,8 @@ describe('tools by role', () => {
   // somebody decides otherwise (and asks Desmond), which means editing this.
   it('students get exactly these tools by default', () => {
     equal(tools.TOOLS.filter((t) => t.students).map((t) => t.type).sort(), [
-      'alarms', 'atlas', 'bible', 'breathing', 'calculator', 'calendar', 'clock', 'colours', 'convert', 'countdown', 'econgraphs',
+      'alarms', 'atlas', 'bible', 'breathing', 'calculator', 'calendar', 'clock', 'colours', 'companions',
+      'companions-bunyan', 'companions-chambers', 'companions-clarke', 'companions-egw', 'convert', 'countdown', 'econgraphs',
       'emoji', 'flashcards', 'helpdesk', 'links', 'message', 'music', 'noise', 'notes', 'picture', 'qr', 'random',
       'scoreboard', 'slides', 'soundboard', 'stopwatch', 'timer', 'video', 'weather', 'whiteboard', 'wordcount',
     ]);

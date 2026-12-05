@@ -11,8 +11,9 @@
 // The card itself is a tool (`companions`); each author is a switch of its
 // own (`companions-<id>`), set per role in Signify ID's Tools by role, so a
 // school can take an author off its whole campus. The Bible widget's
-// "Companion reading" box follows the same author switches. Off for
-// students by default, like every new tool, until the owner decides.
+// "Companion reading" box follows the same author switches. On for
+// students too (the owner's choice, 2026-12-05); a school can still turn
+// any author off for students in Tools by role.
 // ===================================================================
 
 (function (Desk) {
@@ -28,6 +29,7 @@
     blurb: 'Ellen G. White, Adam Clarke, John Bunyan and Oswald Chambers beside the Bible: what they wrote on a passage, opened where it is published. Not Scripture.',
     icon: 'books',
     category: 'board',
+    students: true,
     fills: true,
     size: { w: 4, h: 6 },
     min: { w: 3, h: 4 },
