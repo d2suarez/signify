@@ -3025,6 +3025,14 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-size { font: 700 .85rem/1 var(--body); }
 .bib-books span, .bib-blb span, .bib-maps span { display: inline-flex; }
 .bib .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+/* On the dark ground the paper-coloured buttons read as black and shout over
+   the passage. There they take the palette's primary colour, darkened
+   (--accent-dark), so they follow whatever theme the teacher has chosen.
+   Written twice for the same reason as the dark ground itself. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) :is(.bib-bar, .bib-tools) .btn:not([aria-pressed="true"]) { background: var(--accent-dark); color: var(--on-accent); }
+}
+:root[data-theme="dark"] :is(.bib-bar, .bib-tools) .btn:not([aria-pressed="true"]) { background: var(--accent-dark); color: var(--on-accent); }
 .bib-pen { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; margin: 0 1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
 .bib-pen[aria-pressed="true"], .bib-erase[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
 .bib-erase[aria-pressed="true"] { background: var(--desk); color: var(--ink); }
