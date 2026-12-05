@@ -2769,6 +2769,97 @@ describe('the Bible widget', () => {
 });
 
 // ===================================================================
+describe('companion books (Ellen G. White)', () => {
+  const C = require('../public/js/companion-books');
+  const B = require('../public/js/bible-books');
+  const ids = (text) => C.readBased(text).ranges.map((r) => `${r.code}.${r.c1}${r.v1 != null ? `:${r.v1}` : ''}-${r.c2}${r.v2 != null ? `:${r.v2}` : ''}`);
+  const on = (q) => C.parallels(B.parse(q).refs[0]).map((ch) => `${ch.book.code} ${ch.n}`);
+
+  it('holds only whole books she wrote, no compilations', () => {
+    equal(C.books.map((b) => b.code), ['PP', 'PK', 'DA', 'AA', 'GC', 'SC', 'COL', 'MB', 'MH', 'Ed']);
+    for (const b of C.books) assert(b.chapters.length >= 6 && b.chapters.every((ch, i) => ch.n === i + 1), `${b.code} has its chapters in order`);
+  });
+
+  it('says plainly that they are not Scripture', () => {
+    for (const col of C.COLLECTIONS) assert(/^Not Scripture\./.test(col.notice) && /tested by it/.test(col.notice), col.id);
+  });
+
+  it('reads every “This chapter is based on” note as printed, with nothing left over', () => {
+    let notes = 0;
+    for (const b of C.books) for (const ch of b.chapters) {
+      if (!ch.based) { equal(ch.ranges, [], `${b.code} ${ch.n} has no note, so no passage`); continue; }
+      notes += 1;
+      const { ranges, errors } = C.readBased(ch.based);
+      equal(errors, [], `${b.code} ${ch.n}: ${ch.based}`);
+      assert(ranges.length, `${b.code} ${ch.n}`);
+    }
+    assert(notes > 200, `${notes} notes`);
+  });
+
+  it('knows a comma from a semicolon, and “to” and “and” as the books print them', () => {
+    equal(ids('Luke 1:5-23, 57-80; 3:1-18; Matthew 3:1-12'), ['LUK.1:5-1:23', 'LUK.1:57-1:80', 'LUK.3:1-3:18', 'MAT.3:1-3:12']);
+    equal(ids('Luke 2:39, 40'), ['LUK.2:39-2:39', 'LUK.2:40-2:40']);
+    equal(ids('Genesis 34; 35; 37'), ['GEN.34-34', 'GEN.35-35', 'GEN.37-37']);
+    equal(ids('Genesis 1 and 2'), ['GEN.1-1', 'GEN.2-2']);
+    equal(ids('Genesis 13; to 15;; 17: 1-16; 18'), ['GEN.13-15', 'GEN.17:1-17:16', 'GEN.18-18']);
+    equal(ids('Exodus 1 to Exodus 4'), ['EXO.1-4']);
+    equal(ids('Genesis 4:25 to 6:2'), ['GEN.4:25-6:2']);
+    equal(ids('Joshua 1 to 5:12'), ['JOS.1:1-5:12']);
+    equal(ids('1 Samuel 22:20- 23; 23-27.'), ['1SA.22:20-22:23', '1SA.23-27']);
+    equal(ids('Acts 4:32-37 to 5:11'), ['ACT.4:32-5:11']);
+    equal(ids('the Epistles to the Thessalonians'), ['1TH.1-5', '2TH.1-3']);
+    equal(ids('the Epistles of John'), ['1JN.1-5', '2JN.1-1', '3JN.1-1']);
+    equal(ids('the Second Epistle to Timothy'), ['2TI.1-4']);
+    equal(ids('Acts 28:11-31 and the Epistle to Philemon'), ['ACT.28:11-28:31', 'PHM.1-1']);
+    equal(ids('the Epistles to the Colossians and the Philippians'), ['COL.1-4', 'PHP.1-4']);
+    equal(C.readBased('Hezekiah 4').errors.length, 1);
+  });
+
+  it('finds the chapters written on a passage, and only those', () => {
+    equal(on('John 4'), ['DA 19', 'DA 20']);
+    equal(on('John 4:7'), ['DA 19']);
+    equal(on('John 3:16'), ['DA 17']);
+    equal(on('Genesis 1'), ['PP 2']);
+    equal(on('Daniel 3:25'), ['PK 41']);
+    equal(on('Luke 10:30'), ['DA 54', 'COL 27']);
+    equal(on('Jude 3'), []);
+    const well = C.parallels(B.parse('John 4:7').refs[0])[0];
+    equal(C.chapterLabel(well), 'Ch. 19 · At Jacob’s Well');
+    equal(C.readUrl(well), 'https://egwwritings.org/read?panels=p130.815');
+    equal(C.basedLabel(well), 'John 4:1–42');
+  });
+
+  it('says honestly which Bible books it has nothing on', () => {
+    assert(C.coversBook('JHN') && C.coversBook('GEN'));
+    assert(!C.coversBook('JUD'));
+  });
+
+  it('corrects a plain misprint openly, keeping what was printed', () => {
+    const calvary = C.books.find((b) => b.code === 'DA').chapters[77];
+    equal(calvary.title, 'Calvary');
+    assert(/Mark 14:20-38/.test(calvary.printed) && /Mark 15:20-38/.test(calvary.based) && calvary.fixed);
+    assert(on('Mark 15:24').includes('DA 78') && !on('Mark 14:22').includes('DA 78'));
+    const agrippa = C.books.find((b) => b.code === 'AA').chapters[40];
+    equal([agrippa.printed, agrippa.based], ['25:13-27; 26', 'Acts 25:13-27; 26']);
+    equal(C.basedLabel(agrippa), 'Acts 25:13–27; Acts 26');
+  });
+
+  it('is its own tool, off for students unless the school turns it on', () => {
+    const w = loadWidget('companions');
+    assert(w.students !== true, 'never students: true without asking the owner');
+    equal(w.guest, undefined);
+    const policy = require('../server/policy');
+    assert(!policy.resolve('student', null, {}).has('companions'), 'students: off');
+    assert(policy.resolve('teacher', null, {}).has('companions'), 'teachers: on');
+  });
+
+  it('the Bible widget keeps a show/hide choice for the companion box', () => {
+    const s = {};
+    loadWidget('bible').init(s);
+    equal(s.companions, true);
+  });
+});
+
 describe('Bible text from the server', () => {
   const bibleSrv = require('../server/bible');
   const env = { ...process.env };

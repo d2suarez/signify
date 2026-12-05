@@ -3098,6 +3098,48 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-poem { margin-bottom: .05em; }
 .bib-poem + .bib-p:not(.bib-poem), .bib-p:not(.bib-poem) + .bib-poem { margin-top: .55em; }
 
+/* Companion reading (Ellen G. White's books): never dressed as Scripture.
+   A dashed box of its own after the Bible text and its copyright, smaller
+   type, a plain "not Scripture" tag, and no verse numbers or highlighter.
+   Drawn in currentColor so it holds on the paper and dark reading themes. */
+.bib-comp {
+  max-width: 44em; margin: 1.4em auto .4em; padding: .55em .8em .6em;
+  border: 1.5px dashed color-mix(in srgb, currentColor 40%, transparent); border-radius: var(--r-sm);
+  background: color-mix(in srgb, currentColor 4%, transparent);
+  font-size: max(.74em, .8rem); line-height: 1.4;
+}
+.bib-comp-tag, .comp-tag {
+  display: inline-flex; align-items: center; gap: .35em; margin: 0 0 .3em;
+  font: 800 .78em/1.2 var(--body); text-transform: uppercase; letter-spacing: .07em;
+}
+.bib-comp-tag span, .comp-tag span { display: inline-flex; }
+.bib-comp-note, .comp-note { margin: 0 0 .5em; font-style: italic; opacity: .85; }
+.bib-comp-none { margin: 0; opacity: .8; }
+.bib-comp-list + .bib-comp-none { margin-top: .45em; }
+.bib-comp-list, .comp-list, .comp-books { list-style: none; margin: 0; padding: 0; display: grid; gap: .3em; }
+.bib-comp-link, .comp-link, .comp-pick {
+  display: flex; flex-direction: column; gap: .05em; padding: .35em .5em; border-radius: var(--r-sm);
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent); color: inherit; text-decoration: none;
+}
+.bib-comp-link:hover, .bib-comp-link:focus-visible, .comp-link:hover, .comp-link:focus-visible, .comp-pick:hover, .comp-pick:focus-visible { border-color: currentColor; }
+.bib-comp-book, .comp-book { font-weight: 700; }
+.bib-comp-ch, .comp-ch { font-weight: 600; }
+.bib-comp-on, .comp-on, .comp-meta { font-size: .9em; opacity: .75; }
+.bib-comp-src, .comp-src { margin: .55em 0 0; font-size: .9em; opacity: .75; }
+.bib-comp-src a, .comp-src a { color: inherit; }
+
+/* The Companion books tool itself. */
+.comp { display: flex; flex-direction: column; gap: .4rem; height: 100%; min-height: 0; flex: 1 1 0; font-size: .9rem; color: var(--ink); }
+.comp-note { font-size: .85rem; }
+.comp-tag { margin: 0; }
+.comp-body { flex: 1 1 0; min-height: 0; overflow: auto; }
+.comp-pick { width: 100%; text-align: left; background: var(--surface); font: inherit; cursor: pointer; }
+.comp-top { display: flex; align-items: center; gap: .6rem; margin-bottom: .4rem; }
+.comp-title { margin: 0; font: 700 .95rem/1.2 var(--display); }
+.comp-head { margin: .1rem 0 .35rem; font: 800 .74rem/1.2 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.comp-book-note { margin: 0 0 .45rem; font-size: .82rem; color: var(--muted); }
+.comp-none { color: var(--muted); }
+
 /* ---------------- a working tool the teacher has coloured ----------------
    Working tools (notes, alarms, calculator…) are white tiles by default; the
    user chose that. When the teacher picks a colour for one, the colour fills

@@ -158,6 +158,57 @@ server) before any URL is built. Providers' HTML is read with DOMParser and
 rebuilt from text; it is never inserted. Highlights live in the card's
 state, per translation and verse by word position.
 
+## Companion books
+
+`widgets/companions.js` (type `companions`, its own tool) +
+`public/js/companion-books.js` (data and helpers, shared with the tests).
+Books read *alongside* the Bible, never as part of it: for now Ellen G.
+White's, only books she wrote as whole books (Patriarchs and Prophets,
+Prophets and Kings, The Desire of Ages, The Acts of the Apostles, The Great
+Controversy, Steps to Christ, Christ's Object Lessons, Thoughts From the
+Mount of Blessing, The Ministry of Healing, Education). No compilations
+(Adventist Home, Last Day Events…), no articles or letters, and none of the
+borderline titles (Early Writings, Testimonies, Spirit of Prophecy, Sketches
+from the Life of Paul). A test pins the list.
+
+- **Not Scripture, in plain sight.** Wherever they appear: a "Companion
+  reading · not Scripture" tag and the sentence "…read alongside the Bible
+  and tested by it." In the Bible widget they sit in a dashed box of their
+  own *after* the Bible text and its copyright, smaller, with no verse
+  numbers and no highlighter; they never enter the passage itself.
+- **Parallels from the books' own references.** Most chapters of DA, PP, PK,
+  AA and COL open with an editor's note, "This chapter is based on John
+  4:1-42." Each chapter keeps that note as printed (`based`), and
+  `readBased()` reads it (comma = another verse, semicolon/"and" = another
+  chapter, "to" = a range). Thoughts From the Mount of Blessing has no notes:
+  its chapters are matched to the Matthew 5–7 verses that head their own
+  sections. A chapter with no note links to nothing (a verse merely quoted
+  is not a chapter about it). GC, SC, MH and Ed have no notes, so they are
+  listed to browse but never offered as parallels. One plain misprint is
+  corrected in `FIXES` (DA 78 "Calvary": printed Mark 14:20-38, meant 15),
+  with the printed text kept and "(corrected)" shown.
+- **Who sees it.** It is a tool, so Signify ID's Tools by role decides. Off
+  for students (no `students: true`) until the owner says otherwise. The
+  Bible widget shows its box only to people who have the `companions` tool,
+  with a "Companion reading" show/hide in the big view.
+- **Text and audio stay on EGW Writings.** Chapters open on
+  `egwwritings.org/read?panels=p<book>.<para>`, the White Estate's official
+  edition, where its own audio plays. Nothing of the books' text is stored
+  here: the EGW Writings copyright notice forbids republishing what its
+  sites and apps serve, and the 19th–20th-century books being public domain
+  does not make their digital edition so. Reading in the card would need the
+  EGW Writings API (`a.egwwritings.org`), which needs an application
+  registered at cpanel.egwwritings.org (OAuth client; the school's to do,
+  and its terms to read). Do not borrow the token the EGW Writings web app
+  ships in its own pages.
+- **Refreshing the data.** The chapter list was read from
+  `text.egwwritings.org/book/b<id>` and each chapter's first paragraph
+  (`<span class="non-egw-comment">This chapter is based on …`) on
+  2026-12-04. To add another public-domain author or a commentary, add a
+  collection to `COLLECTIONS` in the same shape (its own `notice`,
+  `source` and `readUrl`). C. S. Lewis is still in copyright in the US
+  (except his first two poetry books): not added.
+
 ## The ones with an outside dependency
 
 **Weather** searches by town, city or postcode. Open-Meteo's name search knows

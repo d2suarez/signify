@@ -25,6 +25,7 @@
 
   const { el, icon, toast } = Desk;
   const B = () => window.DeskBible;
+  const C = () => window.DeskCompanions;
 
   const PENS = [
     { key: 'y', name: 'Yellow' },
@@ -259,6 +260,7 @@
       if (!THEMES.some((t) => t.key === s.theme)) s.theme = 'page';
       if (typeof s.numbers !== 'boolean') s.numbers = true;
       if (typeof s.headings !== 'boolean') s.headings = true;
+      if (typeof s.companions !== 'boolean') s.companions = true;
       if (!s.marks || typeof s.marks !== 'object' || Array.isArray(s.marks)) s.marks = {};
       for (const [k, v] of Object.entries(s.marks)) {
         if (!/^[\w-]{1,80}\|[1-3A-Z]{3}\.\d{1,3}\.\d{1,3}$/.test(k) || !Array.isArray(v)) { delete s.marks[k]; continue; }
@@ -281,6 +283,11 @@
       let loading = false;
       let words = [];                // every word on the page, in order
       let drag = null;
+      // Companion books (Ellen G. White's, for now) are their own tool, so a
+      // school decides per role in Signify ID whether they are offered: off
+      // for students unless the school turns them on. Never part of the Bible
+      // text, never highlighted, always labelled as not Scripture.
+      const companionsOn = !!(C() && ctx.me && Array.isArray(ctx.me.tools) && ctx.me.tools.includes('companions'));
 
       const docs = [];               // document listeners to take down
       const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); docs.push(() => target.removeEventListener(type, fn, opts)); };
@@ -451,6 +458,11 @@
             'aria-pressed': s.headings ? 'true' : 'false',
             onclick: () => { s.headings = !s.headings; ctx.save(); drawTools(); drawReader(); },
           }, 'Headings') : null,
+          companionsOn && ctx.expanded ? el('button.btn.btn--small.bib-comp-toggle', {
+            'aria-pressed': s.companions ? 'true' : 'false',
+            title: 'Show or hide the companion-reading box under the passage (not Scripture)',
+            onclick: () => { s.companions = !s.companions; ctx.save(); drawTools(); drawReader(); },
+          }, 'Companion reading') : null,
         ].filter(Boolean));
 
         const out = el('span.bib-group', {}, [
@@ -660,7 +672,62 @@
             ...[...links].map((href) => el('p', {}, [el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: href.replace(/^https:\/\/(www\.)?|\/$/g, '') })])),
           ]));
         }
+        if (companionsOn && s.companions) reader.append(companionBox());
         paint();
+      }
+
+      /**
+       * The chapters of the companion books written on the passages shown,
+       * in a box of its own after the Bible text and its copyright: a
+       * different look, a plain "not Scripture" label, no verse numbers and
+       * no highlighter. Says so honestly when there is no such chapter.
+       */
+      function companionBox() {
+        const refs = shown.filter((x) => x.data).map((x) => x.ref);
+        const seen = new Set();
+        const chapters = [];
+        const without = [];
+        for (const ref of refs) {
+          if (!C().parallels(ref, 1).length) without.push(B().label(ref));
+          for (const ch of C().parallels(ref)) {
+            const k = `${ch.book.code}.${ch.n}`;
+            if (!seen.has(k)) { seen.add(k); chapters.push(ch); }
+          }
+        }
+        const col = C().COLLECTIONS[0];
+        const box = el('aside.bib-comp', { 'aria-label': 'Companion reading, not Scripture' }, [
+          el('p.bib-comp-tag', {}, [el('span', { svg: icon('books', 15) }), ' Companion reading']),
+          el('p.bib-comp-note', {}, [el('strong', { text: col.notice.split('. ')[0] + '.' }), ' ' + col.notice.split('. ').slice(1).join('. ')]),
+        ]);
+        if (!refs.length) return box;
+        if (!chapters.length) {
+          const which = refs.map((r) => B().label(r)).join(', ');
+          box.append(el('p.bib-comp-none', { text: refs.some((r) => C().coversBook(r.code))
+            ? `None of ${col.name}’s chapters is written on ${which}.`
+            : `None of ${col.name}’s chapters is written on ${B().bookOf(refs[0]).name}${refs.length > 1 ? ' or the other passages here' : ''}.` }));
+          return box;
+        }
+        const list = el('ul.bib-comp-list');
+        for (const ch of chapters.slice(0, 12)) {
+          list.append(el('li', {}, [
+            el('a.bib-comp-link', {
+              href: C().readUrl(ch), target: '_blank', rel: 'noopener noreferrer',
+              title: `Read or listen to ${ch.book.title}, ${C().chapterLabel(ch)}, on EGW Writings`,
+            }, [
+              el('span.bib-comp-book', { text: `${ch.book.title} (${ch.book.year})` }),
+              el('span.bib-comp-ch', { text: C().chapterLabel(ch) }),
+              el('span.bib-comp-on', { text: `Written on ${C().basedLabel(ch)}${ch.fixed ? ' (corrected)' : ''}` }),
+            ]),
+          ]));
+        }
+        box.append(list);
+        if (without.length) box.append(el('p.bib-comp-none', { text: `Nothing here is written on ${without.join(', ')}.` }));
+        box.append(el('p.bib-comp-src', {}, [
+          'Opens on ',
+          el('a', { href: col.source.url, target: '_blank', rel: 'noopener noreferrer', text: col.source.name }),
+          ', where the White Estate’s own audio plays too.',
+        ]));
+        return box;
       }
 
       /** Puts the saved highlights on the words now drawn. */
