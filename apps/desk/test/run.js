@@ -2732,7 +2732,7 @@ describe('Bible references', () => {
 
 // ===================================================================
 describe('the Bible widget', () => {
-  const bible = loadWidget('bible');
+  const bible = loadWidget('bible', ['bible-text.js']);
   const plain = (x) => JSON.parse(JSON.stringify(x));
 
   it('is for signed-in people only, students included', () => {
@@ -2860,6 +2860,67 @@ describe('companion books (Ellen G. White)', () => {
   });
 });
 
+// ===================================================================
+describe('Bible places (links to Classroom Atlas)', () => {
+  const T = require('../public/js/bible-text');
+  const Places = require('../public/js/bible-places');
+  const B = require('../public/js/bible-books');
+  const names = (blocks) => blocks.flatMap((b) => (b.pieces || []).flatMap((p) => p.places.map((x) => `${p.text.slice(x.from, x.to)}=${x.place.name}`)));
+
+  it('the place list is the atlas’s own, generated, and names only located places', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'bible-places.js'), 'utf8');
+    assert(src.startsWith('// GENERATED'), 'made by classroom-atlas/tools/emit-desk-places.js, not edited by hand');
+    assert(Places.count > 300, `${Places.count} places`);
+    equal(Places.unlocated, []);
+    equal(!!Places.find('Sychar'), true);
+  });
+
+  it('finds the places in a passage by the atlas’s rules', () => {
+    const blocks = T.fromVerses([
+      { c: 4, v: 4, text: 'He needed to pass through Samaria.' },
+      { c: 4, v: 5, text: 'So he came to a city of Samaria, called Sychar, near the parcel of ground that Jacob gave to his son Joseph.' },
+    ]);
+    T.findPlaces(blocks, Places);
+    equal(names(blocks), ['Samaria=Samaria', 'Samaria=Samaria', 'Sychar=Sychar']);
+  });
+
+  it('a name that is a person or a tribe is not a place without a cue', () => {
+    const blocks = T.fromVerses([{ c: 1, v: 1, text: 'Judah begot Perez. The sons of Benjamin went into the land of Judah.' }]);
+    T.findPlaces(blocks, Places);
+    equal(names(blocks), ['Judah=Judah']);
+  });
+
+  it('a two-word place split across two verses is still one place', () => {
+    const blocks = T.fromVerses([{ c: 16, v: 12, text: 'And they came to Caesarea' }, { c: 16, v: 13, text: 'Philippi, and he asked.' }]);
+    T.findPlaces(blocks, Places);
+    equal(names(blocks), ['Caesarea=Caesarea Philippi', 'Philippi=Caesarea Philippi']);
+  });
+
+  it('cuts a word where the place is, leaving its punctuation outside the link', () => {
+    const spans = [{ from: 10, to: 16, place: { name: 'Sychar' } }];
+    equal(T.cut('Sychar,', 10, spans).map((r) => [r.text, r.place && r.place.name]), [['Sychar', 'Sychar'], [',', null]]);
+    equal(T.cut('called', 3, spans).map((r) => r.text), ['called']);
+  });
+
+  it('with no place list (it failed to load) nothing is linked', () => {
+    const blocks = T.findPlaces(T.fromVerses([{ c: 4, v: 5, text: 'a city of Samaria' }]), null);
+    equal(names(blocks), []);
+  });
+
+  it('links to the passage on Classroom Atlas, flown to the place', () => {
+    const ref = B.parse('John 4:1-6').refs[0];
+    equal(B.mapsUrl(ref), 'https://maps.signify.one/?passage=John%204%3A1-6');
+    equal(B.mapsUrl(ref, 'Sychar'), 'https://maps.signify.one/?passage=John%204%3A1-6&place=Sychar');
+    equal(B.mapsUrl(ref, 'Caesarea Philippi'), 'https://maps.signify.one/?passage=John%204%3A1-6&place=Caesarea%20Philippi');
+  });
+
+  it('plain text is the reading alone, without headings', () => {
+    const blocks = [{ t: 'h', text: 'Jesus and the Woman of Samaria' }, ...T.fromVerses([{ c: 4, v: 5, text: 'Sychar.' }])];
+    equal(T.plainText(blocks), 'Sychar.');
+  });
+});
+
+// ===================================================================
 describe('Bible text from the server', () => {
   const bibleSrv = require('../server/bible');
   const env = { ...process.env };
@@ -2981,7 +3042,7 @@ describe('Bible text from the server', () => {
 });
 
 /** Runs a widget file with a stub browser and hands back its definition. */
-function loadWidget(name) {
+function loadWidget(name, scripts = []) {
   const noop = () => {};
   const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, TextEncoder };
   sandbox.window = sandbox;
@@ -2997,6 +3058,7 @@ function loadWidget(name) {
     widgets: { get: () => null },
   });
   vm.createContext(sandbox);
+  for (const f of scripts) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8'), sandbox, { filename: f });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'widgets', `${name}.js`), 'utf8'), sandbox, { filename: `${name}.js` });
   return captured;
 }

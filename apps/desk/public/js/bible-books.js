@@ -271,10 +271,13 @@
    * The same passage on Classroom Atlas (maps.signify.one), which marks every
    * place the passage names. Atlas reads ?passage= in the same "John 3:16-18"
    * form toQuery() writes; with no passage it opens on its Bible tab's home.
+   * With `place` (a gazetteer name, e.g. "Sychar") it then flies to that place
+   * and opens its card.
    */
-  function mapsUrl(ref) {
+  function mapsUrl(ref, place) {
     if (!bookOf(ref)) return 'https://maps.signify.one/';
-    return `https://maps.signify.one/?passage=${encodeURIComponent(toQuery(ref))}`;
+    const at = place ? `&place=${encodeURIComponent(String(place))}` : '';
+    return `https://maps.signify.one/?passage=${encodeURIComponent(toQuery(ref))}${at}`;
   }
 
   /** The chapter before or after, across book boundaries; null at either end. */
