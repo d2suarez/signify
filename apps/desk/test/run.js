@@ -2713,6 +2713,14 @@ describe('Bible references', () => {
     equal(new Set(B.BOOKS.map((b) => b.blb)).size, 66, 'every book has its own code');
   });
 
+  it('links to the places in a passage on Classroom Atlas', () => {
+    equal(B.mapsUrl(B.parse('John 4').refs[0]), 'https://maps.signify.one/?passage=John%204');
+    equal(B.mapsUrl(B.parse('Jn 3:16-18').refs[0]), 'https://maps.signify.one/?passage=John%203%3A16-18');
+    equal(B.mapsUrl(B.parse('Acts 13:1-14:28').refs[0]), 'https://maps.signify.one/?passage=Acts%2013%3A1-14%3A28');
+    equal(B.mapsUrl(B.parse('Song 1').refs[0]), 'https://maps.signify.one/?passage=Song%20of%20Solomon%201');
+    equal(B.mapsUrl(null), 'https://maps.signify.one/');
+  });
+
   it('steps chapter by chapter across books, and stops at the ends', () => {
     equal(B.toId(B.adjacent('GEN', 50, 1)), 'EXO.1');
     equal(B.toId(B.adjacent('EXO', 1, -1)), 'GEN.50');

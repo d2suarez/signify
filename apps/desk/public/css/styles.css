@@ -3023,7 +3023,7 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-tbtn[disabled] { opacity: .35; cursor: default; }
 .bib-prev svg { transform: rotate(180deg); }
 .bib-size { font: 700 .85rem/1 var(--body); }
-.bib-books span, .bib-blb span { display: inline-flex; }
+.bib-books span, .bib-blb span, .bib-maps span { display: inline-flex; }
 .bib .btn[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
 .bib-pen { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; margin: 0 1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.18); }
 .bib-pen[aria-pressed="true"], .bib-erase[aria-pressed="true"] { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -3061,8 +3061,6 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-pass-head { display: flex; align-items: baseline; gap: .5em; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); padding-bottom: .15em; margin-bottom: .35em; }
 .bib-ref { margin: 0; font: 700 1.05em/1.2 var(--display); letter-spacing: -.01em; }
 .bib-ver-tag { font: 600 .62em/1 var(--mono); opacity: .65; }
-.bib-pass-blb { margin-left: auto; color: inherit; opacity: .55; display: inline-flex; }
-.bib-pass-blb:hover, .bib-pass-blb:focus-visible { opacity: 1; }
 .bib-h { margin: .9em 0 .25em; font: 700 .78em/1.3 var(--body); text-transform: uppercase; letter-spacing: .06em; opacity: .7; }
 .bib-chap { margin: 1em 0 .3em; font: 700 .95em/1.2 var(--display); }
 .bib-p { margin: 0 0 .55em; }

@@ -458,6 +458,10 @@
             href: B().blbUrl(span.first, abbrev()), target: '_blank', rel: 'noopener noreferrer',
             title: 'Open on Blue Letter Bible',
           }, [el('span', { svg: icon('external', 14) }), ' Blue Letter Bible']) : null,
+          span ? el('a.btn.btn--small.bib-maps', {
+            href: B().mapsUrl(span.first), target: '_blank', rel: 'noopener noreferrer',
+            title: `Show the places in ${B().label(span.first)} on Classroom Atlas`,
+          }, [el('span', { svg: icon('external', 14) }), ' Maps']) : null,
           tbtn(isFull() ? 'collapse' : 'expand', isFull() ? 'Leave full screen (Esc)' : 'Read full screen', toggleFull),
         ].filter(Boolean));
 
@@ -577,10 +581,6 @@
           section.append(el('header.bib-pass-head', {}, [
             el('h3.bib-ref', { text: B().label(ref) }),
             el('span.bib-ver-tag', { text: data ? data.version.abbrev : abbrev() }),
-            el('a.bib-pass-blb', {
-              href: B().blbUrl(ref, data ? data.version.abbrev : abbrev()), target: '_blank', rel: 'noopener noreferrer',
-              title: `${B().label(ref)} on Blue Letter Bible`, 'aria-label': `${B().label(ref)} on Blue Letter Bible`, svg: icon('external', 14),
-            }),
           ]));
           if (error) {
             section.append(el('p.bib-error', { text: error }));

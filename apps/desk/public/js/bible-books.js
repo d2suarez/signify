@@ -267,6 +267,16 @@
     return `https://www.blueletterbible.org/${v}/${b.blb}/${c}/${at}/`;
   }
 
+  /**
+   * The same passage on Classroom Atlas (maps.signify.one), which marks every
+   * place the passage names. Atlas reads ?passage= in the same "John 3:16-18"
+   * form toQuery() writes; with no passage it opens on its Bible tab's home.
+   */
+  function mapsUrl(ref) {
+    if (!bookOf(ref)) return 'https://maps.signify.one/';
+    return `https://maps.signify.one/?passage=${encodeURIComponent(toQuery(ref))}`;
+  }
+
   /** The chapter before or after, across book boundaries; null at either end. */
   function adjacent(code, chapter, dir) {
     const book = BY_CODE.get(code);
@@ -279,7 +289,7 @@
     return { code: next.code, c1: nc, v1: null, c2: nc, v2: null };
   }
 
-  const api = { BOOKS, BY_CODE, findBook, parse, label, toId, fromId, toQuery, blbUrl, adjacent, bookOf, MAX_REFS, MAX_CHAPTERS };
+  const api = { BOOKS, BY_CODE, findBook, parse, label, toId, fromId, toQuery, blbUrl, mapsUrl, adjacent, bookOf, MAX_REFS, MAX_CHAPTERS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DeskBible = api;
 }(typeof window !== 'undefined' ? window : this));
