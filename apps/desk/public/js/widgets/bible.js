@@ -759,6 +759,13 @@
           }
           if (!items.length) continue;
           const group = el('section.bib-comp-group', {}, [el('p.bib-comp-author', { text: C().authorLabel(col) })]);
+          // Who the author was and what the book is, folded away until asked.
+          const used = [...new Set(items.map((ch) => ch.book))];
+          group.append(el('details.bib-comp-about', {}, [
+            el('summary', { text: `About ${col.name} and ${used.length > 1 ? 'these books' : 'this book'}` }),
+            el('p', { text: col.about }),
+            ...used.map((bk) => el('p', {}, [el('strong', { text: `${bk.title} (${bk.year}). ` }), bk.about])),
+          ]));
           const list = el('ul.bib-comp-list');
           for (const ch of items.slice(0, 12)) {
             list.append(el('li', {}, [

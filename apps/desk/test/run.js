@@ -2769,20 +2769,21 @@ describe('the Bible widget', () => {
 });
 
 // ===================================================================
-describe('companion books (Ellen G. White)', () => {
+describe('companion books', () => {
   const C = require('../public/js/companion-books');
   const B = require('../public/js/bible-books');
   const ids = (text) => C.readBased(text).ranges.map((r) => `${r.code}.${r.c1}${r.v1 != null ? `:${r.v1}` : ''}-${r.c2}${r.v2 != null ? `:${r.v2}` : ''}`);
   const on = (q) => C.parallels(B.parse(q).refs[0], 12, ['egw']).map((ch) => `${ch.book.code} ${ch.n}`);
   const egw = C.books.filter((b) => b.collection.id === 'egw');
 
-  it('holds only whole books she wrote, no compilations', () => {
-    equal(egw.map((b) => b.code), ['PP', 'PK', 'DA', 'AA', 'GC', 'SC', 'COL', 'MB', 'MH', 'Ed']);
+  it('holds only whole books she wrote and saw published, no compilations', () => {
+    // Not Prophets and Kings: published in 1917, two years after her death.
+    equal(egw.map((b) => b.code), ['PP', 'DA', 'AA', 'GC', 'SC', 'COL', 'MB', 'MH', 'Ed']);
     for (const b of egw) assert(b.chapters.length >= 6 && b.chapters.every((ch, i) => ch.n === i + 1), `${b.code} has its chapters in order`);
   });
 
   it('says plainly that they are not Scripture', () => {
-    for (const col of C.COLLECTIONS) assert(/^Not Scripture\./.test(col.notice) && /tested by it/.test(col.notice), col.id);
+    for (const col of C.COLLECTIONS) assert(/^Not Scripture\./.test(col.notice) && /tested by (it|them)\./.test(col.notice), col.id);
   });
 
   it('reads every “This chapter is based on” note as printed, with nothing left over', () => {
@@ -2821,7 +2822,7 @@ describe('companion books (Ellen G. White)', () => {
     equal(on('John 4:7'), ['DA 19']);
     equal(on('John 3:16'), ['DA 17']);
     equal(on('Genesis 1'), ['PP 2']);
-    equal(on('Daniel 3:25'), ['PK 41']);
+    equal(on('Daniel 3:25'), []);
     equal(on('Luke 10:30'), ['DA 54', 'COL 27']);
     equal(on('Jude 3'), []);
     const well = C.parallels(B.parse('John 4:7').refs[0], 12, ['egw'])[0];
@@ -2858,7 +2859,7 @@ describe('companion books (Ellen G. White)', () => {
   it('gives each author a switch of its own in Tools by role: teachers and students on, a school can turn it off', () => {
     const tools = require('../server/tools');
     const policy = require('../server/policy');
-    const keys = ['companions-egw', 'companions-clarke', 'companions-bunyan', 'companions-chambers'];
+    const keys = ['egw', 'clarke', 'wesley', 'henry', 'barnes', 'bunyan', 'spurgeon', 'murray', 'smith', 'andrews', 'waggoner'].map((k) => `companions-${k}`);
     equal(tools.COMPANION_FEATURES.map((f) => f.type), keys);
     for (const k of keys) {
       const f = tools.FEATURES.find((x) => x.key === k);
@@ -2871,15 +2872,62 @@ describe('companion books (Ellen G. White)', () => {
     const school = { 'companions-clarke': false };
     assert(!policy.resolve('teacher', school, {}).has('companions-clarke'));
     assert(policy.resolve('teacher', school, {}).has('companions-egw'));
-    equal(C.allowedFrom([...policy.resolve('teacher', school, {})]), ['egw', 'bunyan', 'chambers']);
+    equal(C.allowedFrom([...policy.resolve('teacher', school, {})]), ['egw', 'wesley', 'henry', 'barnes', 'bunyan', 'spurgeon', 'murray', 'smith', 'andrews', 'waggoner']);
     equal(C.allowedFrom(undefined), []);
   });
 
   it('names each author’s tradition, and says each is not Scripture', () => {
     equal(C.COLLECTIONS.map((c) => C.authorLabel(c)), [
-      'Ellen G. White · Seventh-day Adventist', 'Adam Clarke · Methodist (Wesleyan)',
-      'John Bunyan · Reformed (Particular Baptist)', 'Oswald Chambers · Wesleyan-holiness',
+      'Ellen G. White · Seventh-day Adventist', 'Adam Clarke · Methodist (Wesleyan)', 'John Wesley · Methodist (Anglican)',
+      'Matthew Henry · English Presbyterian (Nonconformist)', 'Albert Barnes · Presbyterian',
+      'John Bunyan · Reformed (Particular Baptist)', 'Charles H. Spurgeon · Reformed Baptist', 'Andrew Murray · Dutch Reformed',
+      'Uriah Smith · Seventh-day Adventist', 'J. N. Andrews · Seventh-day Adventist', 'E. J. Waggoner · Seventh-day Adventist',
     ]);
+  });
+
+  it('says who every author was and what every book is, for any Christian reader', () => {
+    for (const col of C.COLLECTIONS) {
+      assert(col.about.length > 150 && /\(\w*\s*\d{4}–\d{4}\)/.test(col.about), `${col.id}: dates and a real introduction`);
+      assert(!/\b(we|our|us)\b/i.test(col.about), `${col.id}: written about the author, not from inside one church`);
+    }
+    for (const b of C.books) {
+      assert(b.about.length > 60, `${b.code}: says what the book is`);
+      assert(/edition|text|Opens|printing/i.test(b.about), `${b.code}: says which edition or text the link opens`);
+      assert(!/\b(we|our|us)\b/i.test(b.about.replace(/“[^”]*”/g, '')), `${b.code}: no “we” outside a quotation`);
+    }
+  });
+
+  it('leaves out compilations and anything finished by others after the author’s death', () => {
+    const titles = C.books.map((b) => b.title).join(' | ');
+    for (const no of [/Prophets and Kings/, /My Utmost/, /Adventist Home/, /Last Day Events/, /Divine Healing/]) assert(!no.test(titles), String(no));
+    equal(C.COLLECTIONS.find((c) => c.id === 'chambers'), undefined);
+    assert(/1897/.test(C.books.find((b) => b.code === 'DAR').about) && /not the 1944/.test(C.books.find((b) => b.code === 'DAR').about));
+    assert(/1873/.test(C.books.find((b) => b.code === 'HSFD').about) && /Conradi/.test(C.books.find((b) => b.code === 'HSFD').about));
+    assert(/Bengel/.test(C.books.find((b) => b.code === 'WEN').about), 'Wesley says he drew on Bengel');
+  });
+
+  it('links each commentary only where it is the author’s own work', () => {
+    const hits = (q, id) => C.parallels(B.parse(q).refs[0], 12, [id]).map((ch) => C.readUrl(ch));
+    // Matthew Henry finished Genesis to Acts; Romans on were written by others.
+    equal(hits('Acts 28', 'henry'), ['https://biblehub.com/commentaries/mhcw/acts/28.htm']);
+    equal(hits('Genesis 1', 'henry'), ['https://biblehub.com/commentaries/mhcw/genesis/1.htm']);
+    equal(hits('Romans 8', 'henry'), []);
+    // Wesley and Barnes: the New Testament.
+    equal(hits('John 4', 'wesley'), ['https://biblehub.com/commentaries/wes/john/4.htm']);
+    equal(hits('Psalm 23', 'wesley'), []);
+    equal(hits('1 Cor 13', 'barnes'), ['https://biblehub.com/commentaries/barnes/1_corinthians/13.htm']);
+    equal(hits('Isaiah 53', 'barnes'), []);
+    assert(C.coversBook('GEN', ['henry']) && !C.coversBook('ROM', ['henry']) && !C.coversBook('GEN', ['wesley']));
+  });
+
+  it('opens Uriah Smith on his chapter for each chapter of Daniel and Revelation', () => {
+    const dar = C.books.find((b) => b.code === 'DAR');
+    equal(dar.chapters.length, 34);
+    equal(C.parallels(B.parse('Daniel 3:25').refs[0], 12, ['smith']).map((ch) => [C.chapterLabel(ch), C.readUrl(ch)]),
+      [['On Daniel 3: The Fiery Ordeal', 'https://egwwritings.org/read?panels=p12861.487']]);
+    equal(C.parallels(B.parse('Rev 14:6-12').refs[0], 12, ['smith']).map((ch) => ch.title), ['On Revelation 14: The Three Messages']);
+    equal(C.books.find((b) => b.code === 'HSFD').chapters.length, 27);
+    equal(C.books.find((b) => b.code === 'CHR').chapters.length, 13);
   });
 
   it('opens Adam Clarke on every Bible chapter a passage touches', () => {
@@ -2894,15 +2942,13 @@ describe('companion books (Ellen G. White)', () => {
   it('keeps Bunyan to the three books asked for, never his tract against the seventh-day Sabbath', () => {
     const bunyan = C.books.filter((b) => b.collection.id === 'bunyan');
     equal(bunyan.map((b) => b.title), ['The Pilgrim’s Progress (Parts 1 and 2)', 'Grace Abounding to the Chief of Sinners', 'The Holy War']);
-    for (const b of C.books) assert(!/sabbath/i.test(b.title), b.title);
+    for (const b of bunyan) assert(!/sabbath/i.test(b.title), b.title);
     for (const b of bunyan) assert(/^https:\/\/(ccel\.org|www\.gutenberg\.org)\//.test(b.url), b.url);
   });
 
-  it('uses only the original 1927 Chambers, and says his wife put it together', () => {
-    const [utmost] = C.books.filter((b) => b.collection.id === 'chambers');
-    equal([utmost.title, utmost.year], ['My Utmost for His Highest', 1927]);
-    assert(/1927/.test(utmost.note) && /not the 1992/.test(utmost.note) && /wife/.test(utmost.note));
-    assert(utmost.url.startsWith('https://babel.hathitrust.org/'));
+  it('keeps Murray to the three books asked for, in editions printed in his lifetime', () => {
+    equal(C.books.filter((b) => b.collection.id === 'murray').map((b) => [b.title, b.year]),
+      [['Abide in Christ', 1882], ['With Christ in the School of Prayer', 1885], ['Humility: The Beauty of Holiness', 1895]]);
   });
 
   it('the Bible widget keeps a show/hide choice for the companion box', () => {
@@ -3626,7 +3672,8 @@ describe('tools by role', () => {
   it('students get exactly these tools by default', () => {
     equal(tools.TOOLS.filter((t) => t.students).map((t) => t.type).sort(), [
       'alarms', 'atlas', 'bible', 'breathing', 'calculator', 'calendar', 'clock', 'colours', 'companions',
-      'companions-bunyan', 'companions-chambers', 'companions-clarke', 'companions-egw', 'convert', 'countdown', 'econgraphs',
+      'companions-andrews', 'companions-barnes', 'companions-bunyan', 'companions-clarke', 'companions-egw', 'companions-henry',
+      'companions-murray', 'companions-smith', 'companions-spurgeon', 'companions-waggoner', 'companions-wesley', 'convert', 'countdown', 'econgraphs',
       'emoji', 'flashcards', 'helpdesk', 'links', 'message', 'music', 'noise', 'notes', 'picture', 'qr', 'random',
       'scoreboard', 'slides', 'soundboard', 'stopwatch', 'timer', 'video', 'weather', 'whiteboard', 'wordcount',
     ]);

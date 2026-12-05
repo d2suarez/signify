@@ -2,10 +2,11 @@
 // Teacher's Desk — companion books for the Bible
 //
 // Books read ALONGSIDE the Bible, never as part of it, one collection per
-// author: Ellen G. White (only books she wrote as whole books, no
-// compilations), Adam Clarke's commentary, John Bunyan and Oswald Chambers.
+// author, each with a note on who the author was and what each book is.
+// Only books the authors wrote themselves and saw published: no
+// compilations, nothing finished by others after the author's death.
 // All public domain; text is never stored here, only links to where each is
-// read. More authors or commentaries go in COLLECTIONS in the same shape.
+// read. More authors go in COLLECTIONS in the same shape.
 //
 // The parallels come from the books themselves: the chapters of The Desire of
 // Ages, Patriarchs and Prophets and the rest open with an editor's note,
@@ -107,68 +108,6 @@
       [71,"David’s Sin and Repentance","3386","2 Samuel 11; 12"],
       [72,"The Rebellion of Absalom","3447","2 Samuel 13-19"],
       [73,"The Last Years of David","3535","2 Samuel 24; 1 Kings 1; 1 Chronicles 21; 28; 29"],
-    ]],
-    ["PK", 88, "Prophets and Kings", 1917, "Her last book, published in 1917, two years after her death.", [
-      [1,"Solomon","72",""],
-      [2,"The Temple and Its Dedication","120",""],
-      [3,"Pride of Prosperity","190",""],
-      [4,"Results of Transgression","234",""],
-      [5,"Solomon’s Repentance","301",""],
-      [6,"The Rending of the Kingdom","361",""],
-      [7,"Jeroboam","422",""],
-      [8,"National Apostasy","461",""],
-      [9,"Elijah the Tishbite","505","1 Kings 17:1-7"],
-      [10,"The Voice of Stern Rebuke","544","1 Kings 17:8-24; 18:1-19"],
-      [11,"Carmel","621","1 Kings 18:19-40"],
-      [12,"From Jezreel to Horeb","671","1 Kings 18:41-46; 19:1-8"],
-      [13,"“What Doest Thou Here?”","723","1 Kings 19:9-18"],
-      [14,"“In the Spirit and Power of Elias”","767",""],
-      [15,"Jehoshaphat","820",""],
-      [16,"The Fall of the House of Ahab","887","1 Kings 21; 2 Kings 1"],
-      [17,"The Call of Elisha","954",""],
-      [18,"The Healing of the Waters","1008",""],
-      [19,"A Prophet of Peace","1036","2 Kings 4"],
-      [20,"Naaman","1073","2 Kings 5"],
-      [21,"Elisha’s Closing Ministry","1115",""],
-      [22,"“Nineveh, That Great City”","1165",""],
-      [23,"The Assyrian Captivity","1237",""],
-      [24,"“Destroyed for Lack of Knowledge”","1297",""],
-      [25,"The Call of Isaiah","1332",""],
-      [26,"“Behold Your God!”","1371",""],
-      [27,"Ahaz","1417",""],
-      [28,"Hezekiah","1458",""],
-      [29,"The Ambassadors From Babylon","1495",""],
-      [30,"Deliverance From Assyria","1548",""],
-      [31,"Hope for the Heathen","1641",""],
-      [32,"Manasseh and Josiah","1702",""],
-      [33,"The Book of the Law","1753",""],
-      [34,"Jeremiah","1818",""],
-      [35,"Approaching Doom","1886",""],
-      [36,"The Last King of Judah","1962",""],
-      [37,"Carried Captive Into Babylon","2014",""],
-      [38,"Light Through Darkness","2070",""],
-      [39,"In the Court of Babylon","2125","Daniel 1"],
-      [40,"Nebuchadnezzar’s Dream","2180","Daniel 2"],
-      [41,"The Fiery Furnace","2235","Daniel 3"],
-      [42,"True Greatness","2285","Daniel 4"],
-      [43,"The Unseen Watcher","2323","Daniel 5"],
-      [44,"In the Lions’ Den","2403","Daniel 6"],
-      [45,"The Return of the Exiles","2454",""],
-      [46,"“The Prophets of God Helping Them”","2525",""],
-      [47,"Joshua and the Angel","2594",""],
-      [48,"“Not by Might, nor by Power”","2641",""],
-      [49,"In the Days of Queen Esther","2665",""],
-      [50,"Ezra, the Priest and Scribe","2697",""],
-      [51,"A Spiritual Revival","3314",""],
-      [52,"A Man of Opportunity","2789","Nehemiah 1; 2"],
-      [53,"The Builders on the Wall","2818","Nehemiah 2; 3; and 4"],
-      [54,"A Rebuke Against Extortion","2869","Nehemiah 5"],
-      [55,"Heathen Plots","2902","Nehemiah 6"],
-      [56,"Instructed in the Law of God","2934","Nehemiah 8; 9; and 10"],
-      [57,"Reformation","2965","Nehemiah 13"],
-      [58,"The Coming of a Deliverer","3012",""],
-      [59,"“The House of Israel”","3136",""],
-      [60,"Visions of Future Glory","3221",""],
     ]],
     ["DA", 130, "The Desire of Ages", 1898, "", [
       [1,"“God With Us”","21",""],
@@ -508,62 +447,191 @@
     'AA 41': { based: 'Acts 25:13-27; 26', why: 'EGW Writings prints “25:13-27; 26” with no book; the chapter is Paul before Agrippa, Acts 25–26.' },
   };
 
-  // Bible Hub's folder for each book of Adam Clarke's commentary.
-  const clarkeSlug = (book) => (book.code === 'SNG' ? 'songs' : book.name.toLowerCase().replace(/ /g, '_'));
+  // [n, title, EGW Writings paragraph, based on]: the Adventist Pioneer Library
+  // books' own contents, read from text.egwwritings.org/book/b<id>.
+  const SMITH_DAR = [[0, "On Daniel 1: Daniel in Captivity", "235", "Daniel 1"], [0, "On Daniel 2: The Great Image", "273", "Daniel 2"], [0, "On Daniel 3: The Fiery Ordeal", "487", "Daniel 3"], [0, "On Daniel 4: Nebuchadnezzar’s Decree", "518", "Daniel 4"], [0, "On Daniel 5: Belshazzar’s Feast", "557", "Daniel 5"], [0, "On Daniel 6: Daniel in the Lions’ Den", "608", "Daniel 6"], [0, "On Daniel 7: The Four Beasts", "638", "Daniel 7"], [0, "On Daniel 8: Vision of the Ram, He-Goat and Little Horn", "792", "Daniel 8"], [0, "On Daniel 9: The Seventy Weeks", "974", "Daniel 9"], [0, "On Daniel 10: Daniel’s Last Vision", "1107", "Daniel 10"], [0, "On Daniel 11: A Literal Prophecy", "1150", "Daniel 11"], [0, "On Daniel 12: Closing Scenes", "1531", "Daniel 12"], [0, "On Revelation 1: The Opening Vision", "1664", "Revelation 1"], [0, "On Revelation 2: The Seven Churches", "1769", "Revelation 2"], [0, "On Revelation 3: The Seven Churches (continued)", "1858", "Revelation 3"], [0, "On Revelation 4: A New Vision: The Heavenly Sanctuary", "1962", "Revelation 4"], [0, "On Revelation 5: The Heavenly Sanctuary (continued)", "1999", "Revelation 5"], [0, "On Revelation 6: The Seven Seals", "2054", "Revelation 6"], [0, "On Revelation 7: The Sealing", "2257", "Revelation 7"], [0, "On Revelation 8: The Seven Trumpets", "2335", "Revelation 8"], [0, "On Revelation 9: The Seven Trumpets (continued)", "2428", "Revelation 9"], [0, "On Revelation 10: The Proclamation of the Advent", "2539", "Revelation 10"], [0, "On Revelation 11: The Two Witnesses", "2577", "Revelation 11"], [0, "On Revelation 12: The Gospel Church", "2645", "Revelation 12"], [0, "On Revelation 13: Persecuting Powers Professedly Christian", "2704", "Revelation 13"], [0, "On Revelation 14: The Three Messages", "3056", "Revelation 14"], [0, "On Revelation 15: The Seven Last Plagues", "3333", "Revelation 15"], [0, "On Revelation 16: The Plagues Poured Out", "3344", "Revelation 16"], [0, "On Revelation 17: Babylon, the Mother", "3436", "Revelation 17"], [0, "On Revelation 18: Babylon, the Daughters", "3464", "Revelation 18"], [0, "On Revelation 19: The Triumph of the Saints", "3546", "Revelation 19"], [0, "On Revelation 20: The First and Second Resurrections", "3578", "Revelation 20"], [0, "On Revelation 21: The New Jerusalem", "3649", "Revelation 21"], [0, "On Revelation 22: The Tree and the River of Life", "3732", "Revelation 22"]];
+  const ANDREWS_HSFD = [[1, "The Creation", "29", ""], [2, "The Institution of the Sabbath", "47", ""], [3, "The Sabbath Committed to the Hebrews", "125", ""], [4, "The Fourth Commandment", "162", ""], [5, "The Sabbath Written by the Finger of God", "189", ""], [6, "The Sabbath During the Day of Temptation", "243", ""], [7, "The Feasts, New Moons and Sabbaths of the Hebrews", "326", ""], [8, "The Sabbath from David to Nehemiah", "373", ""], [9, "The Sabbath from Nehemiah to Christ", "447", ""], [10, "The Sabbath During the Last of the Seventy Weeks", "479", ""], [11, "The Sabbath During the Ministry of the Apostles", "680", ""], [12, "Early Apostasy in the Church", "832", ""], [13, "The Sunday–Lord’s Day not Traceable to the Apostles", "898", ""], [14, "The First Witnesses for Sunday", "1024", ""], [15, "Examination of a Famous Falsehood", "1125", ""], [16, "Origin of First-Day Observance", "1185", ""], [17, "The Nature of Early First-Day Observance", "1315", ""], [18, "The Sabbath in the Record of the Early Fathers", "1459", ""], [19, "The Sabbath and First-Day During the First Five Centuries", "1601", ""], [20, "Sunday During the Dark Ages", "1806", ""], [21, "Traces of the Sabbath During the Dark Ages", "2000", ""], [22, "Position of the Reformers Concerning the Sabbath and First Day", "2210", ""], [23, "Luther and Carlstadt", "2293", ""], [24, "Sabbath-keepers in the Sixteenth Century", "2383", ""], [25, "How and When Sunday Appropriated the Fourth Commandment", "2450", ""], [26, "English Sabbath-keepers", "2491", ""], [27, "The Sabbath in America", "2576", ""]];
+  const WAGGONER_CHR = [[0, "How Shall We Consider Christ?", "20", ""], [0, "Is Christ God?", "26", ""], [0, "Christ As Creator", "53", ""], [0, "Is Christ a Created Being?", "66", ""], [0, "God Manifest In the Flesh", "87", ""], [0, "Important Practical Lessons", "116", ""], [0, "Christ the Lawgiver", "143", ""], [0, "The Righteousness of God", "172", ""], [0, "The Lord Our Righteousness", "218", ""], [0, "Acceptance With God", "267", ""], [0, "The Victory of Faith", "306", ""], [0, "Bond Servants and Freemen", "333", ""], [0, "Practical Illustrations of Deliverance From Bondage", "350", ""]];
+
+  // What each author and book is, for any Christian reader: who wrote it,
+  // when and why, what kind of book it is, and which edition the link opens.
+  const EGW_ABOUT = {
+    PP: 'The first of her five-volume “Conflict of the Ages” series on the story of the Bible: from creation and the fall to the end of King David’s life, retelling the narratives of Genesis to 1 Kings with reflection on what each one shows about God.',
+    DA: 'A life of Jesus written as devotional reading for a wide audience, drawing on all four Gospels, from his birth to his ascension. The third book of the “Conflict of the Ages” series.',
+    AA: 'The story of the early church from Pentecost to John on Patmos, following the book of Acts and the apostles’ letters. The fourth book of the series.',
+    GC: 'A history of the church from the fall of Jerusalem through the Reformation to the Advent movement of the 1840s, ending with her view of the last days. The last book of the series; this is the 1911 edition, which she revised from the 1888 edition.',
+    SC: 'A short book on coming to Christ: repentance, faith, prayer, and growing in the Christian life. Written for readers of any church, it is her most widely read book and has been translated into many languages.',
+    COL: 'On the parables of Jesus, one or more to a chapter. She gave the book’s proceeds to support Christian schools.',
+    MB: 'A devotional reading of the Sermon on the Mount, Matthew 5–7, section by section.',
+    MH: 'On Christ as healer, caring for the sick and the poor, and healthful living of body, mind and spirit. She gave the book’s proceeds to medical work.',
+    Ed: 'On education as the training of the whole person, mind, body and spirit, with the Bible at its center.',
+  };
+  const EGW_EDITION = 'Opens on EGW Writings, the Ellen G. White Estate’s official edition.';
+  const PIONEERS = 'Opens on EGW Writings (Adventist Pioneer Library), in this edition.';
+
+  // Bible Hub's folder for a Bible book (shared by the commentaries there).
+  const hubSlug = (book) => (book.code === 'SNG' ? 'songs' : book.name.toLowerCase().replace(/ /g, '_'));
+  const hub = (folder) => (book, c) => ({ title: `On ${book.name} ${c}`, url: `https://biblehub.com/commentaries/${folder}/${hubSlug(book)}/${c}.htm` });
+  const ACTS = () => B.BOOKS.find((b) => b.code === 'ACT').index;
 
   /**
    * One collection per author, each a switch of its own: a school turns an
    * author on or off per role in Signify ID (Tools by role, feature
    * `companions-<id>`, see server/tools.js). Every collection says plainly
-   * that it is not Scripture, and names its author's tradition.
+   * that it is not Scripture, names its author's tradition, and says who the
+   * author was (`about`). Only books the author wrote and saw published:
+   * no compilations, nothing finished by others after the author's death.
    *
-   *   books: [code, id, title, year, note, chapters, url]
-   *     chapters [n, title, para, based]: chapters with Bible notes (EGW);
-   *     url: where the whole book is read, for books without chapters here.
-   *   perChapter(ref book, chapter): a commentary that covers every chapter.
+   *   books: [code, id, title, year, note, chapters, url, about]
+   *     chapters [n, title, para, based]: chapters with Bible references;
+   *     url: where the whole book is read, for books without chapters here;
+   *     about: what the book is, when and why it was written, the edition.
+   *   perChapter(ref book, chapter): a commentary with a page per chapter,
+   *   covers(ref book): which Bible books it is linked on (its own work only).
    */
   const COLLECTIONS = [
     {
       id: 'egw',
       name: 'Ellen G. White',
       tradition: 'Seventh-day Adventist',
+      about: 'Ellen G. White (1827–1915) was an American writer and speaker and one of the founders of the Seventh-day Adventist Church. Over some seventy years she wrote about the Bible, the Christian life, health and education. Seventh-day Adventists believe she had a prophetic gift; her devotional books, such as Steps to Christ, are also read by Christians of other churches, in many languages.',
       notice: 'Not Scripture. Ellen G. White’s books are read alongside the Bible and tested by it.',
       source: { name: 'EGW Writings (Ellen G. White Estate)', url: 'https://egwwritings.org/' },
       sourceNote: 'the official edition, where the White Estate’s own audio plays too',
       readUrl: (book, ch) => `https://egwwritings.org/read?panels=p${book.id}.${ch.para}`,
-      books: EGW_BOOKS,
+      books: EGW_BOOKS.map((b) => [...b, "", `${EGW_ABOUT[b[0]]} ${EGW_EDITION}`]),
     },
     {
       id: 'clarke',
       name: 'Adam Clarke',
       tradition: 'Methodist (Wesleyan)',
+      about: 'Adam Clarke (about 1760–1832) was a Methodist preacher and scholar from Ulster, in the north of Ireland, who worked under John Wesley and was three times president of the British Methodist Conference. Largely self-taught in Hebrew, Greek and other ancient languages, he gave some forty years to his commentary, a standard Methodist reference through the 19th century.',
       notice: 'Not Scripture. Adam Clarke’s commentary is read alongside the Bible and tested by it.',
       source: { name: 'Bible Hub', url: 'https://biblehub.com/commentaries/clarke/' },
       sourceNote: 'his original commentary (1810–1826), chapter by chapter',
-      books: [['ACC', 0, 'Commentary on the Holy Bible', '1810–1826', 'It covers every chapter of the Bible: open a passage in the Bible tool, or type one here.', [], 'https://biblehub.com/commentaries/clarke/']],
-      perChapter: (book, c) => ({ title: `On ${book.name} ${c}`, url: `https://biblehub.com/commentaries/clarke/${clarkeSlug(book)}/${c}.htm` }),
+      books: [['ACC', 0, 'Commentary on the Holy Bible', '1810–1826', 'Every chapter of the Bible: open a passage in the Bible tool, or type one here.', [], 'https://biblehub.com/commentaries/clarke/',
+        'Verse-by-verse notes on the whole Bible, published in parts from 1810 to 1826: the Hebrew and Greek, history and customs, and what each passage means for Christian life. Opens chapter by chapter on Bible Hub, from his original text.']],
+      perChapter: hub('clarke'),
+    },
+    {
+      id: 'wesley',
+      name: 'John Wesley',
+      tradition: 'Methodist (Anglican)',
+      about: 'John Wesley (1703–1791) was an English clergyman of the Church of England whose open-air preaching across Britain began the Methodist movement. He travelled constantly, organized small groups for prayer and Bible study, and wrote and published widely. Methodist, Wesleyan and holiness churches around the world trace their roots to him.',
+      notice: 'Not Scripture. John Wesley’s notes are read alongside the Bible and tested by them.',
+      source: { name: 'Bible Hub', url: 'https://biblehub.com/commentaries/wes/matthew/1.htm' },
+      sourceNote: 'his Explanatory Notes upon the New Testament, chapter by chapter',
+      books: [['WEN', 0, 'Explanatory Notes upon the New Testament', 1755, 'Every chapter of the New Testament: open a passage in the Bible tool, or type one here.', [], 'https://biblehub.com/commentaries/wes/matthew/1.htm',
+        'Short, plain notes on the New Testament, published in 1755 for ordinary readers who had little time or money for larger commentaries. In his preface Wesley says he drew heavily on the German scholar Johann Albrecht Bengel’s Gnomon of the New Testament, translating and shortening many of its notes. New Testament only: his Old Testament notes (1765) were largely abridged from Matthew Henry and Matthew Poole. Opens chapter by chapter on Bible Hub.']],
+      perChapter: hub('wes'),
+      covers: (book) => book.testament === 'new',
+    },
+    {
+      id: 'henry',
+      name: 'Matthew Henry',
+      tradition: 'English Presbyterian (Nonconformist)',
+      about: 'Matthew Henry (1662–1714) was an English Presbyterian minister, born in Wales, who served a congregation in Chester for about twenty-five years and then one in Hackney, near London. As a Nonconformist he stood outside the Church of England. His practical, devotional commentary is one of the most widely read in English.',
+      notice: 'Not Scripture. Matthew Henry’s commentary is read alongside the Bible and tested by it.',
+      source: { name: 'Bible Hub', url: 'https://biblehub.com/commentaries/mhcw/genesis/1.htm' },
+      sourceNote: 'his complete (unabridged) Exposition, Genesis to Acts only',
+      books: [['MHC', 0, 'An Exposition of the Old and New Testaments', '1708–1710', 'Genesis to Acts, chapter by chapter: open a passage in the Bible tool, or type one here.', [], 'https://biblehub.com/commentaries/mhcw/genesis/1.htm',
+        'A practical, devotional commentary for families and ordinary readers, published in five volumes from 1708 to 1710. Henry finished Genesis to Acts before he died in 1714; Romans to Revelation were completed by other ministers from his notes, so only Genesis to Acts is linked here. Opens chapter by chapter on Bible Hub, the complete text (not the later “concise” abridgement).']],
+      perChapter: hub('mhcw'),
+      covers: (book) => book.index <= ACTS(),
+    },
+    {
+      id: 'barnes',
+      name: 'Albert Barnes',
+      tradition: 'Presbyterian',
+      about: 'Albert Barnes (1798–1870) was an American Presbyterian minister who served the First Presbyterian Church of Philadelphia for about forty years and was a leader of the “New School” Presbyterians. He wrote his Notes in the early morning hours before his day’s work, and they were widely used in the United States and Britain.',
+      notice: 'Not Scripture. Albert Barnes’ notes are read alongside the Bible and tested by them.',
+      source: { name: 'Bible Hub', url: 'https://biblehub.com/commentaries/barnes/matthew/1.htm' },
+      sourceNote: 'his Notes on the New Testament, chapter by chapter',
+      books: [['BNN', 0, 'Notes on the New Testament, Explanatory and Practical', '1832–1851', 'Every chapter of the New Testament: open a passage in the Bible tool, or type one here.', [], 'https://biblehub.com/commentaries/barnes/matthew/1.htm',
+        'Notes on the New Testament, book by book, begun in 1832 with the Gospels and written to help Sunday school teachers, families and students understand the text. Barnes also wrote notes on Job, Psalms, Isaiah and Daniel; to keep to what is certainly his own work, only the New Testament is linked here. Opens chapter by chapter on Bible Hub.']],
+      perChapter: hub('barnes'),
+      covers: (book) => book.testament === 'new',
     },
     {
       id: 'bunyan',
       name: 'John Bunyan',
       tradition: 'Reformed (Particular Baptist)',
+      about: 'John Bunyan (1628–1688) was an English tinker who became a Baptist preacher in Bedford during the Puritan era. He spent about twelve years in prison for preaching without a licence from the Church of England, and wrote some of his best-known work there. The Pilgrim’s Progress became one of the most widely read books in English.',
       notice: 'Not Scripture. John Bunyan’s books are read alongside the Bible and tested by it.',
       source: { name: 'CCEL and Project Gutenberg', url: 'https://ccel.org/ccel/bunyan' },
       sourceNote: 'his original texts, in older public-domain editions',
       books: [
-        ['PILG', 0, 'The Pilgrim’s Progress (Parts 1 and 2)', 1678, 'Part 1 1678, Part 2 1684. CCEL’s text of the 1853 Derby and Miller edition, both parts.', [], 'https://ccel.org/ccel/bunyan/pilgrim/pilgrim.i.html'],
-        ['GRACE', 0, 'Grace Abounding to the Chief of Sinners', 1666, 'His own story. Project Gutenberg’s text of the 1905 Religious Tract Society edition, from the eighth edition Bunyan corrected himself (spelling modernised in places).', [], 'https://www.gutenberg.org/ebooks/654'],
-        ['HOLY', 0, 'The Holy War', 1682, 'CCEL’s text.', [], 'https://ccel.org/ccel/bunyan/holy_war/holy_war.i.html'],
+        ['PILG', 0, 'The Pilgrim’s Progress (Parts 1 and 2)', 1678, '', [], 'https://ccel.org/ccel/bunyan/pilgrim/pilgrim.i.html',
+          'An allegory of the Christian life as a journey: Christian leaves the City of Destruction for the Celestial City (Part 1, 1678), and his wife Christiana follows with their children (Part 2, 1684). Part 1 was begun in prison. CCEL’s text of the 1853 Derby and Miller edition, both parts.'],
+        ['GRACE', 0, 'Grace Abounding to the Chief of Sinners', 1666, '', [], 'https://www.gutenberg.org/ebooks/654',
+          'Bunyan’s own story of his struggles with doubt and guilt, his conversion, and his call to preach, written in prison. Project Gutenberg’s text of the 1905 Religious Tract Society edition, from the eighth edition Bunyan corrected himself (spelling modernized in places).'],
+        ['HOLY', 0, 'The Holy War', 1682, '', [], 'https://ccel.org/ccel/bunyan/holy_war/holy_war.i.html',
+          'An allegory of the human soul as the town of Mansoul, captured by Diabolus and won back by Prince Emmanuel. CCEL’s text.'],
       ],
     },
     {
-      id: 'chambers',
-      name: 'Oswald Chambers',
-      tradition: 'Wesleyan-holiness',
-      notice: 'Not Scripture. Oswald Chambers’ readings are read alongside the Bible and tested by it.',
-      source: { name: 'HathiTrust', url: 'https://catalog.hathitrust.org/Record/103532457' },
-      sourceNote: 'page images of the original text (a 1933 printing), not the 1992 updated edition',
-      books: [['UTMOST', 0, 'My Utmost for His Highest', 1927, 'The original 1927 text only, not the 1992 “updated edition”. Put together after his death (1917) by his wife, Gertrude (“Biddy”) Chambers, from her shorthand notes of his talks. A daily reading, each with a verse; not yet linked day by day to Bible passages.', [], 'https://babel.hathitrust.org/cgi/pt?id=uiug.30112045781652']],
+      id: 'spurgeon',
+      name: 'Charles H. Spurgeon',
+      tradition: 'Reformed Baptist',
+      about: 'Charles Haddon Spurgeon (1834–1892) was an English Baptist preacher, pastor for nearly forty years of the London church that built the Metropolitan Tabernacle. Known as the “Prince of Preachers”, he preached to thousands every week; his printed sermons were read around the world, and he founded a college for pastors and an orphanage.',
+      notice: 'Not Scripture. Spurgeon’s readings are read alongside the Bible and tested by it.',
+      source: { name: 'CCEL', url: 'https://ccel.org/ccel/spurgeon/morneve' },
+      sourceNote: 'his own text of the daily readings',
+      books: [['MORN', 0, 'Morning and Evening', '1865–1868', '', [], 'https://ccel.org/ccel/spurgeon/morneve',
+        'Daily readings for every morning and evening of the year, each a short meditation on one Bible verse. Spurgeon published them as two books, Morning by Morning (1865) and Evening by Evening (1868), later printed together as Morning and Evening. Not yet linked day by day to Bible passages. Opens on CCEL.']],
+    },
+    {
+      id: 'murray',
+      name: 'Andrew Murray',
+      tradition: 'Dutch Reformed',
+      about: 'Andrew Murray (1828–1917) was a minister of the Dutch Reformed Church in South Africa, born in Graaff-Reinet and educated in Scotland and the Netherlands. A leader in revival, missions and Christian education, he wrote well over two hundred books and booklets on prayer, abiding in Christ and holiness, read across many churches.',
+      notice: 'Not Scripture. Andrew Murray’s books are read alongside the Bible and tested by it.',
+      source: { name: 'CCEL, Project Gutenberg and the Internet Archive', url: 'https://ccel.org/ccel/murray' },
+      sourceNote: 'his own texts, in editions printed in his lifetime',
+      books: [
+        ['ABIDE', 0, 'Abide in Christ', 1882, '', [], 'https://archive.org/details/abideinchristtho00murr',
+          'Thirty-one short chapters, one for each day of a month, on Jesus’ words “Abide in me” (John 15), written to help Christians live in daily fellowship with him. First written in Dutch (1864); Murray’s English edition appeared in 1882. Page images of the 1895 Fleming H. Revell printing on the Internet Archive.'],
+        ['PRAYER', 0, 'With Christ in the School of Prayer', 1885, '', [], 'https://ccel.org/ccel/murray/prayer',
+          'Thirty-one lessons on prayer drawn from Jesus’ own teaching, starting from the disciples’ request “Lord, teach us to pray” (Luke 11:1). First published in 1885. CCEL’s text.'],
+        ['HUMBLE', 0, 'Humility: The Beauty of Holiness', 1895, '', [], 'https://www.gutenberg.org/ebooks/57121',
+          'A short book on humility as the root of every Christian grace, seen first in Christ himself. First published in 1895. Project Gutenberg’s text of the Fleming H. Revell edition.'],
+      ],
+    },
+    {
+      id: 'smith',
+      name: 'Uriah Smith',
+      tradition: 'Seventh-day Adventist',
+      about: 'Uriah Smith (1832–1903) was an American Seventh-day Adventist editor, writer and teacher who edited the church’s main paper, the Review and Herald, for most of fifty years. He studied Bible prophecy closely, and his book on Daniel and Revelation was for decades a standard Adventist study of the two books.',
+      notice: 'Not Scripture. Uriah Smith’s book is read alongside the Bible and tested by it.',
+      source: { name: 'EGW Writings (Adventist Pioneer Library)', url: 'https://egwwritings.org/' },
+      sourceNote: 'the 1897 edition, his own text',
+      readUrl: (book, ch) => `https://egwwritings.org/read?panels=p${book.id}.${ch.para}`,
+      books: [['DAR', 12861, 'Daniel and the Revelation', 1897, '', SMITH_DAR, '',
+        `A chapter-by-chapter study of the books of Daniel and Revelation, reading their prophecies as history fulfilled and still to come. Smith first published Thoughts on Revelation (1865) and Thoughts on Daniel (1873), then joined them. This is the 1897 edition, the last he revised himself, not the 1944 edition revised by others after his death. ${PIONEERS}`]],
+    },
+    {
+      id: 'andrews',
+      name: 'J. N. Andrews',
+      tradition: 'Seventh-day Adventist',
+      about: 'John Nevins Andrews (1829–1883) was an American Seventh-day Adventist minister and scholar who read the Bible in several languages and studied church history closely. In 1874 he went to Switzerland as the first missionary sent overseas by his church, and he died in Basel.',
+      notice: 'Not Scripture. J. N. Andrews’ book is read alongside the Bible and tested by it.',
+      source: { name: 'EGW Writings (Adventist Pioneer Library)', url: 'https://egwwritings.org/' },
+      sourceNote: 'the 1873 edition, by Andrews alone',
+      readUrl: (book, ch) => `https://egwwritings.org/read?panels=p${book.id}.${ch.para}`,
+      books: [['HSFD', 1008, 'History of the Sabbath and First Day of the Week', 1873, '', ANDREWS_HSFD, '',
+        `A history of the seventh-day Sabbath and of Sunday observance, through the Bible and then church history to the 19th century, drawn from a wide range of historical sources. First published as a book in 1862; this is the enlarged 1873 edition, by Andrews alone (the 1912 edition was revised by L. R. Conradi and is not used). ${PIONEERS}`]],
+    },
+    {
+      id: 'waggoner',
+      name: 'E. J. Waggoner',
+      tradition: 'Seventh-day Adventist',
+      about: 'Ellet Joseph Waggoner (1855–1916) was an American physician who became a minister and editor of the Signs of the Times in California. With A. T. Jones he preached justification by faith in Christ at his church’s 1888 General Conference session in Minneapolis, beginning a long discussion of righteousness by faith among Seventh-day Adventists.',
+      notice: 'Not Scripture. E. J. Waggoner’s book is read alongside the Bible and tested by it.',
+      source: { name: 'EGW Writings (Adventist Pioneer Library)', url: 'https://egwwritings.org/' },
+      sourceNote: 'the 1890 edition',
+      readUrl: (book, ch) => `https://egwwritings.org/read?panels=p${book.id}.${ch.para}`,
+      books: [['CHR', 1290, 'Christ and His Righteousness', 1890, '', WAGGONER_CHR, '',
+        `A short book on Christ as fully God and as “the Lord our righteousness”, and on being made right with God by faith, growing out of his 1888 talks. Published in 1890 by Pacific Press. The publisher’s preface is not his. ${PIONEERS}`]],
     },
   ];
 
@@ -666,8 +734,8 @@
 
   const books = [];
   for (const col of COLLECTIONS) {
-    for (const [code, id, title, year, note, chs, url] of col.books) {
-      const book = { collection: col, code, id, title, year, note: note || '', url: url || '', chapters: [] };
+    for (const [code, id, title, year, note, chs, url, about] of col.books) {
+      const book = { collection: col, code, id, title, year, note: note || '', url: url || '', about: about || '', chapters: [] };
       for (const [n, ctitle, para, printed] of chs) {
         const fix = FIXES[`${code} ${n}`];
         const based = fix ? fix.based : printed || '';
@@ -702,6 +770,7 @@
       let n = 0;
       for (const book of books.filter((bk) => bk.collection === col)) {
         if (col.perChapter) {
+          if (col.covers && !col.covers(bible)) continue;
           for (let c = ref.c1; c <= ref.c2 && n < max; c++, n++) {
             const page = col.perChapter(bible, c);
             out.push({ book, n: 0, title: page.title, url: page.url, based: '', printed: '', fixed: '', ranges: [{ code: ref.code, c1: c, v1: null, c2: c, v2: null }] });
@@ -718,7 +787,7 @@
   }
 
   /** Is there any chapter at all on this Bible book? (For saying "none yet" honestly.) */
-  const coversBook = (code, ids = null) => pick(ids).some((col) => !!col.perChapter
+  const coversBook = (code, ids = null) => pick(ids).some((col) => (col.perChapter && (!col.covers || col.covers(B.BY_CODE.get(code))))
     || books.some((bk) => bk.collection === col && bk.chapters.some((ch) => ch.ranges.some((r) => r.code === code))));
 
   /** "Ch. 19 · At Jacob’s Well" — or the foreword's own title. */

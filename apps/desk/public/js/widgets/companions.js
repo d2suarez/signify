@@ -2,11 +2,12 @@
 // Widget — Companion books
 //
 // Books read alongside the Bible, and never as part of it: Ellen G. White,
-// Adam Clarke's commentary, John Bunyan and Oswald Chambers, each with its
-// tradition named. Browse the books, or type a passage to find what they
-// wrote on it. Everything opens where the text is published (EGW Writings,
-// Bible Hub, CCEL, Project Gutenberg, HathiTrust). The data and sources are
-// in public/js/companion-books.js.
+// the commentaries of Clarke, Wesley, Henry and Barnes, and books by Bunyan,
+// Spurgeon, Murray, Smith, Andrews and Waggoner, each with its tradition
+// named and a note on the author and each book. Browse the books, or type a
+// passage to find what they wrote on it. Everything opens where the text is
+// published (EGW Writings, Bible Hub, CCEL, Project Gutenberg, the Internet
+// Archive). The data and sources are in public/js/companion-books.js.
 //
 // The card itself is a tool (`companions`); each author is a switch of its
 // own (`companions-<id>`), set per role in Signify ID's Tools by role, so a
@@ -26,7 +27,7 @@
   Desk.widget({
     type: 'companions',
     name: 'Companion books',
-    blurb: 'Ellen G. White, Adam Clarke, John Bunyan and Oswald Chambers beside the Bible: what they wrote on a passage, opened where it is published. Not Scripture.',
+    blurb: 'Ellen G. White, classic commentaries (Clarke, Wesley, Henry, Barnes) and books by Bunyan, Spurgeon, Murray and early Adventist writers, beside the Bible: what they wrote on a passage, opened where it is published. Not Scripture.',
     icon: 'books',
     category: 'board',
     students: true,
@@ -73,7 +74,12 @@
         ].filter(Boolean)),
       ]);
 
-      const section = (col, kids) => el('section.comp-section', {}, [el('p.comp-author', { text: C().authorLabel(col) }), ...kids]);
+      const section = (col, kids) => el('section.comp-section', {}, [
+        el('p.comp-author', { text: C().authorLabel(col) }),
+        el('details.comp-about', {}, [el('summary', { text: `About ${col.name}` }), el('p', { text: col.about })]),
+        ...kids,
+      ]);
+      const bookAbout = (b) => (b.about ? el('details.comp-about.comp-about--book', {}, [el('summary', { text: 'About this book' }), el('p', { text: b.about })]) : null);
       const source = (col) => el('p.comp-src', {}, [
         'Opens on ', el('a', { href: col.source.url, target: '_blank', rel: 'noopener noreferrer', text: col.source.name }), `: ${col.sourceNote}.`,
       ]);
@@ -107,6 +113,7 @@
             el('button.btn.btn--small', { onclick: () => { s.book = ''; ctx.save(); draw(); } }, '← Books'),
             el('p.comp-title', { text: `${book.title} (${book.year})` }),
           ]));
+          if (book.about) body.append(el('p.comp-book-note', { text: book.about }));
           if (book.note) body.append(el('p.comp-book-note', { text: book.note }));
           body.append(el('ul.comp-list', {}, book.chapters.map((ch) => chapterRow(ch, false))));
           body.append(source(book.collection));
@@ -117,11 +124,12 @@
             const linked = b.chapters.filter((ch) => ch.ranges.length).length;
             const meta = b.chapters.length
               ? `${b.year} · ${b.chapters.length} chapters${linked ? ` · ${linked} on Bible passages` : ''}`
-              : `${b.year} · ${b.note}`;
+              : `${b.year}${b.note ? ` · ${b.note}` : ''}`;
             const kids = [el('span.comp-book', { text: b.title }), el('span.comp-meta', { text: meta })];
             return el('li', {}, [b.chapters.length
               ? el('button.comp-pick', { onclick: () => { s.book = b.code; ctx.save(); draw(); } }, kids)
-              : el('a.comp-pick.comp-link', { href: b.url, target: '_blank', rel: 'noopener noreferrer', title: `Open ${b.title} on ${col.source.name}` }, kids)]);
+              : el('a.comp-pick.comp-link', { href: b.url, target: '_blank', rel: 'noopener noreferrer', title: `Open ${b.title} on ${col.source.name}` }, kids),
+            bookAbout(b)].filter(Boolean));
           });
           body.append(section(col, [el('ul.comp-books', {}, items), source(col)]));
         }

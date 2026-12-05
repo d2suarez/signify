@@ -185,22 +185,38 @@ browser makes up (device and tab) and nothing about the person.
 `widgets/companions.js` (type `companions`, its own tool) +
 `public/js/companion-books.js` (data and helpers, shared with the tests).
 Books read *alongside* the Bible, never as part of it. Each author is a
-collection in `COLLECTIONS` with a plain tradition label:
+collection in `COLLECTIONS` with a plain tradition label, a short note on
+who the author was (`about`) and a note on each book: what it is, when and
+why it was written, and the edition the link opens. The notes are written
+for any Christian reader, not one church.
 
-| Author | Tradition | Books | Where they open |
+**Only books the authors wrote and saw published.** No compilations, and
+nothing finished by others after the author's death. Tests pin every list.
+
+| Author | Tradition | Books | Linked |
 |---|---|---|---|
-| Ellen G. White | Seventh-day Adventist | Patriarchs and Prophets, Prophets and Kings, The Desire of Ages, The Acts of the Apostles, The Great Controversy, Steps to Christ, Christ's Object Lessons, Thoughts From the Mount of Blessing, The Ministry of Healing, Education | EGW Writings |
-| Adam Clarke | Methodist (Wesleyan) | Commentary on the Holy Bible (1810–1826), every chapter | Bible Hub |
-| John Bunyan | Reformed (Particular Baptist) | The Pilgrim's Progress (Parts 1 and 2), Grace Abounding, The Holy War | CCEL, Project Gutenberg |
-| Oswald Chambers | Wesleyan-holiness | My Utmost for His Highest, original 1927 text only | HathiTrust |
+| Ellen G. White | Seventh-day Adventist | Patriarchs and Prophets, The Desire of Ages, The Acts of the Apostles, The Great Controversy (1911), Steps to Christ, Christ's Object Lessons, Thoughts From the Mount of Blessing, The Ministry of Healing, Education | chapter by chapter from each chapter's "based on" note (EGW Writings) |
+| Adam Clarke | Methodist (Wesleyan) | Commentary on the Holy Bible (1810–1826) | every Bible chapter (Bible Hub) |
+| John Wesley | Methodist (Anglican) | Explanatory Notes upon the New Testament (1755) | New Testament chapters (Bible Hub `wes`) |
+| Matthew Henry | English Presbyterian | Exposition, Genesis–Acts only | Genesis–Acts chapters (Bible Hub `mhcw`, unabridged) |
+| Albert Barnes | Presbyterian | Notes on the New Testament | New Testament chapters (Bible Hub) |
+| John Bunyan | Reformed (Particular Baptist) | The Pilgrim's Progress 1–2, Grace Abounding, The Holy War | book (CCEL, Gutenberg) |
+| Charles H. Spurgeon | Reformed Baptist | Morning and Evening | book (CCEL) |
+| Andrew Murray | Dutch Reformed | Abide in Christ, With Christ in the School of Prayer, Humility | book (Internet Archive 1895 printing, CCEL, Gutenberg) |
+| Uriah Smith | Seventh-day Adventist | Daniel and the Revelation, 1897 (not the 1944 revision) | each chapter of Daniel and Revelation (EGW Writings) |
+| J. N. Andrews | Seventh-day Adventist | History of the Sabbath, 1873 (not the 1912 Conradi revision) | its chapters (EGW Writings) |
+| E. J. Waggoner | Seventh-day Adventist | Christ and His Righteousness (1890) | its chapters (EGW Writings) |
 
-White: only books she wrote as whole books. No compilations (Adventist
-Home, Last Day Events…), no articles or letters, and none of the borderline
-titles (Early Writings, Testimonies, Spirit of Prophecy, Sketches from the
-Life of Paul). Bunyan: not his 1685 tract against the seventh-day Sabbath.
-Chambers: never the 1992 "updated edition"; the book was put together after
-his death by his wife from her shorthand notes, and the card says so. Tests
-pin all of these lists.
+Left out on purpose: White's compilations (Adventist Home, Last Day
+Events…) and borderline titles (Early Writings, Testimonies, Spirit of
+Prophecy, Sketches from the Life of Paul); **Prophets and Kings** (published
+1917, after her death); **Oswald Chambers** (My Utmost for His Highest was
+compiled by his wife after his death, and his lifetime books came from
+lecture notes, with no public copy of those editions found); Henry's
+Romans–Revelation (finished by others); Wesley's Old Testament notes (1765,
+largely abridged from Henry and Poole); Barnes' Old Testament notes (only the
+New Testament is certainly his on the linked site); Bunyan's tract against
+the seventh-day Sabbath; Murray's Divine Healing.
 
 - **Not Scripture, in plain sight.** Wherever they appear: a "Companion
   reading" tag and "**Not Scripture.** …read alongside the Bible and tested
@@ -208,8 +224,8 @@ pin all of these lists.
   the Bible text and its copyright, grouped by author ("Adam Clarke ·
   Methodist (Wesleyan)"), with no verse numbers and no highlighter; they
   never enter the passage itself. A passage none of them covers says so.
-- **Parallels from the books' own references.** Most chapters of DA, PP, PK,
-  AA and COL open with an editor's note, "This chapter is based on John
+- **Parallels from the books' own references.** Most chapters of DA, PP, AA
+  and COL open with an editor's note, "This chapter is based on John
   4:1-42." Each chapter keeps that note as printed (`based`), and
   `readBased()` reads it (comma = another verse, semicolon/"and" = another
   chapter, "to" = a range). Thoughts From the Mount of Blessing has no notes:
@@ -217,15 +233,16 @@ pin all of these lists.
   sections. A chapter with no note links to nothing. GC, SC, MH and Ed have
   no notes, so they are listed to browse but never offered as parallels. Two
   misprints are corrected in `FIXES`, with the printed text kept and
-  "(corrected)" shown. Clarke's commentary is chapter by chapter, so every
-  Bible chapter links to his page on it (`perChapter`). Bunyan's books are
-  not about passages and link at book level. Chambers' days each carry a
-  verse, but the only full-view copy of the 1927 text (HathiTrust) sits
-  behind a bot check, so the day → verse list is not built yet; the book
-  links at book level.
+  "(corrected)" shown. The commentaries (Clarke, Wesley, Henry, Barnes)
+  link each Bible chapter to their page on it (`perChapter`), limited by
+  `covers` to what the author wrote himself. Smith's chapters are named for
+  the chapters of Daniel and Revelation they study. Bunyan, Spurgeon, Murray,
+  Andrews and Waggoner link at book (or chapter-list) level: Spurgeon's and
+  Murray's daily readings each carry a verse, but no day → verse list is
+  built yet.
 - **Who sees it, per school.** The `companions` card is a tool, and each
   author is a switch of its own: `companions-egw`, `companions-clarke`,
-  `companions-bunyan`, `companions-chambers` (non-widget entries in
+  …`companions-waggoner`, one per collection (non-widget entries in
   `server/tools.js`, declared to Signify ID in the group "Companion books
   (not Scripture)"). A school turns an author off for its campus by
   unticking it for every role in ID's Tools by role; off means hidden from

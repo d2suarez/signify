@@ -3162,6 +3162,10 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .comp-title { margin: 0; font: 700 .95rem/1.2 var(--display); }
 .comp-head { margin: .1rem 0 .35rem; font: 800 .74rem/1.2 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .comp-book-note { margin: 0 0 .45rem; font-size: .82rem; color: var(--muted); }
+.bib-comp-about, .comp-about { margin: .1em 0 .45em; font-size: .88em; }
+.bib-comp-about summary, .comp-about summary { cursor: pointer; opacity: .8; width: max-content; max-width: 100%; }
+.bib-comp-about p, .comp-about p { margin: .35em 0 0; line-height: 1.45; }
+.comp-about--book { margin: .15em 0 .5em .6em; font-size: .82rem; }
 .comp-none { color: var(--muted); }
 
 /* ---------------- a working tool the teacher has coloured ----------------
