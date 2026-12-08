@@ -139,6 +139,47 @@
       key: `list:${l.id}`, name: l.name, subject: '', source: 'list', editable: true, size: l.students.length,
     });
 
+
+    /**
+     * A saved room's furniture, in the shapes the seating plan draws — the
+     * same checks as server/templates.js. A desk's own seat rule, and an
+     * object's kind, colour and turn, come too; nothing about a pupil does.
+     */
+    function roomOf(input) {
+      const NAME = /^[a-z]{1,16}$/;
+      const half = (v, lo, hi, fallback) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 2) / 2)) : fallback;
+      };
+      const desks = [];
+      for (const d of Array.isArray(input.desks) ? input.desks : []) {
+        if (!DESK_SHAPES.includes(d && d.shape)) continue;
+        const desk = {
+          id: clean(d.id, 40) || newId('d'), shape: d.shape, seats: num(d.seats, 1, 12, 2),
+          facing: FACINGS.includes(d.facing) ? d.facing : 'up', x: num(d.x, 0, 200, 0), y: num(d.y, 0, 200, 0),
+        };
+        if (d.full === true) desk.full = true;
+        else if (num(d.empty, 0, desk.seats, 0) > 0) desk.empty = num(d.empty, 0, desk.seats, 0);
+        desks.push(desk);
+        if (desks.length >= 60) break;
+      }
+      const objects = [];
+      for (const o of Array.isArray(input.objects) ? input.objects : []) {
+        if (!OBJECT_SHAPES.includes(o && o.shape)) continue;
+        const obj = {
+          id: clean(o.id, 40) || newId('o'), shape: o.shape, label: clean(o.label, 30),
+          x: half(o.x, -100, 200, 0), y: half(o.y, -100, 200, 0), w: num(o.w, 1, 200, 6), h: num(o.h, 1, 200, 4),
+        };
+        const angle = num(o.angle, 0, 359, 0);
+        if (angle) obj.angle = angle;
+        if (NAME.test(o.kind || '')) obj.kind = o.kind;
+        if (NAME.test(o.colour || '')) obj.colour = o.colour;
+        objects.push(obj);
+        if (objects.length >= 40) break;
+      }
+      if (!desks.length && !objects.length) throw refused(400, 'There is nothing in this room to save.');
+      return { front: FRONTS.includes(input.front) ? input.front : 'top', desks, objects };
+    }
     const api = {
       // ---------- class lists ----------
       async classes() {
@@ -230,32 +271,21 @@
         return { templates: read(KEYS.templates).sort((a, b) => b.createdAt - a.createdAt).slice(0, 100) };
       },
       async saveTemplate(input = {}) {
-        const desks = [];
-        for (const d of Array.isArray(input.desks) ? input.desks : []) {
-          if (!DESK_SHAPES.includes(d && d.shape)) continue;
-          desks.push({
-            id: clean(d.id, 40) || newId('d'), shape: d.shape, seats: num(d.seats, 1, 12, 2),
-            facing: FACINGS.includes(d.facing) ? d.facing : 'up', x: num(d.x, 0, 200, 0), y: num(d.y, 0, 200, 0),
-          });
-          if (desks.length >= 60) break;
-        }
-        const objects = [];
-        for (const o of Array.isArray(input.objects) ? input.objects : []) {
-          if (!OBJECT_SHAPES.includes(o && o.shape)) continue;
-          objects.push({
-            id: clean(o.id, 40) || newId('o'), shape: o.shape, label: clean(o.label, 30),
-            x: num(o.x, 0, 200, 0), y: num(o.y, 0, 200, 0), w: num(o.w, 1, 200, 6), h: num(o.h, 1, 200, 4),
-          });
-          if (objects.length >= 40) break;
-        }
-        if (!desks.length && !objects.length) throw refused(400, 'There is nothing in this room to save.');
+        const room = roomOf(input);
         let rows = read(KEYS.templates);
         if (rows.length >= MAX_TEMPLATES) rows = rows.sort((a, b) => b.createdAt - a.createdAt).slice(0, MAX_TEMPLATES - 1);
-        const row = {
-          id: newId('t'), name: clean(input.name, 60) || 'Untitled room',
-          front: FRONTS.includes(input.front) ? input.front : 'top', desks, objects, createdAt: clock(),
-        };
+        const row = { id: newId('t'), name: clean(input.name, 60) || 'Untitled room', ...room, createdAt: clock() };
         rows.push(row);
+        write(KEYS.templates, rows);
+        return row;
+      },
+      async updateTemplate(id, input = {}) {
+        const room = roomOf(input);
+        const rows = read(KEYS.templates);
+        const row = rows.find((t) => t.id === id);
+        if (!row) throw refused(404, 'That room is not here.');
+        Object.assign(row, room, { updatedAt: clock() });
+        if (input.name != null) row.name = clean(input.name, 60) || row.name;
         write(KEYS.templates, rows);
         return row;
       },
