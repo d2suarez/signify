@@ -2198,17 +2198,41 @@
           host.append(el('p.hint', { text: 'Save a room here and you can set it up once and use it for every class.' }));
           return;
         }
+        const canUpdate = !!(p && (p.desks.length || p.objects.length));
         for (const room_ of saved) {
           host.append(el('div.saved-row', {}, [
             el('span.saved-name', { text: room_.name }),
             el('span.hint', { text: `${room_.desks.length} desks` }),
             el('button.btn.btn--small', { text: 'Use', onclick: () => useRoom(room_) }),
+            canUpdate ? el('button.btn.btn--small', {
+              text: 'Update', title: `Save this room over “${room_.name}”`, onclick: () => updateRoom(room_),
+            }) : null,
             el('button.icon-btn.icon-btn--danger', {
               svg: icon('trash', 14), 'aria-label': `Delete ${room_.name}`,
               onclick: async () => { await Desk.api.deleteTemplate(room_.id); drawInspector(); },
             }),
           ]));
         }
+      }
+
+      /**
+       * Saves the room on screen over a saved one, keeping its name: the
+       * bookcase moved, so "Room 12" should move too. Classes already using
+       * it keep their own copy, so nobody's seat moves under them.
+       */
+      async function updateRoom(template) {
+        const p = plan();
+        if (!p || (!p.desks.length && !p.objects.length)) return;
+        if (!await Desk.ask({
+          title: `Update “${template.name}”?`,
+          body: `The furniture saved in “${template.name}” is replaced with this room as it is now: ${p.desks.length} desk${p.desks.length === 1 ? '' : 's'} and ${p.objects.length} other thing${p.objects.length === 1 ? '' : 's'}. Classes that already use it keep their own layout until you choose Use again. Who sits where is never saved.`,
+          confirmLabel: 'Update',
+        })) return;
+        try {
+          await Desk.api.updateTemplate(template.id, { front: p.front, desks: p.desks, objects: p.objects });
+          toast(`“${template.name}” updated.`);
+          drawInspector();
+        } catch (e) { toast(e.message, 'warn'); }
       }
 
       async function saveRoom() {

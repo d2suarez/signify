@@ -176,6 +176,7 @@ window.Desk = window.Desk || {};
     templates: () => request('GET', '/api/templates'),
     saveTemplate: (payload) => request('POST', '/api/templates', payload),
     renameTemplate: (id, name) => request('PUT', `/api/templates/${encodeURIComponent(id)}`, { name }),
+    updateTemplate: (id, room) => request('PUT', `/api/templates/${encodeURIComponent(id)}`, room),
     deleteTemplate: (id) => request('DELETE', `/api/templates/${encodeURIComponent(id)}`),
   };
 

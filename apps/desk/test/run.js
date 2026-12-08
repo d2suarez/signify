@@ -1394,6 +1394,19 @@ describe('room templates', () => {
     templates.remove(alice, t.id);
   });
 
+  it('updates a saved room in place, keeping its name, for its owner only', () => {
+    const t = templates.create(alice, { name: 'Lab 4', front: 'top', desks: [{ shape: 'row', seats: 2, facing: 'up', x: 1, y: 1 }], objects: [] });
+    const u = templates.update(alice, t.id, { front: 'left', desks: [{ shape: 'table', seats: 6, facing: 'left', x: 4, y: 4, full: true }],
+      objects: [{ shape: 'rect', kind: 'sink', colour: 'blue', x: 2, y: 2, w: 4, h: 3, angle: 15 }], seats: { 'x#0': 's_ava' } });
+    equal([u.id, u.name, u.front, u.desks[0].seats, u.desks[0].full, u.objects[0].kind, u.objects[0].angle], [t.id, 'Lab 4', 'left', 6, true, 'sink', 15]);
+    assert(!('seats' in u), 'still never a pupil in it');
+    equal(templates.listFor(alice).filter((x) => x.name === 'Lab 4').length, 1, 'one room, not two');
+    equal(templates.update(bruno, t.id, { desks: [{ shape: 'row', seats: 1 }] }), null, 'not Bruno’s to change');
+    throws(() => templates.update(alice, t.id, { desks: [], objects: [] }), 'an empty room never replaces a saved one');
+    equal(templates.get(alice, t.id).desks[0].seats, 6, 'and the saved one is untouched by that');
+    templates.remove(alice, t.id);
+  });
+
   it('is private to the teacher who saved it', () => {
     equal(templates.get(bruno, saved.id), null, 'not Bruno’s to read');
     equal(templates.rename(bruno, saved.id, 'Mine'), null, 'nor to rename');
@@ -1604,6 +1617,20 @@ describe('what a signed-out visitor may ask of the server', () => {
 // ===================================================================
 describe("a visitor's class lists, kept in the browser", () => {
   const local = loadLocalApi();
+
+  it('saves and updates a visitor’s room with colours, turns and desk rules', async () => {
+    const store = local.make(memoryStorage());
+    const t = await store.api.saveTemplate({ name: 'Lab', front: 'left',
+      desks: [{ id: 'a', shape: 'table', seats: 4, x: 1, y: 1, full: true }],
+      objects: [{ shape: 'strip', kind: 'door', colour: 'teal', x: -5, y: 4.5, w: 12, h: 2, angle: 90 }] });
+    equal([t.desks[0].full, t.objects[0].kind, t.objects[0].colour, t.objects[0].angle, t.objects[0].x], [true, 'door', 'teal', 90, -5]);
+    const u = await store.api.updateTemplate(t.id, { front: 'top', desks: [{ id: 'b', shape: 'row', seats: 2, x: 3, y: 3, empty: 1 }], objects: [] });
+    equal([u.id, u.name, u.front, u.desks.length, u.desks[0].empty, u.objects.length], [t.id, 'Lab', 'top', 1, 1, 0]);
+    equal((await store.api.templates()).templates.length, 1, 'updated in place, not saved twice');
+    let threw = false;
+    try { await store.api.updateTemplate(t.id, { desks: [], objects: [] }); } catch { threw = true; }
+    assert(threw, 'an empty room does not wipe a saved one');
+  });
 
   it('answers in the same shapes as the server', async () => {
     const store = local.make(memoryStorage());

@@ -399,7 +399,14 @@ app.post('/api/templates', (req, res) => {
 
 app.put('/api/templates/:id', (req, res) => {
   const u = auth.requireTool(req, res, 'seating'); if (!u) return;
-  const row = templates.rename(u, req.params.id, req.body && req.body.name);
+  const body = req.body || {};
+  // With furniture in the body it is "update this saved room"; without, a rename.
+  let row;
+  try {
+    row = (Array.isArray(body.desks) || Array.isArray(body.objects))
+      ? templates.update(u, req.params.id, body)
+      : templates.rename(u, req.params.id, body.name);
+  } catch (e) { return bad(res, 400, e.message); }
   if (!row) return bad(res, 404, 'That room is not yours.');
   ok(res, row);
 });

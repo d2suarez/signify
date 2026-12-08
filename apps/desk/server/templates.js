@@ -133,6 +133,23 @@ function rename(user, id, name) {
   return row;
 }
 
+/**
+ * Replaces the furniture in a saved room with what is in the teacher's room
+ * now: "I moved the bookcase; update Room 12". The name stays unless a new
+ * one is given. Classes that already used the room keep their own copy (using
+ * a room copies it), so nothing a class is sitting in moves.
+ */
+function update(user, id, input) {
+  const row = get(user, id);
+  if (!row) return null;
+  const room = normalise(input || {});
+  if (!room.desks.length && !room.objects.length) throw new Error('There is nothing in this room to save.');
+  Object.assign(row, room, { updatedAt: Date.now() });
+  if (input && input.name != null) row.name = clean(input.name, 60) || row.name;
+  store.save();
+  return row;
+}
+
 function remove(user, id) {
   const row = get(user, id);
   if (!row) return false;
@@ -141,4 +158,4 @@ function remove(user, id) {
   return true;
 }
 
-module.exports = { listFor, create, get, rename, remove, normalise };
+module.exports = { listFor, create, get, rename, update, remove, normalise };
