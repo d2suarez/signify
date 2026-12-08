@@ -2242,6 +2242,101 @@ body.is-seating-drag { user-select: none; }
 /* Paper stays black and white: every name is black, as before. */
 html.is-printing .seat.is-taken.has-colour { background: #fff; color: #000; box-shadow: none; }
 
+/* ---- Seating: furniture with a colour, a turn and a drawing ----
+   Objects turn about their own centre (the class's view turns them back the
+   other way). A colour is one of the desk's twelve solid hues with its own
+   ink, the same blocks pupils get; uncoloured objects stay outlines. */
+.room-object { transform: rotate(var(--angle, 0deg)); transform-origin: 50% 50%; gap: calc(var(--cell, 8px) * .2); }
+/* Under the desks, so a slanted board never hides a pupil's name; the one
+   being moved comes up on top. */
+.room-object { z-index: 0; }
+.room-object.is-selected { z-index: 4; }
+.room-object.has-colour { background: var(--obj); color: var(--obj-ink); border: 2px solid var(--obj); }
+.room-object.is-selected.has-colour { background: var(--obj); color: var(--obj-ink); outline: 2px solid var(--p2); outline-offset: 2px; }
+.room-object.has-art { flex-direction: column; }
+.room-object.has-art.is-long { flex-direction: row; }
+.room-object-art { display: flex; flex: none; }
+.room-object-art svg {
+  width: calc(min(var(--w), var(--h)) * var(--cell, 8px) * .62);
+  height: calc(min(var(--w), var(--h)) * var(--cell, 8px) * .62);
+  max-width: 3.2rem; max-height: 3.2rem;
+}
+.room-object.has-art:not(.is-long) .room-object-art svg { width: calc(min(var(--w), var(--h) * .7) * var(--cell, 8px) * .62); height: calc(min(var(--w), var(--h) * .7) * var(--cell, 8px) * .62); }
+.room-object.has-art .room-object-label { font-weight: 600; }
+.room.is-tiny .room-object-art svg { max-width: 1.2rem; max-height: 1.2rem; }
+
+.object-catalogue { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.6rem, 1fr)); gap: .3rem; }
+.object-pick {
+  display: flex; flex-direction: column; align-items: center; gap: .15rem;
+  padding: .35rem .2rem; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink); font: inherit; font-size: .74rem; line-height: 1.1; cursor: pointer;
+}
+.object-pick:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.object-pick:active { background: var(--blue-soft); }
+.object-pick-art svg { width: 1.35rem; height: 1.35rem; }
+.colour-swatch.colour-none {
+  background: linear-gradient(135deg, transparent 45%, color-mix(in srgb, var(--ink) 55%, transparent) 45% 55%, transparent 55%), var(--surface);
+}
+.angle-slider { width: 100%; accent-color: var(--p2); }
+.turn-row { justify-content: flex-start; }
+
+/* The whole room-editing panel folds into one bar. */
+.room-edit-head {
+  display: flex; align-items: center; gap: .4rem; width: 100%;
+  padding: .45rem .55rem; border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--ink); font: inherit; font-weight: 800; text-align: left; cursor: pointer;
+}
+.room-edit-head .icon { transition: transform .15s; transform: rotate(90deg); }
+.room-edit-head[aria-expanded="false"] .icon { transform: none; }
+.room-edit-head:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.room-edit-note { margin-left: auto; font-weight: 500; font-size: .75rem; color: var(--muted); }
+.seating.is-room-folded .desk-surface { cursor: default; }
+.seating.is-room-folded .plan-inspector { border-top: 0; padding-top: 0; }
+
+/* A desk's own rule, in the edit view only (never on paper). */
+.desk-rule {
+  position: absolute; z-index: 3; right: -2px; top: -2px; pointer-events: none;
+  padding: 0 .3rem; border-radius: 999px; background: var(--ink); color: var(--surface);
+  font-size: .62rem; font-weight: 700; line-height: 1.5; white-space: nowrap;
+}
+.room.is-tiny .desk-rule { display: none; }
+html.is-printing .desk-rule { display: none; }
+@media print { .desk-rule { display: none; } }
+
+/* Choosing a pupil's desk: every desk shows it can be tapped. */
+.room.is-picking .desk-surface { outline: 2px dashed var(--p2); outline-offset: 1px; cursor: pointer; }
+.room.is-picking .seat { cursor: pointer; }
+
+/* The teacher's seating rules. */
+.plan-rules { display: flex; flex-direction: column; gap: .35rem; border-top: 1px solid var(--line); padding-top: .4rem; }
+.plan-rules:empty { display: none; }
+.rules-head .icon { transform: rotate(90deg); }
+.rules-head.is-shut .icon { transform: none; }
+.rules-warn {
+  margin-left: auto; width: 1.1rem; height: 1.1rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
+  background: var(--p1, var(--ink)); color: var(--p1-ink, var(--surface)); font-size: .7rem; font-weight: 800;
+}
+.rules-title { margin: .35rem 0 0; font-size: .74rem; font-weight: 800; letter-spacing: .04em; color: var(--muted); }
+.rule-row {
+  display: flex; align-items: center; gap: .35rem; padding: .25rem .4rem;
+  border: 1px solid var(--line); border-radius: var(--r-sm); font-size: .82rem;
+}
+.rule-row .rule-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rule-row select { width: 5.5rem; flex: none; padding: .1rem .2rem; font-size: .75rem; }
+.rule-row.is-broken { border-color: var(--ink); border-style: dashed; }
+.rule-row.is-broken .rule-text::after { content: ' — not kept'; color: var(--muted); font-size: .74rem; }
+.rule-add { display: flex; gap: .3rem; flex-wrap: wrap; }
+.rule-add select { flex: 1 1 6rem; min-width: 0; font-size: .8rem; }
+.rule-pick {
+  display: flex; align-items: center; gap: .4rem; padding: .35rem .45rem; border-radius: var(--r-sm);
+  background: var(--p2); color: var(--p2-ink); font-size: .82rem; font-weight: 600;
+}
+.rule-pick span { flex: 1; }
+.rules-broken {
+  display: flex; flex-direction: column; gap: .15rem; padding: .4rem .5rem; border-radius: var(--r-sm);
+  border: 1px dashed var(--ink); font-size: .8rem;
+}
+
 /* Below 1100px the panel goes above the room rather than beside it, and the
    page scrolls — a side panel squeezed to nothing helps nobody. */
 @media (max-width: 1100px) {

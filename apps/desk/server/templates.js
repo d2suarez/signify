@@ -19,6 +19,10 @@ const FRONTS = ['top', 'right', 'bottom', 'left'];
 const DESK_SHAPES = ['row', 'table', 'round'];
 const OBJECT_SHAPES = ['rect', 'circle', 'strip'];
 const FACINGS = ['up', 'right', 'down', 'left'];
+// An object's ready-made kind (door, sink...) and colour (one of the desk's
+// twelve hues) are names the client knows; anything else is dropped there,
+// so here they only need to look like a name.
+const NAME = /^[a-z]{1,16}$/;
 
 const num = (v, lo, hi, fallback) => {
   const n = Math.round(Number(v));
@@ -42,29 +46,44 @@ function normalise(input) {
   const desks = [];
   for (const d of Array.isArray(input.desks) ? input.desks : []) {
     if (!DESK_SHAPES.includes(d && d.shape)) continue;
-    desks.push({
+    const desk = {
       id: clean(d.id, 40) || store.id('d'),
       shape: d.shape,
       seats: num(d.seats, 1, 12, 2),
       facing: FACINGS.includes(d.facing) ? d.facing : 'up',
       x: num(d.x, 0, 200, 0),
       y: num(d.y, 0, 200, 0),
-    });
+    };
+    // The desk's own seat rule is furniture ("this table stays free"), so it
+    // goes with the room. Rules about pupils never do.
+    if (d.full === true) desk.full = true;
+    else if (num(d.empty, 0, desk.seats, 0) > 0) desk.empty = num(d.empty, 0, desk.seats, 0);
+    desks.push(desk);
     if (desks.length >= 60) break;
   }
 
   const objects = [];
   for (const o of Array.isArray(input.objects) ? input.objects : []) {
     if (!OBJECT_SHAPES.includes(o && o.shape)) continue;
-    objects.push({
+    // Half cells, as the client keeps them: a turned object sits flush.
+    const half = (v, lo, hi, fallback) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 2) / 2)) : fallback;
+    };
+    const obj = {
       id: clean(o.id, 40) || store.id('o'),
       shape: o.shape,
       label: clean(o.label, 30),
-      x: num(o.x, 0, 200, 0),
-      y: num(o.y, 0, 200, 0),
+      x: half(o.x, -100, 200, 0),
+      y: half(o.y, -100, 200, 0),
       w: num(o.w, 1, 200, 6),
       h: num(o.h, 1, 200, 4),
-    });
+    };
+    const angle = num(o.angle, 0, 359, 0);
+    if (angle) obj.angle = angle;
+    if (NAME.test(o.kind || '')) obj.kind = o.kind;
+    if (NAME.test(o.colour || '')) obj.colour = o.colour;
+    objects.push(obj);
     if (objects.length >= 40) break;
   }
 

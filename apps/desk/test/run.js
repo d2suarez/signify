@@ -1127,6 +1127,189 @@ describe('seating a class at random', () => {
     const room = pairsRoom(1);
     equal(seatAvoiding(room, ['k0', 'k1'], new Set(['k0|k1'])).repeats, 1);
   });
+
+  // ---- the teacher's seating rules ----
+
+  const { _cleanRules: cleanRules, _pruneRules: pruneRules, _addRule: addRule, _brokenRules: brokenRules } = seatingDef;
+  const tablesRoom = (n, seats = 4) => ({
+    desks: Array.from({ length: n }, (_, i) => ({ id: `t${i}`, shape: 'table', seats, facing: 'up', x: i * 14, y: 0 })),
+    seats: {}, objects: [], front: 'top',
+  });
+  const deskOf = (seats, kid) => { const k = Object.keys(seats).find((x) => seats[x] === kid); return k ? k.split('#')[0] : null; };
+  const countAt = (seats, desk) => Object.keys(seats).filter((k) => k.startsWith(`${desk}#`)).length;
+
+  it('keeps pupils who can’t sit together apart, with everyone seated', () => {
+    for (let round = 0; round < 30; round += 1) {
+      const room = pairsRoom(12);
+      const apart = [['k0', 'k1'], ['k0', 'k2'], ['k1', 'k2'], ['k3', 'k4'], ['k5', 'k6'], ['k7', 'k8'], ['k9', 'k10']];
+      const out = seatAvoiding(room, kids(24), new Set(), { rules: { apart } });
+      equal(out.broken, []);
+      equal(Object.keys(out.seats).length, 24, 'everybody seated');
+      for (const [a, b] of apart) assert(deskOf(out.seats, a) !== deskOf(out.seats, b), `${a} and ${b} apart`);
+    }
+  });
+
+  it('sits pairs and groups who need to be together at one desk', () => {
+    for (let round = 0; round < 20; round += 1) {
+      const room = tablesRoom(7);
+      const together = [['k0', 'k1', 'k2'], ['k3', 'k4'], ['k5', 'k6', 'k7', 'k8']];
+      const out = seatAvoiding(room, kids(26), new Set(), { rules: { together } });
+      equal(out.broken, [], 'every group kept');
+      for (const g of together) equal(new Set(g.map((k) => deskOf(out.seats, k))).size, 1, g.join(','));
+      equal(Object.keys(out.seats).length, 26);
+    }
+  });
+
+  it('puts a pupil fixed to a desk at that desk', () => {
+    for (let round = 0; round < 20; round += 1) {
+      const room = pairsRoom(12);
+      const out = seatAvoiding(room, kids(20), new Set(), { rules: { fixed: { k3: 'd7', k9: 'd7', k11: 'd0' } } });
+      equal(out.broken, []);
+      equal(deskOf(out.seats, 'k3'), 'd7');
+      equal(deskOf(out.seats, 'k9'), 'd7');
+      equal(deskOf(out.seats, 'k11'), 'd0');
+    }
+  });
+
+  it('fills a desk marked always full, and leaves a desk’s spare seats empty', () => {
+    for (let round = 0; round < 20; round += 1) {
+      const room = tablesRoom(4);   // 16 seats
+      room.desks[0].full = true;
+      room.desks[1].empty = 4;      // keep the whole table free
+      const out = seatAvoiding(room, kids(10), new Set(), { rules: {} });
+      equal(out.broken, []);
+      equal(countAt(out.seats, 't0'), 4, 'full');
+      equal(countAt(out.seats, 't1'), 0, 'kept empty');
+      equal(Object.keys(out.seats).length, 10);
+    }
+  });
+
+  it('still seats everyone when the empty seats asked for are needed, and says so', () => {
+    const room = pairsRoom(3);
+    room.desks[0].empty = 1;
+    const out = seatAvoiding(room, kids(6), new Set(), { rules: {} });
+    equal(Object.keys(out.seats).length, 6, 'nobody left standing beside a free chair');
+    equal(out.broken.map((b) => b.kind), ['empty']);
+  });
+
+  it('owns up when the rules cannot all be kept, and seats as well as it can', () => {
+    const room = pairsRoom(1);
+    const out = seatAvoiding(room, ['k0', 'k1'], new Set(), { rules: { apart: [['k0', 'k1']] } });
+    equal(Object.keys(out.seats).length, 2);
+    equal(out.broken.map((b) => `${b.kind}:${b.ids.join('|')}`), ['apart:k0|k1']);
+    // A group bigger than any desk: kept in as few pieces as the room allows.
+    const big = seatAvoiding(pairsRoom(6), kids(12), new Set(), { rules: { together: [['k0', 'k1', 'k2']] } });
+    equal(big.broken.length, 1);
+    equal(big.broken[0].weight, 1, 'two pieces, not three');
+  });
+
+  it('puts the teacher’s rules before last time’s neighbours, and keeps both when it can', () => {
+    for (let round = 0; round < 20; round += 1) {
+      const room = pairsRoom(12);
+      const before = seatAvoiding(room, kids(24), new Set());
+      const avoid = neighbourPairs({ ...room, seats: before.seats });
+      const [a, b] = Object.values(before.seats).length ? [before.seats['d0#0'], before.seats['d0#1']] : [];
+      const out = seatAvoiding(room, kids(24), avoid, { rules: { together: [[a, b]] } });
+      equal(deskOf(out.seats, a), deskOf(out.seats, b), 'last time’s pair the teacher wants together stays together');
+      equal(out.repeats, 0, 'and that is not counted as a repeat; nobody else repeats');
+    }
+  });
+
+  it('leaves pupils already seated where they are when there are rules', () => {
+    const room = pairsRoom(3);
+    room.seats = { 'd0#0': 'k0' };
+    const out = seatAvoiding(room, ['k1', 'k2', 'k3', 'k4', 'k5'], new Set(), { rules: { apart: [['k0', 'k1']], together: [['k2', 'k3']] } });
+    equal(out.seats['d0#0'], 'k0');
+    equal(out.broken, []);
+    equal(out.placed.length, 5);
+  });
+
+  it('rules in a room that cannot hold them all stay quick', () => {
+    const room = tablesRoom(8);
+    const apart = [];
+    for (let i = 0; i < 30; i += 1) apart.push([`k${i}`, `k${(i * 7 + 3) % 30}`]);
+    const t = Date.now();
+    seatAvoiding(room, kids(30), new Set(), { rules: { apart, together: [['k0', 'k3', 'k6', 'k9', 'k12']] } });
+    assert(Date.now() - t < 4000, `took ${Date.now() - t}ms`);
+  });
+
+  it('reads stored rules defensively', () => {
+    equal(cleanRules(null), { apart: [], together: [], fixed: {} });
+    const r = cleanRules({ apart: [['a', 'b'], ['b', 'a'], ['a', 'a'], 'x', [1, 2]], together: [['a', 'c', 'c'], ['c', 'd'], ['e']], fixed: { a: 'd1', b: 7 } });
+    equal(r.apart, [['a', 'b']], 'one copy of a pair, never yourself');
+    equal(r.together, [['a', 'c']], 'a pupil in one group only; a group of one is nothing');
+    equal(r.fixed, { a: 'd1' });
+  });
+
+  it('prunes rules only against a roster it actually got', () => {
+    const r = { apart: [['a', 'b'], ['a', 'gone']], together: [['a', 'c', 'gone'], ['gone', 'b']], fixed: { gone: 'd1', a: 'd2' } };
+    equal(pruneRules(r, [], false), cleanRules(r), 'silence is not an empty class');
+    const kept = pruneRules(r, ['a', 'b', 'c'], true);
+    equal(kept.apart, [['a', 'b']]);
+    equal(kept.together, [['a', 'c']], 'a group left with one member goes');
+    equal(kept.fixed, { a: 'd2' });
+  });
+
+  it('refuses rules that contradict each other, and joins groups that meet', () => {
+    const r = cleanRules({});
+    equal(addRule(r, 'together', ['a', 'b']), '');
+    equal(addRule(r, 'together', ['b', 'c']), '');
+    equal(r.together.length, 1);
+    equal(new Set(r.together[0]), new Set(['a', 'b', 'c']));
+    assert(addRule(r, 'apart', ['a', 'c']), 'cannot keep apart two who must sit together');
+    equal(addRule(r, 'apart', ['a', 'd']), '');
+    assert(addRule(r, 'apart', ['d', 'a']), 'not twice');
+    assert(addRule(r, 'together', ['d', 'b']), 'cannot put d with a’s group');
+    assert(addRule(r, 'apart', ['a', 'a']), 'not with themselves');
+  });
+
+  it('counts a desk rule broken only by how much', () => {
+    const room = pairsRoom(2);
+    room.desks[0].full = true;
+    equal(brokenRules(room.desks, { 'd0#0': 'a' }, null).map((b) => `${b.kind}:${b.weight}`), ['full:1']);
+  });
+
+  it('never puts the rules on the plan Signify Learning draws', () => {
+    const room = { ...pairsRoom(2), rules: { apart: [['k0', 'k1']] } };
+    const drawn = JSON.stringify(seatingDef._drawPlan(room, {}));
+    assert(!/apart|together|fixed/.test(drawn), drawn);
+  });
+
+  // ---- furniture: turned, coloured, ready made ----
+
+  it('keeps a turned object inside the walls', () => {
+    const { _objectBox: box, _fitObject: fit } = seatingDef;
+    const door = fit({ shape: 'strip', x: 0, y: 4, w: 12, h: 2, angle: 90 });
+    const b = box(door);
+    assert(b.x >= 0 && b.y >= 0, `inside: ${JSON.stringify(b)}`);
+    equal(Math.round(b.w), 2, 'a strip on its side is two cells wide');
+    const slant = fit({ shape: 'rect', x: 40, y: 28, w: 8, h: 4, angle: 30 });
+    const sb = box(slant);
+    assert(sb.x + sb.w <= 48 + 1e-9 && sb.y + sb.h <= 32 + 1e-9, `inside: ${JSON.stringify(sb)}`);
+    equal(fit({ shape: 'rect', x: 1, y: 1, w: 2, h: 2, angle: 720 }).angle, undefined, 'a full turn is straight');
+    equal(fit({ shape: 'rect', x: 1, y: 1, w: 2, h: 2, angle: -15 }).angle, 345);
+  });
+
+  it('draws the class’s view of a turned, coloured object the other way round', () => {
+    const p = { desks: [], seats: {}, front: 'top', objects: [{ id: 'o1', shape: 'rect', kind: 'sink', colour: 'teal', x: 2, y: 3, w: 4, h: 3, angle: 30 }] };
+    const mine = seatingDef._drawPlan(p, {}).objects[0];
+    const theirs = seatingDef._drawPlan(p, { flipped: true }).objects[0];
+    equal([mine.angle, mine.kind, mine.colour], [30, 'sink', 'teal']);
+    equal(theirs.angle, 330);
+    equal(theirs.x, 48 - 2 - 4);
+    equal(seatingDef._drawPlan({ ...p, objects: [{ ...p.objects[0], colour: '#ff00ff', kind: 'rocket' }] }, {}).objects[0].colour, null, 'nothing off the palette');
+  });
+
+  it('has a ready-made catalogue with sizes, labels and drawings', () => {
+    const kinds = seatingDef._KINDS;
+    for (const k of ['door', 'whiteboard', 'teacher', 'computer', 'bookshelf', 'window', 'sink', 'cabinet', 'rug']) {
+      assert(kinds[k], k);
+      assert(kinds[k].label && kinds[k].w > 0 && kinds[k].h > 0 && /<path|<rect/.test(kinds[k].art), k);
+      assert(['rect', 'circle', 'strip'].includes(kinds[k].shape), `${k} is a shape every reader can draw`);
+    }
+    const hues = new Set(seatingDef._COLOURS.filter((c) => !c.soft).map((c) => c.key));
+    for (const [k, v] of Object.entries(kinds)) if (v.colour) assert(hues.has(v.colour), `${k}'s colour is the desk's own`);
+  });
 });
 
 // ===================================================================
@@ -1189,6 +1372,26 @@ describe('room templates', () => {
     equal(d.facing, 'up', 'an unknown facing falls back');
     assert(d.x >= 0 && d.y >= 0, 'no negative corners');
     templates.remove(alice, wild.id);
+  });
+
+  it('keeps an object’s kind, colour and turn, and a desk’s seat rule', () => {
+    const t = templates.create(alice, {
+      name: 'Turned',
+      desks: [{ id: 'a', shape: 'table', seats: 4, facing: 'up', x: 1, y: 1, full: true },
+        { id: 'b', shape: 'row', seats: 2, facing: 'up', x: 10, y: 1, empty: 2 },
+        { id: 'c', shape: 'row', seats: 2, facing: 'up', x: 20, y: 1, empty: 9, full: 'yes' }],
+      objects: [{ shape: 'strip', kind: 'door', colour: 'teal', label: 'Door', x: -5, y: 4.5, w: 12, h: 2, angle: 90 },
+        { shape: 'rect', kind: '<img>', colour: 'url(x)', x: 1, y: 1, w: 3, h: 3, angle: 'lots' }],
+      apart: [['s1', 's2']],
+    });
+    equal([t.desks[0].full, t.desks[0].empty], [true, undefined]);
+    equal(t.desks[1].empty, 2);
+    equal([t.desks[2].full, t.desks[2].empty], [undefined, 2], 'capped at the seats it has');
+    const [door, odd] = t.objects;
+    equal([door.kind, door.colour, door.angle, door.x, door.y], ['door', 'teal', 90, -5, 4.5]);
+    equal([odd.kind, odd.colour, odd.angle], [undefined, undefined, undefined], 'nothing that is not a name');
+    assert(!/apart|s1/.test(JSON.stringify(t)), 'no pupil rule ever goes into a saved room');
+    templates.remove(alice, t.id);
   });
 
   it('is private to the teacher who saved it', () => {
@@ -1529,6 +1732,15 @@ describe("bringing a visitor's desk into an account", () => {
     equal(seat.state.classKey, 'list:list_NEW');
     equal(JSON.stringify(Object.keys(seat.state.plans)), '["list:list_NEW"]', "the example class's plan stays behind");
     equal(seat.state.plans['list:list_NEW'].seats.d1b, 's_BEN', 'the same child in the same seat');
+  });
+
+  it('brings a seating plan’s rules across with the same children', () => {
+    const [seat] = carryOver([{ id: 'w_s', type: 'seating', state: {
+      classKey: 'list:list_real',
+      plans: { 'list:list_real': { seats: {} } },
+      rules: { 'list:list_real': { apart: [['s_ada', 's_ben']], together: [], fixed: { s_ada: 'd1' } }, 'list:list_example': { apart: [['s_zed', 's_yan']] } },
+    } }], { moved });
+    equal(seat.state.rules, { 'list:list_NEW': { apart: [['s_ADA', 's_BEN']], together: [], fixed: { s_ADA: 'd1' } } });
   });
 
   it('never brings the example class’s pupils into an account', () => {
