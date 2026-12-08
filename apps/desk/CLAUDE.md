@@ -34,6 +34,7 @@ To announce it under "Add a tool" for 45 days: `added: 'YYYY-MM-DD'` + `news: '.
 - Fonts match Signify ID: Bricolage Grotesque, IBM Plex Sans, IBM Plex Mono. A design handoff will say Archivo; flag the conflict instead of switching.
 - Visitor data stays strictly separate from a signed-in desk: never merged automatically, tools only added below existing ones, visitors told their data is temporary.
 - Teacher-private data (behaviour notes) must not reach paper or guests.
+- Seating rules (`s.rules[classKey]`: kept apart, together, fixed to a desk) are teacher-private too: never on paper, the card, Signify Learning (`_drawPlan`), a saved room, or a toast (it names no pupils). They open only on request in the edit view. A desk's own `full`/`empty` is furniture and does go in saved rooms. Prune rules only with a known roster (`_pruneRules`).
 
 ## Traps
 - **Silence is not an empty class.** A refused roster lookup returns `[]`. Never prune saved seats/lists against it (`rosterKnown` guard). This wiped four classes once.
