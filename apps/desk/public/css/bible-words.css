@@ -1,0 +1,89 @@
+/* ===================================================================
+   Bible widget — word study (tap a word) and word search (by the Hebrew
+   and Greek behind the English). public/js/bible-words.js.
+   Type in currentColor and tokens, so it holds on the desk's four theme
+   colours, light and dark, and the Bible's paper and dark reading pages.
+   =================================================================== */
+
+.bws-tools .btn[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+.bib.is-study .bib-read .bib-w { cursor: help; }
+.bib.is-study .bib-read .bib-place, .bib.is-study .bib-read .bib-dict-w { pointer-events: none; }
+.bib-w.is-studied { outline: 2px solid color-mix(in srgb, currentColor 45%, transparent); outline-offset: 1px; border-radius: 3px; }
+
+/* The word-study box, opened in the text just after the verse. */
+.bws-pop {
+  display: block; margin: .3em 0 .55em; padding: .45em .7em .5em; text-indent: 0;
+  border-left: 3px solid color-mix(in srgb, currentColor 40%, transparent);
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  font: 400 max(.8em, .82rem)/1.5 var(--body);
+}
+.bws-top { display: flex; align-items: center; gap: .5em; }
+.bws-title { flex: 1 1 auto; font: 700 .82em/1.3 var(--body); text-transform: uppercase; letter-spacing: .05em; opacity: .7; }
+.bws-x { width: 26px; height: 26px; flex: none; color: inherit; }
+.bws-wait, .bws-note { display: block; opacity: .75; margin: .2em 0; }
+.bws-card { margin: .15em 0 .3em; }
+.bws-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15em .6em; margin: 0 0 .15em; }
+.bws-lemma { font: 500 1.55em/1.2 'Times New Roman', 'SBL Greek', 'SBL Hebrew', 'Ezra SIL', serif; }
+.bws-lemma[dir="rtl"], .bws-form[dir="rtl"], .bws-pick-form[dir="rtl"] { unicode-bidi: isolate; }
+.bws-translit { font-style: italic; font-weight: 600; }
+.bws-num { font: 600 .82em/1 var(--mono); padding: .15em .4em; border-radius: var(--radius-pill); background: color-mix(in srgb, currentColor 10%, transparent); }
+.bws-gloss { margin: 0 0 .25em; }
+.bws-here { margin: 0 0 .3em; font-size: .92em; opacity: .85; }
+.bws-form { font: 500 1.15em/1.2 'Times New Roman', serif; }
+.bws-parse, .bws-bsb { opacity: .85; }
+.bws-links { display: flex; flex-wrap: wrap; align-items: center; gap: .35em .6em; margin: .3em 0 .1em; }
+.bws-links .btn { color: var(--ink); }
+.bws-often { font-size: .92em; opacity: .8; }
+.bws-more { margin: .3em 0 0; }
+.bws-more > summary { cursor: pointer; font-weight: 600; font-size: .92em; }
+.bws-list { list-style: none; margin: .25em 0; padding: 0; display: grid; gap: .15em; }
+.bws-pick {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: .1em .6em; width: 100%; text-align: left;
+  padding: .25em .45em; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: var(--r-sm);
+  background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.bws-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bws-pick-form { font: 500 1.2em/1.25 'Times New Roman', serif; }
+.bws-pick-say { font-size: .9em; opacity: .85; }
+.bws-credit { margin: .4em 0 0; font-size: .8em; opacity: .65; }
+.bws-credit a { color: inherit; }
+
+/* Word search: in place of the reader while it is open. */
+.bib.is-ws .bib-read, .bib.is-ws .bib-picker, .bib.is-ws .bib-compread { display: none; }
+.bws-panel { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: .45rem; color: var(--ink); }
+.bws-panel[hidden] { display: none; }
+.bws-panel-top { display: flex; align-items: baseline; gap: .5rem; }
+.bws-panel-title { margin: 0; font: 700 1rem/1.2 var(--display); }
+.bws-panel-sub { flex: 1 1 auto; color: var(--muted); font: 500 .8rem/1.3 var(--body); }
+.bws-panel-top .bws-x { align-self: center; color: var(--muted); }
+.bws-searchrow { display: flex; flex-wrap: wrap; gap: .35rem; align-items: center; }
+.bws-q { flex: 1 1 10rem; min-width: 0; }
+.bws-scope { flex: 0 1 auto; width: auto; max-width: 13rem; }
+.bws-exact { display: inline-flex; align-items: center; gap: .3rem; color: var(--muted); font: 500 .8rem/1.2 var(--body); }
+.bws-results { flex: 1 1 0; min-height: 0; overflow: auto; font: 400 .92rem/1.5 var(--body); padding-right: .2rem; }
+.bws-sum { margin: .1rem 0 .4rem; color: var(--muted); }
+.bws-also { margin: 0 0 .5rem; }
+.bws-group { border-top: 1px solid var(--line); padding: .3rem 0; }
+.bws-g-sum { display: flex; align-items: baseline; gap: .6rem; cursor: pointer; list-style: none; padding: .15rem 0; }
+.bws-g-sum::-webkit-details-marker { display: none; }
+.bws-g-sum::before { content: '▸'; color: var(--muted); flex: none; }
+.bws-group[open] > .bws-g-sum::before { content: '▾'; }
+.bws-g-name { flex: 1 1 auto; }
+.bws-g-word { white-space: nowrap; }
+.bws-g-name .bws-lemma { font-size: 1.25em; }
+.bws-g-gloss { color: var(--muted); white-space: normal; }
+.bws-g-none { color: var(--muted); font-style: italic; }
+.bws-g-count { flex: none; font: 600 .8rem/1 var(--mono); color: var(--muted); }
+.bws-g-def { margin: .1rem 0 .35rem 1.2rem; color: var(--muted); font-size: .88em; }
+.bws-g-def a { color: var(--accent-dark); }
+.bws-hits { list-style: none; margin: 0 0 .3rem 1.2rem; padding: 0; display: grid; gap: .15rem; }
+.bws-hit { display: block; width: 100%; text-align: left; padding: .3em .5em; border: 1px solid transparent; border-radius: var(--r-sm); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.bws-hit:hover, .bws-hit:focus-visible { border-color: var(--line); }
+.bws-hit-ref { display: block; font: 700 .82em/1.3 var(--body); }
+.bws-hit-text { display: block; font-size: .92em; }
+.bws-hit-text mark { background: var(--yellow-soft); color: inherit; border-radius: 2px; padding: 0 .1em; }
+.bws-next { margin: 0 0 .3rem 1.7rem; }
+.bws-results .bws-note { font-size: .82em; color: var(--muted); }
+.bws-results .bws-credit { color: var(--muted); opacity: 1; }
+.bws-found-more { margin: .5em 0; }

@@ -44,6 +44,7 @@
   const CMP = () => window.DeskBibleCompare;       // public/js/bible-compare.js, side by side
   const M = () => window.DeskBibleMemory;          // public/js/bible-memory.js: Memorise
   const D = () => window.DeskBibleDict;            // public/js/bible-dict.js: Easton's dictionary
+  const WS = () => window.DeskBibleWords;          // public/js/bible-words.js: word study + word search
   // public/js/bible-places.js, made from the atlas's gazetteer. A top-level
   // const there, so it is a global name but not on window.
   // eslint-disable-next-line no-undef
@@ -282,6 +283,14 @@
       if (L) wrap.insertBefore(L.bar, picker);
       const dict = D() ? D().panel({ Desk, wrap, reader, openRef: (r) => openRef(r) }) : null;
 
+      const ws = WS() ? WS().mount({
+        wrap, reader, open: (label) => go(label),
+        book: () => (shown[0] ? shown[0].ref.code : null),
+        onStudy: (on) => { if (on && pen) setPen(null); else drawTools(); },
+        onPanel: () => drawTools(),
+      }) : null;
+      if (ws) wrap.insertBefore(ws.panel, reader);
+
       const applySize = () => wrap.style.setProperty('--bib-scale', String(s.size));
       applySize();
 
@@ -469,7 +478,7 @@
           tbtn(isFull() ? 'collapse' : 'expand', isFull() ? 'Leave full screen (Esc)' : 'Read full screen', toggleFull),
         ].filter(Boolean));
 
-        Desk.append(tools, books, L ? L.button() : null, nav, size, pens, view, out);
+        Desk.append(tools, books, L ? L.button() : null, nav, size, pens, view, ws ? el('span.bib-group.bws-tools', {}, [ws.studyButton(), ws.searchButton()]) : null, out);
 
         if (ctx.expanded) {
           Desk.clear(recent);
@@ -490,6 +499,7 @@
 
       function setPen(next) {
         pen = next;
+        if (pen && ws && ws.study()) ws.setStudy(false);
         wrap.classList.toggle('is-pen', !!pen);
         wrap.dataset.pen = pen || '';
         drawTools();
@@ -529,6 +539,7 @@
       on(window, 'keydown', (e) => {
         if (xrOpen && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closeXr(); return; }
         if (dict && dict.isOpen() && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); dict.close(); return; }
+        if (ws && e.key === 'Escape' && ws.escape()) { e.stopPropagation(); e.preventDefault(); return; }
         if (full && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setFull(false); }
       }, true);
 
@@ -764,6 +775,7 @@
             ])]));
           }
           sec.append(list);
+          if (ws) sec.append(el('p.bws-found-more', {}, [el('button.btn.btn--small', { type: 'button', onclick: () => ws.openSearch(q) }, `“${q}” by the Hebrew and Greek words behind it`)]));
           if (r.copyright || r.cite) sec.append(el('p.bib-copy', {}, [r.cite || r.copyright, ' ', r.link ? el('a', { href: r.link, target: '_blank', rel: 'noopener noreferrer', text: r.link.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '') }) : null].filter(Boolean)));
         }
         reader.append(sec);
@@ -797,6 +809,7 @@
         // it: taking an iframe out and putting it back would start it again.
         for (const n of [...reader.childNodes]) if (n !== stage) n.remove();
         xrOpen = null;
+        if (ws) { ws.close(); ws.refreshScopes(); }
         if (stage.parentNode !== reader) reader.prepend(stage);
         words = [];
         if (loading) { reader.append(el('p.bib-wait', { text: 'Looking it up…' })); return; }
@@ -1322,7 +1335,10 @@
       reader.addEventListener('pointercancel', finish);
       // Verse numbers (Blue Letter Bible) and place names (Classroom Atlas)
       // are links — except while marking.
-      reader.addEventListener('click', (e) => { if (pen && e.target.closest && e.target.closest('.bib-vn, .bib-place, .bib-dict-w')) e.preventDefault(); });
+      reader.addEventListener('click', (e) => {
+        if (!pen && ws && ws.click(e)) return;
+        if (pen && e.target.closest && e.target.closest('.bib-vn, .bib-place, .bib-dict-w')) e.preventDefault();
+      });
 
       // ----- read-along spotlight, in the big view -----
       // Past either end of a whole chapter it goes on (or back) a chapter.

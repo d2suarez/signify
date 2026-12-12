@@ -23,6 +23,7 @@ const video = require('./server/video');
 const bible = require('./server/bible');
 const xrefs = require('./server/xrefs');
 const dictionary = require('./server/dictionary');
+const bibleWords = require('./server/words');
 const companions = require('./server/companions');
 const COMPANIONS = require('./public/js/companion-books');
 const inventory = require('./server/inventory');
@@ -623,6 +624,28 @@ app.get('/api/bible/dict', wrap(async (req, res) => {
 app.get('/api/bible/dict/search', wrap(async (req, res) => {
   if (!auth.requireTool(req, res, 'bible')) return;
   ok(res, dictionary.search(String(req.query.q || '')));
+}));
+
+// Word study and word search (server/words.js): the public-domain Berean
+// Standard Bible's original-language tables and STEPBible's lexicons. Never
+// the ESV's or API.Bible's text: a tapped word is matched in the browser.
+app.get('/api/bible/words/verse', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  const got = bibleWords.verse(String(req.query.r || ''));
+  if (!got) return bad(res, 400, 'That is not a verse.');
+  res.set('Cache-Control', 'private, max-age=86400');
+  ok(res, got);
+}));
+
+app.get('/api/bible/words/search', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  const got = bibleWords.search({
+    q: String(req.query.q || ''), scope: String(req.query.in || 'all'),
+    group: req.query.g == null ? null : String(req.query.g), page: req.query.p, exact: req.query.exact === '1',
+  });
+  if (!got) return bad(res, 400, 'Type a word, a phrase, a Strong’s number (G26, H157) or a Hebrew or Greek word.');
+  res.set('Cache-Control', 'private, max-age=3600');
+  ok(res, got);
 }));
 
 // ---------------- uploads ----------------

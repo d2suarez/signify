@@ -89,6 +89,18 @@ Full notes: `side-session-notes/.../bible-audio-video.md` (bible-av-research, 20
 ### Blue Letter Bible links
 - [ ] Desk and Atlas link out to blueletterbible.org. Links only. Change: nothing. Sure?: inferred.
 
+### Berean Standard Bible translation tables (Desk word study + word search, added 2026-12-12)
+- [ ] **What:** data. `bereanbible.com/bsb_tables.tsv` (original words, Strong's numbers, BSB English), cut by `apps/desk/tools/build-words.js` into `apps/desk/server/bible-words/`.
+- **Terms:** "officially dedicated to the public domain as of April 30, 2023"; the 2026-12-01 clarification covers every download, translation tables included. Attribution appreciated, not required. <https://berean.bible/terms.htm>
+- **Change:** nothing.
+- **Sure?:** read 2026-12-12.
+
+### STEPBible brief lexicons TBESH/TBESG (Desk word study + word search, added 2026-12-12)
+- [ ] **What:** data. Tyndale House / STEPBible.org Hebrew and Greek brief lexicons, shortened into `apps/desk/server/bible-words/lexicon.txt`.
+- **Terms:** CC BY 4.0: "Attribute the data to Tyndale House and STEPBible.org", with a link to STEPBible.github.io/STEPBible-Data; changes should be noted. <https://github.com/STEPBible/STEPBible-Data>
+- **Change:** nothing (commercial use allowed); keep the credit and link shown under word study and search.
+- **Sure?:** read 2026-12-12. (OpenScriptures' Strong's JSON was not used: it is CC BY-SA.)
+
 ### OpenBible.info cross references (Desk Bible card, added 2026-12-12)
 - [ ] **What:** the verse cross references behind the small dots in the Desk's Bible card: OpenBible.info's list (`a.openbible.info/data/cross-references.zip`), cut to the 4 strongest per verse by `apps/desk/tools/build-xrefs.js` into `apps/desk/server/bible-xrefs.txt`. References only, no Bible text.
 - **Terms:** Creative Commons Attribution ("all content is licensed under a Creative Commons Attribution License", openbible.info footer, read 2026-12-12). Commercial use is allowed; the credit must stay. The card shows "Cross references: OpenBible.info, CC BY" with a link in the open list and under the passage.

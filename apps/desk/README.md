@@ -285,6 +285,34 @@ desk's own parser, because the module's tags are often wrong. The code is
 `public/js/bible-dict.js` and `public/css/bible-dict.css`, with tests in
 `test/dictionary.js`.
 
+**Word study and word search** (`public/js/bible-words.js`, `server/words.js`,
+data in `server/bible-words/`). **Word study** in the toolbar: tap a word and
+the Hebrew or Greek word behind it opens under the verse, with its
+transliteration, Strong's number, a short meaning, the form and parsing in
+this verse, how often it appears, "Find every verse" and its Blue Letter Bible
+lexicon page. The original words come with the public-domain Berean Standard
+Bible's English (`/api/bible/words/verse?r=JHN.3.16`), and the tapped word is
+lined up with that English **in the browser**, by verse and word: no ESV or
+API.Bible text is sent, stored or indexed for it. When the match is unsure
+(John 21:15's two "love"s, from agapaō and phileō), the verse's original words
+are listed, likeliest first, and the teacher picks. **Word search** opens in
+place of the passage: an English word or phrase (forms included unless "This
+word only"), a Strong's number (`G26`, `H157`) or a Hebrew or Greek word,
+searched in the BSB and grouped by the original word behind it, each group
+with its meaning and verse count, biggest first, 20 results a page, each a
+reference and a marked BSB snippet. A result opens in the teacher's own
+translation through the normal lookup. Filters: whole Bible, either
+testament, the book on screen, any book. Ordinary word searches link to it.
+Sources: the **BSB translation tables** (public domain since 2023,
+berean.bible/terms.htm) and **STEPBible.org's brief lexicons** TBESH/TBESG by
+Tyndale House (**CC BY 4.0**: the credit with a link to
+stepbible.github.io/STEPBible-Data is shown under every word study and search;
+the definitions are shortened, as the credit says). Rebuild with
+`node tools/build-words.js bsb_tables.tsv TBESH.txt TBESG.txt` (sources and
+what is changed are in its header). The server reads them on first use
+(about 55 MB). Tests: `test/words.js`.
+While Word study is on, a tap on a dictionary name or a place studies the word instead.
+
 **API.Bible's terms.** Its translations carry a citation, a link to api.bible
 and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,
 cached or not, is reported to FUMS by the server, with two random ids the

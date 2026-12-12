@@ -163,6 +163,8 @@ window.Desk = window.Desk || {};
     bibleLessons: (method, path, body) => request(method, `/api/bible/lessons${path}`, body),
     bibleDict: (id) => request('GET', `/api/bible/dict?w=${encodeURIComponent(id)}`),
     bibleDictSearch: (q) => request('GET', `/api/bible/dict/search?q=${encodeURIComponent(q)}`),
+    bibleWordsVerse: (ref) => request('GET', `/api/bible/words/verse?r=${encodeURIComponent(ref)}`),
+    bibleWordsSearch: (o) => request('GET', `/api/bible/words/search?${new URLSearchParams(Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => [k, String(v)]))}`),
     bibleAbout: (version) => request('GET', `/api/bible/about?v=${encodeURIComponent(version)}`),
     bibleSearch: (version, q) => request('GET', `/api/bible/search?v=${encodeURIComponent(version)}&q=${encodeURIComponent(q)}${anonymousIds()}`),
     companionNotes: (id, ref) => request('GET', `/api/companions/notes?c=${encodeURIComponent(id)}&r=${encodeURIComponent(ref)}`),
