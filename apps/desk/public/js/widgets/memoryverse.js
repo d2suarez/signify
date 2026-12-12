@@ -41,6 +41,7 @@
     icon: 'book',
     category: 'board',
     fills: true,
+    students: true,
     size: { w: 4, h: 4 },
     min: { w: 3, h: 3 },
     added: '2026-12-12',

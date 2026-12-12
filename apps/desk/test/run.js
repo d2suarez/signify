@@ -3298,10 +3298,10 @@ describe('memory verse mode', () => {
     equal([bad.ref, bad.version, bad.theme], ['', '', 'page']);
   });
 
-  it('the weekly card is its own tool, off for students until the owner decides', () => {
+  it('the weekly card is its own tool, on for students (owner’s choice, 2026-12-12)', () => {
     const w = loadWidget('memoryverse', ['bible-memory.js']);
     equal(w.type, 'memoryverse');
-    assert(w.students !== true, 'a new tool stays off for students');
+    assert(w.students === true, 'turned on for students at the owner’s request');
     assert(!w.guest, 'it asks the desk’s server for the text');
     const s = { ref: 'PSA.23.1', version: 'esv', text: 'The LORD is my shepherd' };
     w.init(s);
@@ -4428,7 +4428,7 @@ describe('tools by role', () => {
       'alarms', 'atlas', 'bible', 'breathing', 'calculator', 'calendar', 'clock', 'colours', 'companions',
       'companions-andrews', 'companions-barnes', 'companions-bunyan', 'companions-clarke', 'companions-egw', 'companions-henry',
       'companions-murray', 'companions-smith', 'companions-spurgeon', 'companions-waggoner', 'companions-wesley', 'convert', 'countdown', 'econgraphs',
-      'emoji', 'flashcards', 'helpdesk', 'links', 'message', 'music', 'noise', 'notes', 'picture', 'qr', 'random',
+      'emoji', 'flashcards', 'helpdesk', 'links', 'memoryverse', 'message', 'music', 'noise', 'notes', 'picture', 'qr', 'random',
       'scoreboard', 'slides', 'soundboard', 'stopwatch', 'timer', 'video', 'weather', 'whiteboard', 'wordcount',
     ]);
   });
