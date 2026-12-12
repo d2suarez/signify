@@ -158,6 +158,17 @@ server) before any URL is built. Providers' HTML is read with DOMParser and
 rebuilt from text; it is never inserted. Highlights live in the card's
 state, per translation and verse by word position.
 
+**Read-along spotlight** (`public/js/bible-spotlight.js`), for a class
+taking turns reading aloud: the Spotlight button beside Verse numbers, in the
+big view and reading mode, lights one verse and dims the rest (the ink only,
+so highlights stay bright) and glides it into view. → ↓ PageDown, or a
+clicker, go to the next verse; ← ↑ PageUp back; a click on a verse lights it.
+While it is on, Shift + ←/→ change the chapter, as the hint under the page
+says. Past the end of a whole chapter it goes on to the next one (and back to
+the last verse of the one before); a verse range stops at its ends. The
+switch is kept in the card (`spot`); which verse is lit is not. It reads only
+the words' verse keys, never their text.
+
 **Listen** (ESV and the World English Bible). `GET /api/bible/audio` answers
 only with addresses, which the page's own player reads straight from the
 publisher; the server never fetches, stores or logs the sound. The ESV's is

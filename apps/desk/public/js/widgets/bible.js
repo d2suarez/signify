@@ -167,6 +167,8 @@
       // off in reading mode unless turned on there.
       if (typeof s.xrefs !== 'boolean') s.xrefs = true;
       if (typeof s.xrefsFull !== 'boolean') s.xrefsFull = false;
+      // Read-along spotlight (public/js/bible-spotlight.js), big view and reading mode.
+      if (typeof s.spot !== 'boolean') s.spot = false;
       // A companion book open in the card: { c, r } a commentary on a
       // passage, or { c, b, n } a chapter of a book. Never Bible text.
       const rd = s.read && typeof s.read === 'object' ? s.read : null;
@@ -396,6 +398,11 @@
             title: full ? 'Show or hide the cross-reference markers in reading mode' : 'Show or hide the cross-reference markers beside verses',
             onclick: () => { if (full) s.xrefsFull = !s.xrefsFull; else s.xrefs = !s.xrefs; ctx.save(); applyXr(); drawTools(); },
           }, 'Cross references') : null,
+          spot ? el('button.btn.btn--small.bib-spot-toggle', {
+            'aria-pressed': s.spot ? 'true' : 'false',
+            title: 'Light one verse at a time for reading aloud (→ or a clicker for the next)',
+            onclick: () => { s.spot = !s.spot; ctx.save(); drawTools(); spot.toggled(); },
+          }, 'Spotlight') : null,
           companionsOn && ctx.expanded ? el('button.btn.btn--small.bib-comp-toggle', {
             'aria-pressed': s.companions ? 'true' : 'false',
             title: 'Show or hide the companion-reading box under the passage (not Scripture)',
@@ -890,6 +897,7 @@
         }
         if (companionsOn && s.companions) reader.append(companionBox());
         paint();
+        if (spot) spot.refresh();
       }
 
       // ----- parallel passages and cross references -----
@@ -1236,6 +1244,22 @@
       // are links — except while marking.
       reader.addEventListener('click', (e) => { if (pen && e.target.closest && e.target.closest('.bib-vn, .bib-place')) e.preventDefault(); });
 
+      // ----- read-along spotlight, in the big view -----
+      // Past either end of a whole chapter it goes on (or back) a chapter.
+      const spot = ctx.expanded && window.DeskBibleSpotlight ? window.DeskBibleSpotlight.attach({
+        wrap, reader, listen: on,
+        isOn: () => s.spot,
+        usable: () => !picking && !s.read && !found,
+        onEdge: (dir) => {
+          const span = chapterSpan();
+          if (!span || !shown.every((x) => x.ref.v1 == null && !x.error)) return false;
+          const to = dir > 0 ? B().adjacent(span.last.code, span.last.c2, 1) : B().adjacent(span.first.code, span.first.c1, -1);
+          if (!to) return false;
+          openRef(to);
+          return true;
+        },
+      }) : null;
+
       // ----- keys, in the big view -----
       if (ctx.expanded) {
         on(document, 'keydown', (e) => {
@@ -1265,6 +1289,7 @@
         destroy() {
           loadSeq += 1;
           stopAudio();
+          if (spot) spot.destroy();
           for (const off of docs) off();
           if (document.fullscreenElement === wrap) document.exitFullscreen().catch(() => {});
         },

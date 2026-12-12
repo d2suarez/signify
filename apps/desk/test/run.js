@@ -3748,6 +3748,74 @@ describe('Bible text from the server', () => {
 });
 
 /** Runs a widget file with a stub browser and hands back its definition. */
+// ===================================================================
+describe('the Bible read-along spotlight', () => {
+  const S = require('../public/js/bible-spotlight');
+  const k = (v) => `esv|JHN.3.${v}`;
+
+  it('lists each verse once, in reading order', () => {
+    equal(S.verseKeys([k(1), k(1), k(2), k(2), k(3), k(1)]), [k(1), k(2), k(3)]);
+  });
+
+  it('steps a verse on and back, and says when it runs off either end', () => {
+    const ks = [k(1), k(2), k(3)];
+    equal(S.step(ks, k(1), 1), { key: k(2) });
+    equal(S.step(ks, k(2), -1), { key: k(1) });
+    equal(S.step(ks, k(3), 1), { edge: 'end' });
+    equal(S.step(ks, k(1), -1), { edge: 'start' });
+    equal(S.step(ks, 'gone', 1), { key: k(1) }, 'a verse no longer on the page starts again at the top');
+    equal(S.step([], null, 1), { edge: 'end' });
+  });
+
+  it('keeps the lit verse when the page is redrawn, and lands on a new chapter’s first or last', () => {
+    const ks = [k(1), k(2), k(3)];
+    equal(S.settle(ks, k(2), null), k(2));
+    equal(S.settle(ks, 'esv|JHN.2.9', null), k(1));
+    equal(S.settle(ks, null, 'last'), k(3));
+    equal(S.settle(ks, k(2), 'first'), k(1));
+    equal(S.settle([], k(2), null), null);
+  });
+
+  it('a clicker’s PageDown/PageUp and the arrows move the verse; Shift + arrows are left for the chapter', () => {
+    const a = (key, more = {}) => S.keyAction({ key, ...more });
+    equal(['PageDown', 'ArrowRight', 'ArrowDown'].map((x) => a(x)), ['next', 'next', 'next']);
+    equal(['PageUp', 'ArrowLeft', 'ArrowUp'].map((x) => a(x)), ['prev', 'prev', 'prev']);
+    equal(a('ArrowRight', { shiftKey: true }), null);
+    equal(a('ArrowLeft', { metaKey: true }), null);
+    equal(a('f'), null);
+    equal(a('Escape'), null);
+    assert(/Shift/.test(S.HINT) && /clicker/.test(S.HINT), 'the hint names both');
+  });
+
+  it('is off until turned on, and remembered in the card’s state', () => {
+    const w = loadWidget('bible', ['bible-text.js']);
+    const s = {};
+    w.init(s);
+    equal(s.spot, false);
+    const t = { spot: true };
+    w.init(t);
+    equal(t.spot, true);
+    const u = { spot: 'yes' };
+    w.init(u);
+    equal(u.spot, false);
+  });
+
+  it('is loaded before the widget on the desk and in the Learning frame', () => {
+    for (const page of ['index.html', 'embed.html']) {
+      const html = fs.readFileSync(path.join(__dirname, '..', 'public', page), 'utf8');
+      const a = html.indexOf('/js/bible-spotlight.js?v=');
+      const b = html.indexOf('/js/widgets/bible.js?v=');
+      assert(a > 0 && b > a, `${page}: bible-spotlight.js before widgets/bible.js`);
+    }
+  });
+
+  it('only ever reads verse keys off the page, never its words', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'bible-spotlight.js'), 'utf8');
+    assert(!/textContent\s*\)|innerText|innerHTML|\.data\b/.test(src.replace(/live\.textContent = [^;]+;/g, '').replace(/hint\.textContent = HINT;/, '')), 'no Bible text is read');
+    assert(!/fetch\(|localStorage|console\.log/.test(src), 'nothing sent, stored or logged');
+  });
+});
+
 function loadWidget(name, scripts = []) {
   const noop = () => {};
   const sandbox = { console, setTimeout, clearTimeout, URL, URLSearchParams, TextEncoder };

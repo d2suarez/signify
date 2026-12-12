@@ -3535,3 +3535,23 @@ body.is-embed .board--embed .card.is-fluid { min-height: var(--embed-h, clamp(24
 .embed-note p { margin: 0; }
 /* In a frame the two buttons are always there: there is no desk around the card to hover first. */
 .board--embed .card-actions { opacity: 1; visibility: visible; pointer-events: auto; }
+
+/* Read-along spotlight (bible-spotlight.js): one verse lit, the rest dimmed,
+   in the big view and reading mode. Dims the words' ink, not the words, so a
+   highlighter colour stays as bright as it was; the lit verse keeps full ink. --spot-ink is each reading theme's own ink. */
+.bib { --spot-ink: var(--ink); }
+.bib[data-theme="paper"] { --spot-ink: #2b2520; }
+.bib[data-theme="night"] { --spot-ink: #efebe6; }
+.bib.is-spot .bib-text .bib-w, .bib.is-spot .bib-text .bib-vn, .bib.is-spot .bib-text .bib-sp { color: color-mix(in srgb, var(--spot-ink) 30%, transparent); transition: color .25s ease; }
+.bib.is-spot .bib-text .bib-w[class*="hl-"], .bib.is-spot .bib-text .bib-sp[class*="hl-"] { color: color-mix(in srgb, #1d1a18 50%, transparent); }
+.bib.is-spot .bib-text .bib-w[data-spot] { color: var(--spot-ink); }
+.bib.is-spot .bib-text .bib-w[data-spot][class*="hl-"] { color: #1d1a18; }
+.bib.is-spot .bib-text .bib-vn[data-spot] { color: var(--spot-ink); opacity: 1; }
+.bib.is-spot .bib-text .bib-w { cursor: pointer; }
+.bib.is-spot.is-pen .bib-text .bib-w { cursor: text; }
+.bib.is-spot .bib-h, .bib.is-spot .bib-chap, .bib.is-spot .bib-par, .bib.is-spot .bib-xr { opacity: .35; }
+.bib-spot-hint { margin: 0; align-self: center; font: 500 .74rem/1.3 var(--body); color: var(--ink); opacity: .6; text-align: center; }
+.bib-spot-hint[hidden] { display: none; }
+.bib.is-full[data-theme="night"] .bib-spot-hint { color: #efebe6; }
+.bib-spot-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .bib.is-spot .bib-text .bib-w { transition: none; } }
