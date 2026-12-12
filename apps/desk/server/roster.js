@@ -159,6 +159,18 @@ async function membersOf(req, user, key) {
   return null;
 }
 
+/**
+ * Every Signify class this person is in, with their role in it (teacher,
+ * aide, student…), as ID says. null when ID could not be asked or refused:
+ * the caller must not read that as "in no classes". Used by saved Bible
+ * lessons (server/lessons.js), which pupils read too.
+ */
+async function signifyClasses(req, user) {
+  const body = await cached(`classes:${user.uid}`, () => ask(req, '/api/v1/classes'));
+  if (!body || !Array.isArray(body.classes)) return null;
+  return body.classes;
+}
+
 // ---------- lists the teacher types in ----------
 
 function createList(user, name, students) {
@@ -223,4 +235,4 @@ function normaliseStudents(input, previous = []) {
   return out;
 }
 
-module.exports = { classesFor, membersOf, createList, updateList, deleteList, _forget: forget };
+module.exports = { classesFor, signifyClasses, membersOf, createList, updateList, deleteList, _forget: forget };

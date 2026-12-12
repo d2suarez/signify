@@ -258,6 +258,21 @@
       ctx.root.append(wrap);
       if (cmp) cmp.refresh();
 
+      // Saved lessons (js/bible-lessons.js): not on a desk opened from Schoology.
+      const L = window.DeskBibleLessons && !(ctx.me && ctx.me.lti) ? window.DeskBibleLessons.attach({
+        el, s, B, save: () => ctx.save(),
+        setVersion: (v) => { if (!versions || versions.versions.some((x) => x.id === v)) { s.version = v; versionSel.value = v; } },
+        show: (q) => go(q),
+        redraw: () => { drawTools(); drawReader(); },
+        panelOpen: () => picking === 'lessons',
+        openPanel: () => { picking = 'lessons'; drawPicker(); drawTools(); },
+        closePanel: () => { picking = null; drawPicker(); drawTools(); },
+        refs: () => (shown.length ? shown.map((x) => x.ref) : B().parse(s.query).refs),
+        abbrev: () => abbrev(),
+        versionName: (id) => { const v = versions && versions.versions.find((x) => x.id === id); return v ? v.name : id.toUpperCase(); },
+      }) : null;
+      if (L) wrap.insertBefore(L.bar, picker);
+
       const applySize = () => wrap.style.setProperty('--bib-scale', String(s.size));
       applySize();
 
@@ -438,7 +453,7 @@
           tbtn(isFull() ? 'collapse' : 'expand', isFull() ? 'Leave full screen (Esc)' : 'Read full screen', toggleFull),
         ].filter(Boolean));
 
-        Desk.append(tools, books, nav, size, pens, view, out);
+        Desk.append(tools, books, L ? L.button() : null, nav, size, pens, view, out);
 
         if (ctx.expanded) {
           Desk.clear(recent);
@@ -511,6 +526,7 @@
         comp.hidden = !!picking || !s.read;
         if (!mode) return;
         if (/^(comm|book|links):/.test(mode)) { drawShelf(mode); return; }
+        if (mode === 'lessons') { L.drawPanel(picker); return; }
 
         if (mode === 'books') {
           for (const testament of ['old', 'new']) {
@@ -795,6 +811,8 @@
             }, [el('span', { svg: icon('play', 13) }), ' Listen']) : null,
           ].filter(Boolean)));
           if (audioKey && player && player.key === audioKey && !heard) { section.append(player.node); heard = true; }
+          const lessonNote = L && L.passageNote(ref);
+          if (lessonNote) section.append(lessonNote);
           if (error) {
             section.append(el('p.bib-error', { text: error }));
             reader.append(section);
@@ -1194,13 +1212,22 @@
           if (!cache.has(k)) cache.set(k, expand(s.marks[k]));
           return cache.get(k)[w.dataset.w] || '';
         };
+        // A lesson a teacher sent: their highlights under the pupil's own.
+        const tcache = new Map();
+        const teacherOf = (w) => {
+          const k = w.dataset.k;
+          if (!tcache.has(k)) tcache.set(k, (L && L.overlay(k, expand)) || {});
+          return tcache.get(k)[w.dataset.w] || '';
+        };
         words.forEach((w, i) => {
           const colour = colourOf(w);
-          w.className = colour ? `bib-w hl-${colour}` : 'bib-w';
+          const t = teacherOf(w);
+          w.className = `bib-w${colour ? ` hl-${colour}` : ''}${t ? ` tm-${t}` : ''}`;
           if (w.bibSpace) {
             const next = words[i + 1];
             const joined = colour && next && colourOf(next) === colour;
-            w.bibSpace.className = joined ? `bib-sp hl-${colour}` : 'bib-sp';
+            const tJoined = t && next && teacherOf(next) === t;
+            w.bibSpace.className = `bib-sp${joined ? ` hl-${colour}` : ''}${tJoined ? ` tm-${t}` : ''}`;
           }
         });
       }
@@ -1224,6 +1251,7 @@
         }
         ctx.save();
         paint();
+        if (L) L.marked();
       }
 
       // ----- the highlighter -----
@@ -1284,6 +1312,7 @@
         isOn: () => s.spot,
         usable: () => !picking && !s.read && !found,
         onEdge: (dir) => {
+          if (L && L.step(dir, { edge: true })) return true;     // an open lesson goes on to its next passage
           const span = chapterSpan();
           if (!span || !shown.every((x) => x.ref.v1 == null && !x.error)) return false;
           const to = dir > 0 ? B().adjacent(span.last.code, span.last.c2, 1) : B().adjacent(span.first.code, span.first.c1, -1);
@@ -1298,6 +1327,7 @@
         on(document, 'keydown', (e) => {
           if (e.target && /^(INPUT|SELECT|TEXTAREA|AUDIO)$/.test(e.target.tagName)) return;
           if (e.metaKey || e.ctrlKey || e.altKey) return;
+          if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && L && L.step(e.key === 'ArrowRight' ? 1 : -1)) { e.preventDefault(); return; }
           const span = chapterSpan();
           if (e.key === 'ArrowRight' && span) { const n = B().adjacent(span.last.code, span.last.c2, 1); if (n) { e.preventDefault(); openRef(n); } }
           else if (e.key === 'ArrowLeft' && span) { const p = B().adjacent(span.first.code, span.first.c1, -1); if (p) { e.preventDefault(); openRef(p); } }
@@ -1323,6 +1353,7 @@
           loadSeq += 1;
           stopAudio();
           if (spot) spot.destroy();
+          if (L) L.destroy();
           for (const off of docs) off();
           if (document.fullscreenElement === wrap) document.exitFullscreen().catch(() => {});
         },

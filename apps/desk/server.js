@@ -25,6 +25,7 @@ const xrefs = require('./server/xrefs');
 const companions = require('./server/companions');
 const COMPANIONS = require('./public/js/companion-books');
 const inventory = require('./server/inventory');
+const lessons = require('./server/lessons');
 const weather = require('./server/weather');
 const visitors = require('./server/visitors');
 const tools = require('./server/tools');
@@ -550,6 +551,63 @@ app.get('/api/bible/xrefs', wrap(async (req, res) => {
   res.set('Cache-Control', 'private, max-age=86400');
   ok(res, got);
 }));
+
+// ---------------- saved Bible lessons (server/lessons.js) ----------------
+
+const lessonFail = (res, e) => bad(res, e.status || 500, e.status ? e.message : 'Something went wrong on our side.');
+const devLessons = { dev: auth.DEV };
+
+app.get('/api/bible/lessons', wrap(async (req, res) => {
+  const u = auth.requireTool(req, res, 'bible'); if (!u) return;
+  const out = await lessons.listFor(req, u, devLessons);
+  if (endStaleSession(req, res)) return;
+  ok(res, out);
+}));
+
+app.get('/api/bible/lessons/classes', wrap(async (req, res) => {
+  const u = auth.requireTool(req, res, 'bible'); if (!u) return;
+  if (u.role === 'student') return bad(res, 403, 'Only teachers send lessons.');
+  const classes = await lessons.sendable(req, u, devLessons);
+  if (endStaleSession(req, res)) return;
+  if (classes == null) return bad(res, 502, 'Could not ask Signify ID for your classes. Try again in a moment.');
+  ok(res, { classes });
+}));
+
+app.post('/api/bible/lessons', (req, res) => {
+  const u = auth.requireTool(req, res, 'bible'); if (!u) return;
+  try { ok(res, { lesson: lessons.create(u, req.body) }); } catch (e) { lessonFail(res, e); }
+});
+
+app.put('/api/bible/lessons/order', (req, res) => {
+  const u = auth.requireTool(req, res, 'bible'); if (!u) return;
+  ok(res, { lessons: lessons.reorder(u, req.body && req.body.ids) });
+});
+
+app.put('/api/bible/lessons/:id', (req, res) => {
+  const u = auth.requireTool(req, res, 'bible'); if (!u) return;
+  try {
+    const lesson = lessons.update(u, req.params.id, req.body);
+    if (!lesson) return bad(res, 404, 'There is no lesson of yours with that id.');
+    ok(res, { lesson });
+  } catch (e) { lessonFail(res, e); }
+});
+
+app.put('/api/bible/lessons/:id/send', wrap(async (req, res) => {
+  const u = auth.requireTool(req, res, 'bible'); if (!u) return;
+  if (u.role === 'student') return bad(res, 403, 'Only teachers send lessons.');
+  const r = await lessons.send(req, u, req.params.id, req.body && req.body.classIds, devLessons);
+  if (endStaleSession(req, res)) return;
+  if (!r) return bad(res, 404, 'There is no lesson of yours with that id.');
+  if (r.error === 502) return bad(res, 502, 'Could not ask Signify ID for your classes. Nothing was sent; try again in a moment.');
+  if (r.error === 403) return bad(res, 403, 'You can only send a lesson to a class you teach.');
+  ok(res, r);
+}));
+
+app.delete('/api/bible/lessons/:id', (req, res) => {
+  const u = auth.requireTool(req, res, 'bible'); if (!u) return;
+  if (!lessons.remove(u, req.params.id)) return bad(res, 404, 'There is no lesson of yours with that id.');
+  ok(res, { ok: true });
+});
 
 // ---------------- uploads ----------------
 // Sounds for the soundboard, a picture behind the board. server/assets.js is

@@ -37,6 +37,9 @@ const EMPTY = {
   // `boards` under a hashed id ("lti_…"); these two hold only the plumbing.
   ltiSessions: {}, // sha256(token) -> { uid, course, teacher, courseTitle, until }
   ltiCourses: {},  // course hash -> { off: [tool types], updatedAt }
+  // Saved Bible lessons (server/lessons.js): references, highlight word
+  // positions and the teacher's notes. Never a word of Scripture.
+  bibleLessons: {},// id  -> { id, ownerUid, name, version, passages: [{ r, note }], note, marks, sentTo: [{ classId, className, at }], pos, ... }
 };
 
 let db = null;

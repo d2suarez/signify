@@ -221,6 +221,26 @@ translation's tag heads its column and its copyright, citation or ESV notice
 sits at the foot of that column; the ESV's 500-verse / half-a-book limit is
 counted as on the single page. Listening is for the single page.
 
+**Saved lessons** (`public/js/bible-lessons.js`, `server/lessons.js`,
+tests in `test/lessons.js`). **Lessons** in the card's toolbar keeps the
+current lookup as a named lesson: its passages in order, the translation, the
+teacher's highlights on those verses, and a note per passage and for the whole
+lesson. Opening one shows a bar above the text with the lesson's note and
+‹ 2 of 5 ›; the arrows (and ←/→ in the big view and reading mode) step
+through the passages, or **All passages** shows them together. A teacher's
+own lesson puts its highlights on their card, and marking the text while it is
+open updates the lesson. Edit renames it, reorders or adds passages, writes the
+notes, and **sends** it: ticked Signify ID classes the teacher teaches (asked
+of ID as the teacher each time; ID down = 502, nothing sent). Pupils in those
+classes see it under **From your teachers**, read-only, with the teacher's
+highlights as a coloured band under their own. A pupil gets only lessons sent
+to classes ID says they are a pupil in (asked each time, so leaving the class
+ends it). Typed-in class lists cannot be sent to (no accounts). The store
+(`bibleLessons`) holds references, word positions, notes and the class ids it
+went to: never Bible text, which is fetched when the lesson opens. Not on a
+Schoology desk. Locally with `DESK_DEV_USER` and no Signify ID, the dev
+teacher and dev student share one made-up class, `dev-class-1`.
+
 **API.Bible's terms.** Its translations carry a citation, a link to api.bible
 and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,
 cached or not, is reported to FUMS by the server, with two random ids the

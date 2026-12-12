@@ -86,6 +86,13 @@ function sections() {
       kept: 'Until you delete it. Files are served back only to the person who uploaded them.',
     },
     {
+      key: 'bibleLessons',
+      title: 'Bible lessons you keep',
+      holds: 'A lesson a teacher keeps in the Bible tool: its name, the passages as references (“John 3:16–18”), the translation, which words they highlighted (by position in the verse), and their own notes. **Never the Bible text itself**, which is fetched each time a lesson is opened. When a lesson is sent to a class, the Signify ID class it went to, its name and when.',
+      pupils: '**Nothing.** A pupil’s own highlights stay on their own desk. Which pupils may open a sent lesson is asked of Signify ID each time, so a pupil who leaves the class stops seeing it at once.',
+      kept: 'Until the teacher deletes the lesson, or takes it back from a class. Pupils cannot keep or change one.',
+    },
+    {
       key: 'ltiSessions',
       title: 'Desks opened from Schoology',
       holds: 'A student who opens the desk from a Schoology course gets a desk of their own, kept with the others above under an id made by **scrambling** Schoology’s anonymous id for them (it cannot be turned back into Schoology’s id). This is the short-lived session that says which desk a window belongs to: that scrambled id, a scrambled id for the course, whether Schoology said this is a teacher, and the course’s title.',

@@ -159,6 +159,8 @@ window.Desk = window.Desk || {};
     biblePassage: (version, ref) => request('GET', `/api/bible/passage?v=${encodeURIComponent(version)}&r=${encodeURIComponent(ref)}${anonymousIds()}`),
     bibleAudio: (version, ref) => request('GET', `/api/bible/audio?v=${encodeURIComponent(version)}&r=${encodeURIComponent(ref)}`),
     bibleXrefs: (ref) => request('GET', `/api/bible/xrefs?r=${encodeURIComponent(ref)}`),
+    // Saved Bible lessons (js/bible-lessons.js, server/lessons.js).
+    bibleLessons: (method, path, body) => request(method, `/api/bible/lessons${path}`, body),
     bibleAbout: (version) => request('GET', `/api/bible/about?v=${encodeURIComponent(version)}`),
     bibleSearch: (version, q) => request('GET', `/api/bible/search?v=${encodeURIComponent(version)}&q=${encodeURIComponent(q)}${anonymousIds()}`),
     companionNotes: (id, ref) => request('GET', `/api/companions/notes?c=${encodeURIComponent(id)}&r=${encodeURIComponent(ref)}`),

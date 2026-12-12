@@ -3555,3 +3555,37 @@ body.is-embed .board--embed .card.is-fluid { min-height: var(--embed-h, clamp(24
 .bib.is-full[data-theme="night"] .bib-spot-hint { color: #efebe6; }
 .bib-spot-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .bib.is-spot .bib-text .bib-w { transition: none; } }
+/* ---------- Bible: saved lessons (js/bible-lessons.js) ---------- */
+.bib-lesson { display: flex; flex-direction: column; gap: .2rem; padding: .3rem .5rem; border: 1px solid var(--line); border-left: 4px solid var(--role, var(--accent-dark)); border-radius: var(--r-sm); background: var(--surface); }
+.bib-lesson[hidden] { display: none; }
+.bib-lesson-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; }
+.bib-lesson-tag { font: 800 .68rem/1.2 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.bib-lesson-name { font: 700 .95rem/1.2 var(--display); flex: 1 1 8rem; min-width: 0; }
+.bib-lesson-at { font: 600 .8rem/1 var(--mono); color: var(--muted); min-width: 3.6em; text-align: center; }
+.bib-lesson-note, .bib-lesson-key { margin: 0; font-size: .85rem; color: var(--muted); white-space: pre-line; }
+.bib-lesson-key { font-size: .78rem; }
+.bib.is-full .bib-lesson { max-width: 1100px; width: 100%; margin: 0 auto; }
+.bib-lesson-pnote { margin: 0 0 .5em; padding: .3em .6em; border-left: 3px solid currentColor; font-size: .82em; line-height: 1.45; opacity: .85; white-space: pre-line; }
+.bib-lessons-btn span { display: inline-flex; }
+.bib-lesson-keep { display: flex; flex-direction: column; gap: .3rem; margin: .3rem 0 .6rem; }
+.bib-lesson-hint { margin: 0; font-size: .82rem; color: var(--muted); }
+.bib-lesson-in { flex: 1 1 8rem; min-width: 0; }
+.bib-lesson-list { list-style: none; margin: 0 0 .6rem; padding: 0; display: flex; flex-direction: column; gap: .3rem; }
+.bib-lesson-row { display: flex; align-items: center; gap: .4rem; }
+.bib-lesson-open { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: .1rem; text-align: left; padding: .45rem .6rem; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; cursor: pointer; }
+.bib-lesson-open:hover, .bib-lesson-open:focus-visible { border-color: currentColor; }
+.bib-lesson-meta { font-size: .78rem; color: var(--muted); }
+.bib-lesson-edit { display: flex; flex-direction: column; gap: .4rem; margin-top: .4rem; }
+.bib-lesson-ta { width: 100%; resize: vertical; font: inherit; font-size: .88rem; }
+.bib-lesson-passages { margin: 0; padding-left: 1.3rem; display: flex; flex-direction: column; gap: .4rem; }
+.bib-lesson-prow { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.bib-lesson-class { display: flex; align-items: center; gap: .3rem; font-size: .9rem; padding: .15rem 0; }
+.bib-lesson-send .hint { margin: .2rem 0 0; }
+.bib-lesson-actions { margin-top: .3rem; }
+/* A teacher's highlights in a lesson they sent: a band along the foot of the
+   words, so the pupil's own highlight (a fill) can sit on top of it. Fixed
+   pen colours, like the highlights themselves. */
+.tm-y { box-shadow: inset 0 -.28em 0 #e0b100; }
+.tm-g { box-shadow: inset 0 -.28em 0 #3fae55; }
+.tm-b { box-shadow: inset 0 -.28em 0 #3d8fdc; }
+.tm-p { box-shadow: inset 0 -.28em 0 #e0609a; }
