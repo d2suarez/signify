@@ -1,0 +1,94 @@
+/* ---------------------------------------------------------------
+   Memory verse mode (js/bible-memory.js) and the weekly memory verse
+   card (widgets/memoryverse.js).
+   Every word stays laid out at every step; a hidden part is drawn in
+   transparent ink over a line, so nothing moves as the words go.
+   The three page colours are the Bible card's: like the desk (tokens, so
+   light and dark both hold), paper, and night.
+   --------------------------------------------------------------- */
+.bib.has-mv:not(.is-full), .mvc.is-big { position: relative; }
+
+.mv {
+  position: absolute; inset: 0; z-index: 5;
+  display: flex; flex-direction: column; gap: .6rem;
+  padding: clamp(.6rem, 2vh, 1.4rem) clamp(.7rem, 3vw, 2.4rem);
+  --mv-ink: var(--ink);
+  background: var(--card-bg, var(--bg)); color: var(--mv-ink);
+  border-radius: var(--r-sm); outline: none;
+  --mv-shown-again: color-mix(in srgb, var(--mv-ink) 45%, var(--p2, #2456e6));
+}
+.mv[data-theme="paper"] { background: #f7f1e3; --mv-ink: #2b2520; --mv-shown-again: #8a4b12; }
+.mv[data-theme="night"] { background: #121110; --mv-ink: #efebe6; --mv-shown-again: #ffd27a; }
+/* From a card: over the whole window. */
+.mv.is-fixed, .mv.is-full { position: fixed; inset: 0; z-index: 120; border-radius: 0; }
+.mv:fullscreen { padding: 3vh 4vw; }
+
+.mv-top { display: flex; align-items: baseline; gap: .8rem; flex-wrap: wrap; }
+.mv-ref { margin: 0; font: 700 clamp(1rem, 2.2vw, 1.6rem)/1.2 var(--display); letter-spacing: -.01em; }
+.mv-ver { font: 600 .6em/1 var(--mono); opacity: .65; margin-left: .5em; }
+.mv-step { margin: 0; font: 600 .85rem/1.2 var(--body); opacity: .75; }
+.mv-close { margin-left: auto; align-self: center; color: inherit; }
+
+.mv-box { flex: 1 1 0; min-height: 0; overflow: hidden; display: grid; place-items: center; position: relative; }
+.mv-text {
+  margin: 0; max-width: 100%; max-height: 100%; text-align: center; text-wrap: balance;
+  font: 500 40px/1.45 var(--body); overflow-wrap: break-word;
+}
+.mv-w { white-space: nowrap; }
+.mv-off { color: transparent; border-bottom: .07em solid color-mix(in srgb, var(--mv-ink) 45%, transparent); transition: color var(--dur, 200ms); }
+/* Reveal: every word back, the ones that were hidden in a colour of their own. */
+.mv.is-reveal .mv-off { color: var(--mv-shown-again); border-bottom-color: transparent; }
+.mv-refbig {
+  position: absolute; inset: 0; margin: 0; display: none; place-items: center; text-align: center;
+  font: 700 clamp(2rem, 9vw, 7rem)/1.1 var(--display); letter-spacing: -.02em;
+}
+.mv[data-step="ref"] .mv-refbig { display: grid; }
+.mv[data-step="ref"]:not(.is-reveal) .mv-text { visibility: hidden; }
+.mv[data-step="ref"].is-reveal .mv-refbig { display: none; }
+.mv-wait { opacity: .6; font-size: 1rem; }
+.mv-error { font-size: 1rem; color: var(--red-dark, #b8220c); }
+
+.mv-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1rem; }
+.mv-group { display: inline-flex; align-items: center; gap: .4rem; flex-wrap: wrap; }
+.mv-dots { display: inline-flex; gap: .35rem; padding: 0 .3rem; }
+.mv-dot { width: 14px; height: 14px; padding: 0; border-radius: 50%; border: 2px solid currentColor; background: transparent; color: inherit; cursor: pointer; opacity: .55; }
+.mv-dot[aria-current="step"] { background: currentColor; opacity: 1; }
+.mv-reveal { min-width: 7rem; touch-action: none; user-select: none; -webkit-user-select: none; }
+.mv .btn { color: inherit; }
+.mv .btn[aria-pressed="true"] { background: var(--role, var(--accent-dark)); border-color: var(--role, var(--accent-dark)); color: var(--role-ink, var(--on-accent)); }
+.mv[data-theme="night"] .btn { background: #2a2826; border-color: #4a4643; color: #efebe6; }
+.mv[data-theme="night"] .btn[aria-pressed="true"] { background: #efebe6; color: #121110; }
+.mv[data-theme="paper"] .btn { background: #fffaf0; border-color: #d8ccb4; color: #2b2520; }
+.mv[data-theme="paper"] .btn[aria-pressed="true"] { background: #2b2520; color: #f7f1e3; }
+.mv .btn[disabled] { opacity: .4; cursor: default; }
+.mv-copy { margin: 0; text-align: center; font-size: .68rem; opacity: .6; line-height: 1.35; }
+.mv-copy:empty { display: none; }
+
+/* The chooser under the Bible card's toolbar. */
+.mv-chooser { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .45rem; padding: .4rem .5rem; border-radius: var(--r-sm); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.mv-chooser-say { font: 700 .8rem/1 var(--body); }
+.mv-q { flex: 1 1 9rem; min-width: 0; }
+.mv-chooser-err { flex-basis: 100%; margin: 0; font-size: .8rem; color: var(--red-dark, #b8220c); }
+.mv-chooser-err:empty { display: none; }
+.bib.is-full[data-theme="night"] .mv-chooser { color: #efebe6; }
+
+/* The weekly card. */
+.mvc { display: flex; flex-direction: column; gap: .35rem; height: 100%; min-height: 0; flex: 1 1 0; }
+.mvc.is-big { min-height: 60vh; }
+.mvc-head { margin: 0; font: 800 .72rem/1.2 var(--body); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.mvc-box { flex: 1 1 0; min-height: 2.5rem; overflow: hidden; display: grid; align-items: center; }
+.mvc-text { margin: 0; font: 500 18px/1.4 var(--body); white-space: pre-line; text-wrap: pretty; }
+.mvc-wait { opacity: .5; }
+.mvc-ref { margin: 0; font: 700 .95rem/1.2 var(--display); }
+.mvc-ver { font: 600 .72rem/1 var(--mono); opacity: .65; }
+.mvc-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.mvc-change[hidden] { display: none; }
+.mvc-row { display: flex; gap: .35rem; }
+.mvc-q { flex: 1 1 auto; min-width: 0; }
+.mvc-hint { margin: 0; font-size: .85rem; color: var(--muted); }
+.mvc-err { margin: 0; font-size: .8rem; color: var(--red-dark, #b8220c); }
+.mvc-err:empty { display: none; }
+.mvc-copy { margin: 0; font-size: .62rem; opacity: .6; line-height: 1.3; }
+.mvc-copy:empty { display: none; }
+
+@media (prefers-reduced-motion: reduce) { .mv-off { transition: none; } }

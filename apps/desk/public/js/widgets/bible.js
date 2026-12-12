@@ -40,6 +40,7 @@
   const T = () => window.DeskBibleText;            // public/js/bible-text.js, shared with Classroom Atlas
   const P = () => window.DeskBibleParallels;       // public/js/bible-parallels.js
   const CMP = () => window.DeskBibleCompare;       // public/js/bible-compare.js, side by side
+  const M = () => window.DeskBibleMemory;          // public/js/bible-memory.js: Memorise
   // public/js/bible-places.js, made from the atlas's gazetteer. A top-level
   // const there, so it is a global name but not on window.
   // eslint-disable-next-line no-undef
@@ -450,6 +451,7 @@
             title: `Show the places in ${B().label(span.first)} on Classroom Atlas`,
           }, [el('span', { svg: icon('external', 14) }), ' Maps']) : null,
           ...overviews().map(videoButton),
+          memory ? memory.button() : null,
           tbtn(isFull() ? 'collapse' : 'expand', isFull() ? 'Leave full screen (Esc)' : 'Read full screen', toggleFull),
         ].filter(Boolean));
 
@@ -1337,6 +1339,16 @@
         });
       }
 
+      // ----- memory verse mode (js/bible-memory.js) -----
+      const memory = M() ? M().forBible({
+        wrap, after: tools, expanded: ctx.expanded, me: ctx.me, fetchPassage, abbrev,
+        versionId: () => s.version,
+        shownRefs: () => shown.filter((x) => x.data).map((x) => x.ref),
+        theme: () => s.theme,
+        setTheme: (t) => { s.theme = t; wrap.dataset.theme = t; ctx.save(); drawTools(); },
+        redraw: () => drawTools(),
+      }) : null;
+
       // ----- start -----
       applyXr();
       drawTools();
@@ -1354,6 +1366,7 @@
           stopAudio();
           if (spot) spot.destroy();
           if (L) L.destroy();
+          if (memory) memory.destroy();
           for (const off of docs) off();
           if (document.fullscreenElement === wrap) document.exitFullscreen().catch(() => {});
         },

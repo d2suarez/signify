@@ -241,6 +241,31 @@ went to: never Bible text, which is fetched when the lesson opens. Not on a
 Schoology desk. Locally with `DESK_DEV_USER` and no Signify ID, the dev
 teacher and dev student share one made-up class, `dev-class-1`.
 
+**Memory verse.** The card's **Memorise** button opens a chooser under the
+toolbar (the passage on screen, cut to its first verse when it is a chapter,
+or a typed reference; up to 12 verses). **Start** covers the reader with
+memory mode (`public/js/bible-memory.js`, `css/bible-memory.css`): the text
+big, then first letters, then blanks with about one anchor word in six (the
+first word and the longest of each six, the same every time), then only the
+reference. ←/→, the step dots or 1–4 move; **Reveal** (or R) shows every
+word while held and stays on after a tap, the hidden ones in a colour of
+their own. Every word stays laid out at every step, drawn invisible over a
+line, so nothing moves. It covers the card's own reader in the big view and
+reading mode, and the whole window from a card; Full screen (F) asks the
+browser for the screen; Esc closes. It takes the three page colours.
+
+**This week's memory verse** is a tool of its own, `memoryverse`
+(`widgets/memoryverse.js`), not a mode of the Bible card: it sits on the desk
+all week at a small size beside a Bible card that goes on being used, and is
+moved, coloured or removed by itself. **Pin as this week's verse** (in the
+chooser or memory mode) hands it to the weekly card on the desk, or adds one.
+The card shows the text, the reference and **Practise** (memory mode over the
+window); opened larger, it is memory mode. It keeps only the reference,
+translation and date (`tidyPin`), never words: the text is asked for each time
+it is drawn, so the ESV is never stored. Off for students (`students` unset)
+until the owner decides. It reads the text through the Bible routes, so it
+needs the Bible tool on too.
+
 **API.Bible's terms.** Its translations carry a citation, a link to api.bible
 and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,
 cached or not, is reported to FUMS by the server, with two random ids the

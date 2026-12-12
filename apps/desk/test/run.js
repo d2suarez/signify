@@ -2907,7 +2907,7 @@ describe('Bible references', () => {
     equal(ids('Philem 1:6'), ['PHM.1.6']);
     equal(ids('Jude 5'), ['JUD.1.5']);
     equal(ids('Song of Solomon 2:4'), ['SNG.2.4']);
-    equal(ids('Psalm 119:105'), ['PSA.119.105']);
+    equal(ids('Psalms 119:105'), ['PSA.119.105']);
     equal(ids('Gen'), ['GEN.1']);
     equal(ids('Matt 5:3–12'), ['MAT.5.3-MAT.5.12'], 'an en dash is a hyphen');
     equal(ids('John 3:16b'), ['JHN.3.16'], 'half a verse is the verse');
@@ -3207,6 +3207,113 @@ describe('Bible side by side (bible-compare.js)', () => {
     assert(/esvVerses \+ verses\.size > 500 \|\| chs\.size > half/.test(src), 'the same 500-verse / half-a-book rule as the single page');
     assert(/foot\[ci\]\.copy\.add\(col\.data\.copyright\)/.test(src), 'each copyright line under its own column');
     assert(/env\.citation\(id, data\)/.test(src), "API.Bible's citation and Copyright information, as on the single page");
+  });
+});
+
+// ===================================================================
+describe('memory verse mode', () => {
+  const M = require('../public/js/bible-memory');
+  const B = require('../public/js/bible-books');
+  const T = require('../public/js/bible-text');
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const toks = (text) => text.split(' ').map((w) => ({ w }));
+
+  it('turns a passage into words, leaving out headings, titles and verse numbers', () => {
+    const blocks = [
+      { t: 'h', text: 'For God So Loved the World' },
+      { t: 'p', poetry: false, indent: 0, pieces: [{ c: 3, v: 0, num: false, text: 'A title' }, { c: 3, v: 16, num: true, text: '“For God so loved' }, { c: 3, v: 17, num: true, text: 'the world,”' }] },
+    ];
+    const got = M.tokens(blocks);
+    equal(got.tokens.map((t) => t.w), ['“For', 'God', 'so', 'loved', 'the', 'world,”']);
+    equal(got.verses, 2);
+    equal(M.tokens(T.fromVerses([{ c: 23, v: 1, text: 'The LORD is my shepherd' }])).tokens.length, 5);
+    equal(M.tokens(T.fromVerses([{ c: 3, v: 16, text: '¶ For God' }])).tokens.map((t) => t.w), ['For', 'God'], 'the KJV’s ¶ is not a word');
+  });
+
+  it('keeps the lines of poetry', () => {
+    const blocks = [
+      { t: 'p', poetry: true, indent: 1, pieces: [{ c: 23, v: 1, num: true, text: 'The LORD is my shepherd;' }, { c: 23, v: 1, num: false, br: true, text: 'I shall not want.' }] },
+      { t: 'p', poetry: true, indent: 1, pieces: [{ c: 23, v: 2, num: true, text: 'He makes me' }] },
+    ];
+    const t = M.tokens(blocks).tokens;
+    equal(t.filter((x) => x.br).length, 2, 'a break inside the verse and one between the lines');
+    assert(!t[0].br && !t[t.length - 1].br, 'never starts or ends on a break');
+  });
+
+  it('splits punctuation off a word, so it always shows', () => {
+    equal(plain(M.split('“For')), { lead: '“', core: 'For', trail: '' });
+    equal(plain(M.split('world,”')), { lead: '', core: 'world', trail: ',”' });
+    equal(plain(M.split('God’s')), { lead: '', core: 'God’s', trail: '' });
+    equal(plain(M.split('—')), { lead: '', core: '—', trail: '' });
+  });
+
+  it('keeps the first word and about one in six as anchors, the same ones every time', () => {
+    const t = toks('For God so loved the world that he gave his only Son that whoever believes in him should not perish');
+    const a = [...M.anchors(t)].sort((x, y) => x - y);
+    assert(a[0] === 0, 'the first word');
+    assert(a.length >= 3 && a.length <= 5, `a few anchors, not ${a.length}`);
+    equal(a, [...M.anchors(t)].sort((x, y) => x - y));
+    assert(a.includes(3), 'the longest in the first run of six: “loved”');
+  });
+
+  it('takes the words away a step at a time, punctuation staying', () => {
+    const t = toks('Jesus wept, and loved them.');
+    const full = M.show(t, 0);
+    equal(full.map((p) => p.hidden), ['', '', '', '', '']);
+    const letters = M.show(t, 1);
+    equal(letters.map((p) => p.shown), ['J', 'w', 'a', 'l', 't']);
+    equal(letters[1].hidden, 'ept');
+    equal(letters[1].trail, ',');
+    const keep = M.anchors(t);
+    const anchors = M.show(t, 2, keep);
+    anchors.forEach((p, i) => assert(keep.has(i) ? !p.hidden : !p.shown, `word ${i}`));
+    const ref = M.show(t, 3);
+    assert(ref.every((p) => p.shown === ''), 'nothing but the reference');
+    equal(ref[4].trail, '.');
+    equal(M.STEPS.map((x) => x.key), ['full', 'letters', 'anchors', 'ref']);
+  });
+
+  it('takes a typed verse or short passage, not a chapter or a long run', () => {
+    equal(M.choose('John 3:16-17', B).id, 'JHN.3.16-JHN.3.17');
+    equal(M.choose('Ps 23:1', B).label, 'Psalms 23:1');
+    assert(M.choose('John 3', B).error, 'a whole chapter');
+    assert(M.choose('Ps 119:1-40', B).error, 'too long');
+    assert(M.choose('John 3:16, Rom 8:28', B).error, 'two at once');
+    assert(M.choose('', B).error);
+  });
+
+  it('suggests the passage on screen, cut short when it is long', () => {
+    equal(M.suggest(B.parse('John 3:16-17').refs, B), 'John 3:16–17');
+    equal(M.suggest(B.parse('John 3').refs, B), 'John 3:1');
+    equal(M.suggest(B.parse('Ps 119:1-40').refs, B), 'Psalms 119:1');
+    equal(M.suggest([], B), '');
+  });
+
+  it('a pinned verse keeps its reference and translation, never words', () => {
+    const s = { ref: 'JHN.3.16-JHN.3.17', version: 'esv', abbrev: 'ESV', pinned: '2026-12-12', theme: 'night', text: 'For God so loved', tokens: [{ w: 'For' }] };
+    M.tidyPin(s);
+    equal(plain(s), { ref: 'JHN.3.16-JHN.3.17', version: 'esv', abbrev: 'ESV', pinned: '2026-12-12', theme: 'night' });
+    const bad = { ref: '<script>', version: 'a b', theme: 'neon' };
+    M.tidyPin(bad);
+    equal([bad.ref, bad.version, bad.theme], ['', '', 'page']);
+  });
+
+  it('the weekly card is its own tool, off for students until the owner decides', () => {
+    const w = loadWidget('memoryverse', ['bible-memory.js']);
+    equal(w.type, 'memoryverse');
+    assert(w.students !== true, 'a new tool stays off for students');
+    assert(!w.guest, 'it asks the desk’s server for the text');
+    const s = { ref: 'PSA.23.1', version: 'esv', text: 'The LORD is my shepherd' };
+    w.init(s);
+    equal(s.text, undefined, 'ESV words are never kept in the card');
+  });
+
+  it('both pages load memory mode and the weekly card', () => {
+    for (const page of ['index.html', 'embed.html']) {
+      const html = fs.readFileSync(path.join(__dirname, '..', 'public', page), 'utf8');
+      for (const f of ['/js/bible-memory.js', '/js/widgets/memoryverse.js', '/css/bible-memory.css']) assert(html.includes(`${f}?v=`), `${page}: ${f}`);
+      assert(html.indexOf('/js/bible-memory.js') < html.indexOf('/js/widgets/bible.js'), `${page}: before the Bible card, so it hears the keys first`);
+    }
   });
 });
 
