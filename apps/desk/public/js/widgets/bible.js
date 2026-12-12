@@ -11,7 +11,9 @@
 //
 // Sections told elsewhere too show "Also in …" at their heading
 // (js/bible-parallels.js), and a faint dot after a verse number opens its
-// cross references (OpenBible.info, CC BY, via server/xrefs.js).
+// cross references (OpenBible.info, CC BY, via server/xrefs.js). People,
+// places and unfamiliar terms open Easton's Bible Dictionary (1897) in a
+// panel (js/bible-dict.js), and its "Dictionary" button searches it.
 //
 // The ESV and the World English Bible can be listened to as well, and each
 // book on screen offers BibleProject's overview video (js/bible-videos.js).
@@ -41,6 +43,7 @@
   const P = () => window.DeskBibleParallels;       // public/js/bible-parallels.js
   const CMP = () => window.DeskBibleCompare;       // public/js/bible-compare.js, side by side
   const M = () => window.DeskBibleMemory;          // public/js/bible-memory.js: Memorise
+  const D = () => window.DeskBibleDict;            // public/js/bible-dict.js: Easton's dictionary
   // public/js/bible-places.js, made from the atlas's gazetteer. A top-level
   // const there, so it is a global name but not on window.
   // eslint-disable-next-line no-undef
@@ -171,6 +174,10 @@
       if (typeof s.xrefsFull !== 'boolean') s.xrefsFull = false;
       // Read-along spotlight (public/js/bible-spotlight.js), big view and reading mode.
       if (typeof s.spot !== 'boolean') s.spot = false;
+      // Dictionary names (js/bible-dict.js), the same: on in the card and big
+      // view, off in reading mode, so that stays clean unless asked.
+      if (typeof s.dict !== 'boolean') s.dict = true;
+      if (typeof s.dictFull !== 'boolean') s.dictFull = false;
       // A companion book open in the card: { c, r } a commentary on a
       // passage, or { c, b, n } a chapter of a book. Never Bible text.
       const rd = s.read && typeof s.read === 'object' ? s.read : null;
@@ -273,6 +280,7 @@
         versionName: (id) => { const v = versions && versions.versions.find((x) => x.id === id); return v ? v.name : id.toUpperCase(); },
       }) : null;
       if (L) wrap.insertBefore(L.bar, picker);
+      const dict = D() ? D().panel({ Desk, wrap, reader, openRef: (r) => openRef(r) }) : null;
 
       const applySize = () => wrap.style.setProperty('--bib-scale', String(s.size));
       applySize();
@@ -434,6 +442,11 @@
             title: 'Light one verse at a time for reading aloud (→ or a clicker for the next)',
             onclick: () => { s.spot = !s.spot; ctx.save(); drawTools(); spot.toggled(); },
           }, 'Spotlight') : null,
+          dict && ctx.expanded ? el('button.btn.btn--small.bib-dict-toggle', {
+            'aria-pressed': dictOn() ? 'true' : 'false',
+            title: full ? 'Mark the people, places and terms the dictionary explains, in reading mode' : 'Mark the people, places and terms the dictionary explains',
+            onclick: () => { if (full) s.dictFull = !s.dictFull; else s.dict = !s.dict; ctx.save(); applyXr(); drawTools(); },
+          }, 'Dictionary names') : null,
           companionsOn && ctx.expanded ? el('button.btn.btn--small.bib-comp-toggle', {
             'aria-pressed': s.companions ? 'true' : 'false',
             title: 'Show or hide the companion-reading box under the passage (not Scripture)',
@@ -452,6 +465,7 @@
           }, [el('span', { svg: icon('external', 14) }), ' Maps']) : null,
           ...overviews().map(videoButton),
           memory ? memory.button() : null,
+          dict ? el('button.btn.btn--small.bib-dict-open', { type: 'button', title: 'Look something up in the Bible dictionary', onclick: () => dict.openSearch() }, 'Dictionary') : null,
           tbtn(isFull() ? 'collapse' : 'expand', isFull() ? 'Leave full screen (Esc)' : 'Read full screen', toggleFull),
         ].filter(Boolean));
 
@@ -514,6 +528,7 @@
       // to the desk: caught on the way down, before the big view hears it.
       on(window, 'keydown', (e) => {
         if (xrOpen && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closeXr(); return; }
+        if (dict && dict.isOpen() && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); dict.close(); return; }
         if (full && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setFull(false); }
       }, true);
 
@@ -826,6 +841,7 @@
           // The places this passage names, by Classroom Atlas's own rules, so
           // a linked word is exactly a pin the atlas will draw.
           T().findPlaces(blocks, PLACES());
+          if (D()) D().find(blocks);
           if (data.version.id === 'esv') {
             const verses = new Set();
             const chs = esvChapters.get(ref.code) || new Set();
@@ -900,13 +916,12 @@
                 }
                 // A place name is a link to it on Classroom Atlas, inside the
                 // word, so the word still counts and highlights as one word.
-                const runs = T().cut(part, from, piece.places);
-                const w = el('span.bib-w', { 'data-k': key, 'data-w': String(n) }, runs.map((r) => (r.place
-                  ? el('a.bib-place', {
-                    href: B().mapsUrl(ref, r.place.name), target: '_blank', rel: 'noopener noreferrer',
-                    title: `${r.place.name} — show it on Classroom Atlas, with ${B().label(ref)}`,
-                  }, r.text)
-                  : r.text)));
+                const placeLink = (r) => el('a.bib-place', {
+                  href: B().mapsUrl(ref, r.place.name), target: '_blank', rel: 'noopener noreferrer',
+                  title: `${r.place.name} — show it on Classroom Atlas, with ${B().label(ref)}`,
+                }, r.text);
+                const runs = D() ? D().runs(part, from, piece) : T().cut(part, from, piece.places);
+                const w = el('span.bib-w', { 'data-k': key, 'data-w': String(n) }, runs.map((r) => (D() ? D().word(Desk, r, placeLink) : r.place ? placeLink(r) : r.text)));
                 w.dataset.i = String(words.length);
                 words.push(w);
                 p.append(w);
@@ -963,7 +978,9 @@
       }
 
       const xrOn = () => (full ? s.xrefsFull : s.xrefs);
+      const dictOn = () => (full ? s.dictFull : s.dict);
       function applyXr() {
+        wrap.classList.toggle('no-dict', !dictOn());
         wrap.classList.toggle('no-xr', !xrOn());
         if (!xrOn()) closeXr();
       }
@@ -1305,7 +1322,7 @@
       reader.addEventListener('pointercancel', finish);
       // Verse numbers (Blue Letter Bible) and place names (Classroom Atlas)
       // are links — except while marking.
-      reader.addEventListener('click', (e) => { if (pen && e.target.closest && e.target.closest('.bib-vn, .bib-place')) e.preventDefault(); });
+      reader.addEventListener('click', (e) => { if (pen && e.target.closest && e.target.closest('.bib-vn, .bib-place, .bib-dict-w')) e.preventDefault(); });
 
       // ----- read-along spotlight, in the big view -----
       // Past either end of a whole chapter it goes on (or back) a chapter.

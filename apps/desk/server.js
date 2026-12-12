@@ -22,6 +22,7 @@ const assets = require('./server/assets');
 const video = require('./server/video');
 const bible = require('./server/bible');
 const xrefs = require('./server/xrefs');
+const dictionary = require('./server/dictionary');
 const companions = require('./server/companions');
 const COMPANIONS = require('./public/js/companion-books');
 const inventory = require('./server/inventory');
@@ -608,6 +609,21 @@ app.delete('/api/bible/lessons/:id', (req, res) => {
   if (!lessons.remove(u, req.params.id)) return bad(res, 404, 'There is no lesson of yours with that id.');
   ok(res, { ok: true });
 });
+
+// The Bible dictionary (server/dictionary.js): Easton's 1897 entries, public
+// domain, read from this server's own copy.
+app.get('/api/bible/dict', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  const got = dictionary.entry(req.query.w);
+  if (!got) return bad(res, 404, 'There is no entry by that name.');
+  res.set('Cache-Control', 'private, max-age=86400');
+  ok(res, got);
+}));
+
+app.get('/api/bible/dict/search', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  ok(res, dictionary.search(String(req.query.q || '')));
+}));
 
 // ---------------- uploads ----------------
 // Sounds for the soundboard, a picture behind the board. server/assets.js is

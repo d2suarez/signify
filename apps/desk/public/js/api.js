@@ -161,6 +161,8 @@ window.Desk = window.Desk || {};
     bibleXrefs: (ref) => request('GET', `/api/bible/xrefs?r=${encodeURIComponent(ref)}`),
     // Saved Bible lessons (js/bible-lessons.js, server/lessons.js).
     bibleLessons: (method, path, body) => request(method, `/api/bible/lessons${path}`, body),
+    bibleDict: (id) => request('GET', `/api/bible/dict?w=${encodeURIComponent(id)}`),
+    bibleDictSearch: (q) => request('GET', `/api/bible/dict/search?q=${encodeURIComponent(q)}`),
     bibleAbout: (version) => request('GET', `/api/bible/about?v=${encodeURIComponent(version)}`),
     bibleSearch: (version, q) => request('GET', `/api/bible/search?v=${encodeURIComponent(version)}&q=${encodeURIComponent(q)}${anonymousIds()}`),
     companionNotes: (id, ref) => request('GET', `/api/companions/notes?c=${encodeURIComponent(id)}&r=${encodeURIComponent(ref)}`),

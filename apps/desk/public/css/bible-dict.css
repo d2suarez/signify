@@ -1,0 +1,50 @@
+/* Teacher's Desk — the Bible widget's dictionary (js/bible-dict.js).
+   Marked names are as quiet as place names: a faint dotted underline, no
+   colour. The panel sits under the reader, inside the card, and takes at
+   most about half of it. Tokens only, so it follows the desk's theme; the
+   reader's own paper and night pages get their own colours in reading mode. */
+
+.bib-dict-w { cursor: pointer; text-decoration: underline dotted color-mix(in srgb, currentColor 32%, transparent); text-decoration-thickness: .08em; text-underline-offset: .2em; }
+.bib-dict-w:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
+.bib.no-dict .bib-dict-w, .bib.is-pen .bib-dict-w { cursor: inherit; text-decoration: none; }
+.bib.is-pen .bib-dict-w { cursor: text; }
+
+.bib-dict[hidden] { display: none; }
+.bib-dict {
+  flex: 0 1 auto; min-height: 6rem; max-height: 48%; display: flex; flex-direction: column;
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink);
+  font: 400 max(.9rem, calc(var(--bib-type) * var(--bib-scale) * .82))/1.5 var(--body);
+}
+.bib.is-full .bib-dict { max-width: 1100px; width: 100%; margin: 0 auto; max-height: 42%; }
+.bib.is-full[data-theme="night"] .bib-dict { background: #1c1a18; color: #efebe6; border-color: #3a3632; }
+.bib.is-full[data-theme="paper"] .bib-dict { background: #fbf7ee; color: #2b2520; border-color: #ddd3bf; }
+
+.bib-dict-top { display: flex; align-items: center; gap: .4rem; padding: .35rem .45rem; border-bottom: 1px solid var(--line); font-size: .85rem; }
+.bib.is-full[data-theme="night"] .bib-dict-top { border-color: #3a3632; }
+.bib-dict-title { font: 700 .8rem/1 var(--display, var(--body)); letter-spacing: .02em; color: var(--muted); }
+.bib-dict-q { flex: 1 1 8rem; min-width: 0; height: 30px; font-size: .85rem; }
+.bib-dict-x { flex: none; font-size: 1.1rem; line-height: 1; padding: 0 .55rem; }
+
+.bib-dict-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: .45rem .7rem .3rem; }
+.bib-dict-body p { margin: 0 0 .55em; }
+.bib-dict-head { margin: 0 0 .3em; font: 700 1.1em/1.2 var(--display, var(--body)); display: inline-block; margin-right: .6em; }
+.bib-dict-map { vertical-align: .15em; margin: 0 0 .4em; }
+.bib-dict-back { display: block; margin: 0 0 .35em; }
+.bib-dict-morebtn { margin: 0 0 .4em; }
+.bib-dict-more[hidden] { display: none; }
+.bib-dict-also { color: var(--muted); font-size: .92em; }
+.bib-dict-wait { color: var(--muted); }
+.bib-dict-to { text-transform: none; }
+
+.bib-dict-list { list-style: none; margin: 0; padding: 0; }
+.bib-dict-hit {
+  display: block; width: 100%; text-align: left; background: none; border: 0; border-radius: var(--r-sm);
+  padding: .35rem .4rem; font: inherit; color: inherit; cursor: pointer;
+}
+.bib-dict-hit:hover, .bib-dict-hit:focus-visible { background: color-mix(in srgb, currentColor 7%, transparent); }
+.bib-dict-hit strong { display: block; font-weight: 700; }
+.bib-dict-hit span { display: block; font-size: .88em; color: var(--muted); }
+
+.bib-dict-credit { margin: 0; padding: .25rem .7rem .35rem; font-size: .72rem; color: var(--muted); border-top: 1px solid var(--line); }
+.bib.is-full[data-theme="night"] .bib-dict-credit, .bib.is-full[data-theme="night"] .bib-dict-title,
+.bib.is-full[data-theme="night"] .bib-dict-hit span, .bib.is-full[data-theme="night"] .bib-dict-also { color: #b9b3ab; border-color: #3a3632; }
