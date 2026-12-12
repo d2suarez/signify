@@ -3123,6 +3123,94 @@ describe('the Bible widget', () => {
 });
 
 // ===================================================================
+describe('Bible side by side (bible-compare.js)', () => {
+  const CMP = require('../public/js/bible-compare');
+  const T = require('../public/js/bible-text');
+  const plain = (x) => JSON.parse(JSON.stringify(x));
+  const piece = (c, v, text, extra = {}) => ({ c, v, num: true, br: false, text, ...extra });
+
+  it('keeps up to two more translations, cleaned, no repeats', () => {
+    equal(CMP.tidy(['kjv', 'kjv', 'ab-123', 'web']), ['kjv', 'ab-123']);
+    equal(CMP.tidy(['<script>', 7, null, 'niv']), ['niv']);
+    equal(CMP.tidy('kjv'), []);
+    equal(CMP.MAX_EXTRA, 2, 'three columns in all');
+  });
+
+  it('the card remembers its choice, and drops a bad one', () => {
+    const w = loadWidget('bible', ['bible-text.js', 'bible-compare.js']);
+    const s = { compare: ['kjv', 'ab-x', 'web', '../etc'] };
+    w.init(s);
+    equal(plain(s.compare), ['kjv', 'ab-x']);
+    const t = {};
+    w.init(t);
+    equal(plain(t.compare), []);
+  });
+
+  it('lines verses up by number when one translation leaves a verse out or joins it', () => {
+    const a = CMP.units(T.fromVerses([{ c: 17, v: 20, text: 'A twenty' }, { c: 17, v: 21, text: 'A twenty-one' }, { c: 17, v: 22, text: 'A twenty-two' }]));
+    const b = CMP.units(T.fromVerses([{ c: 17, v: 20, text: 'B twenty' }, { c: 17, v: 22, text: 'B twenty-two' }]));
+    const c = CMP.units(T.fromVerses([{ c: 17, v: 20, text: 'C twenty and twenty-one' }, { c: 17, v: 22, text: 'C twenty-two' }, { c: 17, v: 23, text: 'C extra' }]));
+    const rows = CMP.align([a, b, c]);
+    equal(rows.map((r) => `${r.c}:${r.v}`), ['17:20', '17:21', '17:22', '17:23']);
+    equal(rows.map((r) => r.cells.map((u) => (u ? u.parts.map((p) => p.piece.text).join(' ') : null))), [
+      ['A twenty', 'B twenty', 'C twenty and twenty-one'],
+      ['A twenty-one', null, null],
+      ['A twenty-two', 'B twenty-two', 'C twenty-two'],
+      [null, null, 'C extra'],
+    ]);
+  });
+
+  it('keeps chapter order across a chapter break, whatever order the columns come in', () => {
+    const a = CMP.units(T.fromVerses([{ c: 3, v: 36, text: 'x' }, { c: 4, v: 1, text: 'y' }]));
+    const b = CMP.units(T.fromVerses([{ c: 4, v: 1, text: 'y' }, { c: 3, v: 36, text: 'x' }]));
+    equal(CMP.align([b, a]).map((r) => `${r.c}:${r.v}`), ['3:36', '4:1']);
+  });
+
+  it('a heading stays in its own column, at the verse it comes before', () => {
+    const blocks = [
+      { t: 'h', text: 'The Lord Is My Shepherd' },
+      { t: 'p', poetry: true, indent: 1, pieces: [piece(23, 1, 'The Lord is my shepherd;'), { c: 23, v: 1, num: false, br: true, text: 'I shall not want.' }] },
+      { t: 'h', text: 'Later' },
+      { t: 'p', poetry: false, indent: 0, pieces: [piece(23, 2, 'He makes me lie down')] },
+    ];
+    const u = CMP.units(blocks);
+    equal([...u.keys()], ['23.1', '23.2']);
+    const v1 = u.get('23.1');
+    equal(v1.parts[0].h, 'The Lord Is My Shepherd');
+    equal(v1.parts[0].bi, 0, 'the block index, for "Also in" at the heading');
+    equal(v1.parts.slice(1).map((p) => p.br), [false, true], 'a poetry line part-way through a verse keeps its break');
+    equal(v1.poetry, true);
+    equal(u.get('23.2').parts[0].h, 'Later');
+  });
+
+  it('a verse that runs on into the next paragraph breaks there and stays one row', () => {
+    const blocks = [
+      { t: 'p', pieces: [piece(1, 1, 'First part')] },
+      { t: 'p', pieces: [{ c: 1, v: 1, num: false, br: false, text: 'second part' }, piece(1, 2, 'Next')] },
+    ];
+    const u = CMP.units(blocks);
+    equal(u.get('1.1').parts.map((p) => [p.piece.text, p.br]), [['First part', false], ['second part', true]]);
+    equal(CMP.align([u]).length, 2);
+  });
+
+  it('both pages load it, its stylesheet, and before the Bible card', () => {
+    for (const f of ['index.html', 'embed.html']) {
+      const html = fs.readFileSync(path.join(__dirname, '..', 'public', f), 'utf8');
+      const at = html.indexOf('/js/bible-compare.js?v=');
+      assert(at > 0 && at < html.indexOf('/js/widgets/bible.js?v='), `${f} loads bible-compare.js before the card`);
+      assert(html.includes('/css/bible-compare.css?v='), `${f} links its stylesheet`);
+    }
+  });
+
+  it('the ESV keeps its notice and its page limit, column by column', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'bible-compare.js'), 'utf8');
+    assert(/esvVerses \+ verses\.size > 500 \|\| chs\.size > half/.test(src), 'the same 500-verse / half-a-book rule as the single page');
+    assert(/foot\[ci\]\.copy\.add\(col\.data\.copyright\)/.test(src), 'each copyright line under its own column');
+    assert(/env\.citation\(id, data\)/.test(src), "API.Bible's citation and Copyright information, as on the single page");
+  });
+});
+
+// ===================================================================
 describe('companion books', () => {
   const C = require('../public/js/companion-books');
   const B = require('../public/js/bible-books');

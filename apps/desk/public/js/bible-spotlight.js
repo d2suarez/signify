@@ -85,8 +85,11 @@
     live.setAttribute('aria-live', 'polite');
     wrap.append(live);
 
+    // A verse is lit in every translation on the page at once (side by side,
+    // bible-compare.js): `cur` is the verse alone, "<BOOK>.<c>.<v>".
+    const verseOf = (k) => String(k || '').slice(String(k || '').indexOf('|') + 1);
     const words = () => [...reader.querySelectorAll('.bib-w[data-k]')];
-    const keys = () => verseKeys(words().map((w) => w.dataset.k));
+    const keys = () => verseKeys(words().map((w) => verseOf(w.dataset.k)));
     const reduced = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     function paint(scroll) {
@@ -95,7 +98,9 @@
       hint.hidden = !on;
       for (const n of reader.querySelectorAll('[data-spot]')) n.removeAttribute('data-spot');
       if (!on || !cur) return;
-      const lit = reader.querySelectorAll(`.bib-w[data-k="${CSS.escape(cur)}"], .bib-vn[data-k="${CSS.escape(cur)}"]`);
+      // A row's number stands for the verse in every column: its data-k lists them.
+      const lit = [...reader.querySelectorAll('.bib-w[data-k], .bib-vn[data-k]')]
+        .filter((n) => n.dataset.k.split(' ').some((k) => verseOf(k) === cur));
       for (const n of lit) n.setAttribute('data-spot', '');
       if (scroll && lit.length) into(lit[0], lit[lit.length - 1]);
     }
@@ -120,7 +125,7 @@
     function light(key) {
       cur = key;
       paint(true);
-      const m = /\|([1-3A-Z]{3})\.(\d+)\.(\d+)$/.exec(key || '');
+      const m = /(?:^|\|)([1-3A-Z]{3})\.(\d+)\.(\d+)$/.exec(key || '');
       if (m) live.textContent = `Verse ${m[3]}`;
     }
 
@@ -151,7 +156,7 @@
       const w = e.target.closest && e.target.closest('.bib-w[data-k]');
       if (!w) return;
       if (window.getSelection && String(window.getSelection())) return;  // selecting text, not pointing
-      light(w.dataset.k);
+      light(verseOf(w.dataset.k));
     });
 
     return {
@@ -175,7 +180,7 @@
           // Start at the first verse that shows at the top of the reader.
           const box = reader.getBoundingClientRect();
           const seen = words().find((w) => w.getBoundingClientRect().bottom > box.top + 4);
-          cur = seen ? seen.dataset.k : null;
+          cur = seen ? verseOf(seen.dataset.k) : null;
           this.refresh();
           paint(true);
         } else {

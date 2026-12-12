@@ -207,6 +207,20 @@ dots; it is on for the card and big view and off in reading mode, each
 remembered (`xrefs`, `xrefsFull`). Every reference, parallel or cross,
 opens like a typed lookup, so recent lookups and ←/→ carry on from it.
 
+**Side by side.** "+ Compare" beside the translation picker adds up to two
+more translations (`s.compare`, remembered on the card), and the passage reads
+in columns, a verse to a row (`public/js/bible-compare.js`,
+`public/css/bible-compare.css`). Rows are every verse any of them has, so a
+translation that leaves a verse out or joins it to the next shows a dash
+there and the others stay in line. Headings stay in their own column at the
+verse they come before; the verse number shows once per row (tapped with a
+pen it marks the verse in every column), and a highlighter drag runs down one
+column. Highlights stay per translation. A narrow card stacks the columns
+under each number, each named (three stack sooner than two). Each
+translation's tag heads its column and its copyright, citation or ESV notice
+sits at the foot of that column; the ESV's 500-verse / half-a-book limit is
+counted as on the single page. Listening is for the single page.
+
 **API.Bible's terms.** Its translations carry a citation, a link to api.bible
 and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,
 cached or not, is reported to FUMS by the server, with two random ids the

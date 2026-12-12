@@ -39,6 +39,7 @@
   const V = () => window.DeskBibleVideos;
   const T = () => window.DeskBibleText;            // public/js/bible-text.js, shared with Classroom Atlas
   const P = () => window.DeskBibleParallels;       // public/js/bible-parallels.js
+  const CMP = () => window.DeskBibleCompare;       // public/js/bible-compare.js, side by side
   // public/js/bible-places.js, made from the atlas's gazetteer. A top-level
   // const there, so it is a global name but not on window.
   // eslint-disable-next-line no-undef
@@ -182,6 +183,8 @@
         const tidy = compress(expand(v));
         if (tidy.length) s.marks[k] = tidy; else delete s.marks[k];
       }
+      // Translations shown beside s.version (bible-compare.js): up to two.
+      s.compare = CMP() ? CMP().tidy(s.compare) : [];
       if (!Array.isArray(s.recent)) s.recent = [];
       s.recent = s.recent.filter((q) => typeof q === 'string' && q.trim()).map((q) => q.slice(0, 120)).slice(0, MAX_RECENT);
     },
@@ -223,7 +226,7 @@
         'aria-label': 'Bible references, separated by commas',
         onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); go(query.value); } },
       });
-      const versionSel = el('select.input.bib-ver', { 'aria-label': 'Translation', onchange: () => { s.version = versionSel.value; ctx.save(); lookup(); } });
+      const versionSel = el('select.input.bib-ver', { 'aria-label': 'Translation', onchange: () => { s.version = versionSel.value; ctx.save(); if (cmp) cmp.refresh(); lookup(); } });
       const goBtn = el('button.btn.btn--small.bib-go', { title: 'Look it up', onclick: () => go(query.value) }, 'Go');
 
       const tools = el('div.bib-tools');
@@ -235,8 +238,16 @@
       const status = el('p.bib-status', { 'aria-live': 'polite' });
       const recent = el('div.bib-recent');
 
+      // "+ Compare": the same passage in two or three translations, side by side.
+      const cmp = CMP() ? CMP().control({
+        el, s, versions: () => (versions ? versions.versions : []), main: () => s.version,
+        change: () => { ctx.save(); lookup(); },
+      }) : null;
+      const comparing = () => (cmp && versions ? cmp.chosen() : []);
+
       const wrap = el('div.bib', { 'data-theme': s.theme }, [
-        el('div.bib-bar', {}, [query, versionSel, goBtn]),
+        el('div.bib-bar', {}, [query, versionSel, cmp && cmp.button, goBtn].filter(Boolean)),
+        cmp && cmp.panel,
         ctx.expanded ? recent : null,
         tools,
         status,
@@ -245,6 +256,7 @@
         reader,
       ].filter(Boolean));
       ctx.root.append(wrap);
+      if (cmp) cmp.refresh();
 
       const applySize = () => wrap.style.setProperty('--bib-scale', String(s.size));
       applySize();
@@ -264,6 +276,7 @@
           versionSel.append(el('option', { value: v.id, text: v.abbrev, title: v.name }));
         }
         versionSel.value = s.version;
+        if (cmp) cmp.refresh();
       }
 
       const abbrev = () => {
@@ -308,15 +321,17 @@
         if (!refs.length) { shown = []; loading = false; drawReader(); return; }
         drawReader();
         const version = s.version;
+        const extra = comparing();
         // The ESV may not be kept: only the passages on screen stay in memory.
-        const wanted = new Set(refs.map((r) => `${version}|${B().toId(r)}`));
+        const wanted = new Set(refs.flatMap((r) => [version, ...extra].map((v) => `${v}|${B().toId(r)}`)));
         // API.Bible's text is let go too, so that coming back to it asks the
         // server again and the view is reported (server/bible.js).
         for (const k of [...passages.keys()]) if (/^(esv|ab-)/.test(k) && !wanted.has(k)) passages.delete(k);
         const got = await Promise.all(refs.map((ref) => Promise.all([
           fetchPassage(version, B().toId(ref)),
           fetchXrefs(B().toId(ref)).catch(() => null),      // without them the passage still reads
-        ]).then(([data, xr]) => ({ ref, data, xr }), (e) => ({ ref, error: e.message || 'Could not load that passage.' }))));
+          Promise.all(extra.map((v) => fetchPassage(v, B().toId(ref)).then((d) => ({ data: d }), (e) => ({ error: e.message || 'Could not load that passage.' })))),
+        ]).then(([data, xr, more]) => ({ ref, data, xr, more, cmp: extra }), (e) => ({ ref, error: e.message || 'Could not load that passage.', cmp: extra }))));
         if (mine !== loadSeq) return;
         shown = got;
         loading = false;
@@ -755,6 +770,7 @@
         if (!s.query) return;
         if (found) { drawFound(); return; }
         if (!shown.length) return;
+        if (shown[0].cmp && shown[0].cmp.length && CMP()) { drawCompare(); return; }
 
         const cites = new Map();     // translation id -> its citation, for API.Bible
         let heard = false;
@@ -895,6 +911,21 @@
             ...[...links].map((href) => el('p', {}, [el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: href.replace(/^https:\/\/(www\.)?|\/$/g, '') })])),
           ]));
         }
+        if (companionsOn && s.companions) reader.append(companionBox());
+        paint();
+        if (spot) spot.refresh();
+      }
+
+      /** Two or three translations side by side (bible-compare.js). */
+      function drawCompare() {
+        if (player) stopAudio();
+        const name = (id) => (versions && versions.versions.find((v) => v.id === id)) || { id, abbrev: id.toUpperCase(), name: id };
+        CMP().draw({
+          el, B, T, P, places: PLACES(), s, reader, words, shown,
+          columns: [s.version, ...shown[0].cmp].map(name),
+          blocksOf: (data, ref) => (data.kind === 'html' ? T().fromHtml(data.html, ref) : T().fromVerses(data.verses)),
+          parallels, toggleXr, citation, outside,
+        });
         if (companionsOn && s.companions) reader.append(companionBox());
         paint();
         if (spot) spot.refresh();
@@ -1215,7 +1246,9 @@
         if (vn) {
           // With a pen in hand, a verse number marks the whole verse.
           e.preventDefault();
-          commit(words.filter((w) => w.dataset.k === vn.dataset.k), pen === 'erase' ? null : pen);
+          // Side by side, one number stands for the verse in every column.
+          const ks = new Set(vn.dataset.k.split(' '));
+          commit(words.filter((w) => ks.has(w.dataset.k)), pen === 'erase' ? null : pen);
           return;
         }
         const w = e.target.closest && e.target.closest('.bib-w');

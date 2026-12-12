@@ -1,0 +1,70 @@
+/* ---------------------------------------------------------------
+   Bible side by side (js/bible-compare.js)
+   A row per verse: the number once at the left, then a column per
+   translation. A narrow card stacks the columns under one number, each
+   with its translation's name. Reading mode and the A−/A+ size apply as
+   on the single page, since everything here is in em.
+   --------------------------------------------------------------- */
+.bib-cmp-btn { flex: 0 1 auto; min-width: 0; max-width: 13rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bib-cmp-pick { display: grid; gap: .4rem; padding: .5rem .6rem; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.bib-cmp-pick[hidden] { display: none; }
+.bib-cmp-say { margin: 0; font-size: .82rem; color: var(--muted); }
+.bib-cmp-list { display: flex; flex-wrap: wrap; gap: .3rem; }
+.bib-cmp-chip { cursor: pointer; font-size: .8rem; }
+.bib-cmp-chip[aria-pressed="true"] { background: var(--role, var(--accent-dark)); border-color: var(--role, var(--accent-dark)); color: var(--role-ink, var(--on-accent)); }
+.bib-cmp-chip[disabled] { opacity: .4; cursor: default; }
+.bib-cmp-end { display: flex; gap: .35rem; justify-content: flex-end; }
+
+.bib { --bib-ground: var(--surface); }
+.bib.is-full { --bib-ground: var(--bg); }
+.bib[data-theme="paper"] { --bib-ground: #f7f1e3; }
+.bib[data-theme="night"] { --bib-ground: #121110; }
+
+.bib-pass.bib-cmp { max-width: none; container: bibcmp / inline-size; }
+.bib.is-full .bib-pass.bib-cmp { max-width: none; }
+.bib-cmp-grid { display: block; }
+.bib-cmp-row {
+  display: grid; grid-template-columns: 2.1em repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 0 1.1em; padding: .3em 0;
+  border-top: 1px solid color-mix(in srgb, currentColor 9%, transparent);
+}
+.bib-cmp-top { position: sticky; top: 0; z-index: 1; background: var(--bib-ground); border-top: 0; padding: .1em 0 .2em; }
+.bib-cmp-top .bib-ver-tag { font-size: .72em; opacity: .8; }
+.bib-cmp-vn { text-align: right; line-height: 1.62; }
+.bib-cmp-vn .bib-vn { margin: 0; }
+.bib-cmp-vn .bib-xr { margin: 0 0 0 .05em; }
+.bib-cmp-cell { min-width: 0; }
+.bib-cmp-cell > .bib-h:first-child { margin-top: .2em; }
+.bib-cmp-cell .bib-p { margin: 0; }
+.bib-cmp-cell.bib-poem { padding-left: 0; text-indent: 0; }
+.bib-cmp-cell.bib-poem .bib-p { padding-left: .6em; text-indent: -.6em; }
+.bib-cmp-gap { opacity: .35; }
+.bib-cmp-row > .bib-xr-pop { grid-column: 1 / -1; margin: .25em 0 .1em; }
+.bib-cmp-chap { margin: .9em 0 .2em; }
+/* Each translation's notice under its own column. */
+.bib-cmp-copy { text-align: left; }
+.bib-cmp-copy .bib-cmp-row { border-top: 0; }
+.bib-cmp-foot-tag { margin: 0 0 .25em; }
+.bib-cmp-copy .bib-error { opacity: 1; font-size: 1em; }
+
+/* A narrow card: the columns stack, each named. Three columns stack
+   sooner than two. The rules are the same, written for each. */
+@container bibcmp (max-width: 28em) {
+  .bib-cmp--n2 .bib-cmp-row { grid-template-columns: 2.1em minmax(0, 1fr); gap: .15em .6em; }
+  .bib-cmp--n2 .bib-cmp-row > .bib-cmp-vn { grid-row: span 2; }
+  .bib-cmp--n2 .bib-cmp-top { display: none; }
+  .bib-cmp--n2 .bib-cmp-cell::before { content: attr(data-ver); display: block; font: 600 .6em/1.2 var(--mono); opacity: .6; margin-top: .1em; }
+  .bib-cmp--n2.bib-cmp-copy .bib-cmp-cell::before { content: none; }
+  .bib-cmp--n2.bib-cmp-copy .bib-cmp-row > .bib-cmp-vn { display: none; }
+  .bib-cmp--n2.bib-cmp-copy .bib-cmp-row { grid-template-columns: minmax(0, 1fr); }
+}
+@container bibcmp (max-width: 40em) {
+  .bib-cmp--n3 .bib-cmp-row { grid-template-columns: 2.1em minmax(0, 1fr); gap: .15em .6em; }
+  .bib-cmp--n3 .bib-cmp-row > .bib-cmp-vn { grid-row: span 3; }
+  .bib-cmp--n3 .bib-cmp-top { display: none; }
+  .bib-cmp--n3 .bib-cmp-cell::before { content: attr(data-ver); display: block; font: 600 .6em/1.2 var(--mono); opacity: .6; margin-top: .1em; }
+  .bib-cmp--n3.bib-cmp-copy .bib-cmp-cell::before { content: none; }
+  .bib-cmp--n3.bib-cmp-copy .bib-cmp-row > .bib-cmp-vn { display: none; }
+  .bib-cmp--n3.bib-cmp-copy .bib-cmp-row { grid-template-columns: minmax(0, 1fr); }
+}
+.bib-cmp-copy { container: bibcmp / inline-size; }
