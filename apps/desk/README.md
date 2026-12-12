@@ -176,6 +176,26 @@ and a link to bibleproject.com, no editing or re-hosting, nothing paid.
 **Students get both** (the owner's choice, 2026-12-04); `STUDENT_MEDIA` in
 `server/bible.js` switches either off for them.
 
+**Parallel passages.** Where a section is told elsewhere too (the same story
+in Matthew, Mark and Luke; Samuel and Kings beside Chronicles; Psalm 18 and
+2 Samuel 22; Isaiah 36–39 and 2 Kings 18–20), "Also in …" sits under its
+heading, or at the verse where it begins in a translation without headings.
+The table is `public/js/bible-parallels.js` (about 190 groups, made for the
+desk; every entry is checked to read back through the parser). It goes with
+the Headings switch.
+
+**Cross references.** A faint dot after a verse number opens that verse's
+cross references just below the verse (Esc or the dot again closes them).
+They are OpenBible.info's (CC BY, credited in the list and under the
+passage), cut to the four strongest per verse with 10+ votes by
+`tools/build-xrefs.js` into `server/bible-xrefs.txt`, and served by
+`GET /api/bible/xrefs?r=<id>` (`server/xrefs.js`). Only references, never
+taken from the ESV's or API.Bible's answers, so they are the same in every
+translation. The big view's **Cross references** switch shows or hides the
+dots; it is on for the card and big view and off in reading mode, each
+remembered (`xrefs`, `xrefsFull`). Every reference, parallel or cross,
+opens like a typed lookup, so recent lookups and ←/→ carry on from it.
+
 **API.Bible's terms.** Its translations carry a citation, a link to api.bible
 and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,
 cached or not, is reported to FUMS by the server, with two random ids the

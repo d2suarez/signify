@@ -21,6 +21,7 @@ const templates = require('./server/templates');
 const assets = require('./server/assets');
 const video = require('./server/video');
 const bible = require('./server/bible');
+const xrefs = require('./server/xrefs');
 const companions = require('./server/companions');
 const COMPANIONS = require('./public/js/companion-books');
 const inventory = require('./server/inventory');
@@ -538,6 +539,16 @@ app.get('/api/companions/search', wrap(async (req, res) => {
 app.get('/api/bible/about', wrap(async (req, res) => {
   if (!auth.requireTool(req, res, 'bible')) return;
   await bibleAnswer(res, () => bible.about(req.query.v));
+}));
+
+// Cross references for a passage (server/xrefs.js): references only, from
+// OpenBible.info's open list, the same in every translation.
+app.get('/api/bible/xrefs', wrap(async (req, res) => {
+  if (!auth.requireTool(req, res, 'bible')) return;
+  const got = xrefs.forPassage(String(req.query.r || ''));
+  if (!got) return bad(res, 400, 'That is not a passage.');
+  res.set('Cache-Control', 'private, max-age=86400');
+  ok(res, got);
 }));
 
 // ---------------- uploads ----------------

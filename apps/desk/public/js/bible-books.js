@@ -92,14 +92,17 @@
 
   const norm = (s) => String(s).toLowerCase().replace(/[\s.]+/g, '');
   const LOOKUP = new Map();
-  RAW.forEach(([name, code, , blb, short, more], i) => {
-    const keys = new Set([name, code, blb, short, ...more].map(norm));
-    // Roman numerals for numbered books: "I John", "II Kings".
-    for (const k of [...keys]) {
+  const OWN = RAW.map(([name, code, , blb, short, more]) => new Set([name, code, blb, short, ...more].map(norm)));
+  OWN.forEach((keys, i) => { for (const k of keys) if (!LOOKUP.has(k)) LOOKUP.set(k, BOOKS[i]); });
+  // Roman numerals for numbered books: "I John", "II Kings". After every
+  // book's own spellings, so "I Sa" (1 Samuel) never takes "Isa" or "Is"
+  // from Isaiah.
+  OWN.forEach((keys, i) => {
+    for (const k of keys) {
       const m = /^([123])(.+)$/.exec(k);
-      if (m) { keys.add('iii'.slice(0, +m[1]) + m[2]); keys.add(['first', 'second', 'third'][m[1] - 1] + m[2]); }
+      if (!m) continue;
+      for (const r of ['iii'.slice(0, +m[1]) + m[2], ['first', 'second', 'third'][m[1] - 1] + m[2]]) if (!LOOKUP.has(r)) LOOKUP.set(r, BOOKS[i]);
     }
-    for (const k of keys) if (!LOOKUP.has(k)) LOOKUP.set(k, BOOKS[i]);
   });
 
   /**

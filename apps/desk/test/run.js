@@ -2970,6 +2970,121 @@ describe('Bible references', () => {
 });
 
 // ===================================================================
+describe('parallel passages and cross references (Bible card)', () => {
+  const B = require('../public/js/bible-books');
+  const P = require('../public/js/bible-parallels');
+  const X = require('../server/xrefs');
+  const one = (q) => B.parse(q).refs[0];
+  const labels = (refs) => refs.map(B.label);
+
+  it('reads "Isa" and "Is" as Isaiah, not "I Sa" (1 Samuel)', () => {
+    equal(B.label(one('Isa 40')), 'Isaiah 40');
+    equal(B.label(one('Is 53:5')), 'Isaiah 53:5');
+    equal(B.label(one('I Sam 3')), '1 Samuel 3');
+    equal(B.label(one('II Kings 2')), '2 Kings 2');
+    equal(B.label(one('I John 1')), '1 John 1');
+    equal(B.label(one('1 Sa 17')), '1 Samuel 17');
+  });
+
+  it('every parallel opens like a typed lookup: its label reads back to the same passage', () => {
+    assert(P.GROUPS.length > 150, `only ${P.GROUPS.length} groups`);
+    for (const g of P.GROUPS) {
+      assert(g.length > 1, 'a group needs two passages');
+      for (const r of g) {
+        const id = B.toId(r);
+        assert(B.fromId(id), `${id} passes the server's gate`);
+        const back = B.parse(B.label(r));
+        equal(back.errors, [], B.label(r));
+        equal(B.toId(back.refs[0]), id, `${B.label(r)} reads back`);
+      }
+    }
+  });
+
+  it('finds the other tellings of a section, both ways round', () => {
+    const at = (q) => P.forPassage(one(q)).map((x) => `${x.at.c}:${x.at.v} ${labels(x.refs).join('; ')}`);
+    equal(at('Matt 3'), [
+      '3:1 Mark 1:1–8; Luke 3:1–18; John 1:19–28',
+      '3:13 Mark 1:9–11; Luke 3:21–22; John 1:29–34',
+    ]);
+    equal(at('Ps 18'), ['18:1 2 Samuel 22:1–51']);
+    equal(at('2 Sam 22'), ['22:1 Psalms 18:1–50']);
+    equal(at('Ps 53'), ['53:1 Psalms 14:1–7']);
+    assert(at('Isa 36')[0].includes('2 Kings 18:13–37'), 'Isaiah 36 → 2 Kings 18');
+    assert(at('2 Kgs 18').some((x) => x.includes('Isaiah 36:1–22')), '2 Kings 18 → Isaiah 36');
+    assert(at('1 Kgs 8').some((x) => x.startsWith('8:22 2 Chronicles 6:12–42')), 'Solomon’s prayer in Chronicles');
+    equal(at('Matt 4:4'), ['4:4 Mark 1:12–13; Luke 4:1–13'], 'a lookup inside a section shows it at its first verse');
+    equal(at('John 3:16'), []);
+    // Every pair can be found from either side.
+    for (const g of P.GROUPS) for (const r of g) {
+      const got = P.forPassage(r).flatMap((x) => x.refs.map(B.toId));
+      for (const o of g) if (o !== r) assert(got.includes(B.toId(o)), `${B.label(r)} finds ${B.label(o)}`);
+    }
+  });
+
+  it('puts a parallel under its section heading, or at its verse when there is none', () => {
+    const v = (c, n) => ({ c, v: n, num: true, br: false, text: 'x' });
+    const list = P.forPassage(one('Matt 3'));
+    const withHeads = [
+      { t: 'h', text: 'John the Baptist Prepares the Way' },
+      { t: 'p', pieces: [v(3, 1), v(3, 2)] },
+      { t: 'h', text: 'The Baptism of Jesus' },
+      { t: 'p', pieces: [v(3, 13), v(3, 14)] },
+    ];
+    let got = P.place(withHeads, list, true);
+    equal([...got.heads.keys()], [0, 2]);
+    equal(labels(got.heads.get(2)), ['Mark 1:9–11', 'Luke 3:21–22', 'John 1:29–34']);
+    equal(got.verses.size, 0);
+    const plain = [{ t: 'p', pieces: [v(3, 1), v(3, 2), v(3, 13), v(3, 14)] }];
+    got = P.place(plain, list, true);
+    equal(got.heads.size, 0);
+    equal([...got.verses.keys()], ['3.1', '3.13'], 'no headings (WEB, KJV): at the verse');
+    got = P.place(withHeads, list, false);
+    equal([...got.verses.keys()], ['3.1', '3.13'], 'headings turned off: at the verse');
+    // A section beginning before the first heading on screen goes at its verse.
+    got = P.place([{ t: 'p', pieces: [v(3, 1)] }, { t: 'h', text: 'Later' }, { t: 'p', pieces: [v(3, 13)] }], list, true);
+    equal([...got.verses.keys()], ['3.1']);
+    equal([...got.heads.keys()], [1]);
+  });
+
+  it('cross references: the strongest few per verse, references only, credited', () => {
+    const got = X.forPassage('MAT.4.4');
+    equal(Object.keys(got.verses), ['4.4']);
+    equal(got.verses['4.4'][0], 'DEU.8.3', 'Matthew 4:4 quotes Deuteronomy 8:3');
+    assert(X.forPassage('MAT.4').verses['4.4'], 'a whole chapter carries its verses');
+    equal(Object.keys(X.forPassage('JHN.3.16-JHN.3.17').verses).every((k) => k === '3.16' || k === '3.17'), true);
+    assert(/OpenBible\.info/.test(got.credit.text) && /CC BY/.test(got.credit.text), 'credit the licence asks for');
+    for (const bad of ['', 'JHN', 'JHN.3.16&x=1', '../JHN.3', 'GEN.1-GEN.9']) equal(X.forPassage(bad), null, `refused ${bad}`);
+    const text = fs.readFileSync(path.join(__dirname, '..', 'server', 'bible-xrefs.txt'), 'utf8');
+    let verses = 0;
+    for (const line of text.split('\n')) {
+      if (!line || line[0] === '#') continue;
+      const [key, list] = line.split('\t');
+      assert(B.fromId(key), `${key} is a verse`);
+      const ids = list.split(' ');
+      assert(ids.length >= 1 && ids.length <= 4, `${key}: 1 to 4`);
+      for (const id of ids) assert(B.fromId(id), `${key} → ${id}`);
+      verses += 1;
+    }
+    assert(verses > 5000, `${verses} verses`);
+  });
+
+  it('the route is signed-in and behind the Bible tool, like the passage route', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+    assert(/app\.get\('\/api\/bible\/xrefs', wrap\(async \(req, res\) => \{\n\s+if \(!auth\.requireTool\(req, res, 'bible'\)\) return;/.test(src));
+  });
+
+  it('the card keeps its cross-reference choices: on in the card, off in reading mode', () => {
+    const w = loadWidget('bible', ['bible-text.js']);
+    const s = {};
+    w.init(s);
+    equal([s.xrefs, s.xrefsFull], [true, false]);
+    const t = { xrefs: false, xrefsFull: true };
+    w.init(t);
+    equal([t.xrefs, t.xrefsFull], [false, true]);
+  });
+});
+
+// ===================================================================
 describe('the Bible widget', () => {
   const bible = loadWidget('bible', ['bible-text.js']);
   const plain = (x) => JSON.parse(JSON.stringify(x));

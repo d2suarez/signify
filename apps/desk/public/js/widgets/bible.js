@@ -9,6 +9,10 @@
 // Atlas's gazetteer and rules) links to that place on the atlas, with the
 // passage mapped around it.
 //
+// Sections told elsewhere too show "Also in …" at their heading
+// (js/bible-parallels.js), and a faint dot after a verse number opens its
+// cross references (OpenBible.info, CC BY, via server/xrefs.js).
+//
 // The ESV and the World English Bible can be listened to as well, and each
 // book on screen offers BibleProject's overview video (js/bible-videos.js).
 // Neither contacts anybody until Listen or Play is pressed.
@@ -34,6 +38,7 @@
   const C = () => window.DeskCompanions;
   const V = () => window.DeskBibleVideos;
   const T = () => window.DeskBibleText;            // public/js/bible-text.js, shared with Classroom Atlas
+  const P = () => window.DeskBibleParallels;       // public/js/bible-parallels.js
   // public/js/bible-places.js, made from the atlas's gazetteer. A top-level
   // const there, so it is a global name but not on window.
   // eslint-disable-next-line no-undef
@@ -67,6 +72,16 @@
       versionList = Desk.api.bibleVersions().catch((e) => { versionList = null; throw e; });
     }
     return versionList;
+  }
+
+  // Cross references are the same in every translation (server/xrefs.js).
+  const xrefCache = new Map();
+  function fetchXrefs(refId) {
+    if (!xrefCache.has(refId)) {
+      xrefCache.set(refId, Desk.api.bibleXrefs(refId).catch((e) => { xrefCache.delete(refId); throw e; }));
+      if (xrefCache.size > 200) xrefCache.delete(xrefCache.keys().next().value);
+    }
+    return xrefCache.get(refId);
   }
 
   function fetchPassage(version, refId) {
@@ -148,6 +163,10 @@
       if (typeof s.numbers !== 'boolean') s.numbers = true;
       if (typeof s.headings !== 'boolean') s.headings = true;
       if (typeof s.companions !== 'boolean') s.companions = true;
+      // Cross-reference markers: on the card and big view unless turned off,
+      // off in reading mode unless turned on there.
+      if (typeof s.xrefs !== 'boolean') s.xrefs = true;
+      if (typeof s.xrefsFull !== 'boolean') s.xrefsFull = false;
       // A companion book open in the card: { c, r } a commentary on a
       // passage, or { c, b, n } a chapter of a book. Never Bible text.
       const rd = s.read && typeof s.read === 'object' ? s.read : null;
@@ -189,6 +208,7 @@
       const companionIds = C() && ctx.me ? C().allowedFrom(ctx.me.tools) : [];
       const companionsOn = companionIds.length > 0;
 
+      let xrOpen = null;             // { btn, node } — the cross references open under a verse
       let player = null;             // { key, node, audio } — the one recording open
       let playing = null;            // the id of the overview video open
       const docs = [];               // document listeners to take down
@@ -291,8 +311,10 @@
         // API.Bible's text is let go too, so that coming back to it asks the
         // server again and the view is reported (server/bible.js).
         for (const k of [...passages.keys()]) if (/^(esv|ab-)/.test(k) && !wanted.has(k)) passages.delete(k);
-        const got = await Promise.all(refs.map((ref) => fetchPassage(version, B().toId(ref))
-          .then((data) => ({ ref, data }), (e) => ({ ref, error: e.message || 'Could not load that passage.' }))));
+        const got = await Promise.all(refs.map((ref) => Promise.all([
+          fetchPassage(version, B().toId(ref)),
+          fetchXrefs(B().toId(ref)).catch(() => null),      // without them the passage still reads
+        ]).then(([data, xr]) => ({ ref, data, xr }), (e) => ({ ref, error: e.message || 'Could not load that passage.' }))));
         if (mine !== loadSeq) return;
         shown = got;
         loading = false;
@@ -369,6 +391,11 @@
             'aria-pressed': s.headings ? 'true' : 'false',
             onclick: () => { s.headings = !s.headings; ctx.save(); drawTools(); drawReader(); },
           }, 'Headings') : null,
+          ctx.expanded ? el('button.btn.btn--small.bib-xr-toggle', {
+            'aria-pressed': xrOn() ? 'true' : 'false',
+            title: full ? 'Show or hide the cross-reference markers in reading mode' : 'Show or hide the cross-reference markers beside verses',
+            onclick: () => { if (full) s.xrefsFull = !s.xrefsFull; else s.xrefs = !s.xrefs; ctx.save(); applyXr(); drawTools(); },
+          }, 'Cross references') : null,
           companionsOn && ctx.expanded ? el('button.btn.btn--small.bib-comp-toggle', {
             'aria-pressed': s.companions ? 'true' : 'false',
             title: 'Show or hide the companion-reading box under the passage (not Scripture)',
@@ -424,6 +451,7 @@
       function setFull(onOff) {
         full = onOff;
         wrap.classList.toggle('is-full', onOff);
+        applyXr();
         drawTools();
         if (onOff) {
           if (wrap.requestFullscreen) wrap.requestFullscreen().catch(() => {});
@@ -446,6 +474,7 @@
       // Esc in reading mode steps back to the big view, not all the way out
       // to the desk: caught on the way down, before the big view hears it.
       on(window, 'keydown', (e) => {
+        if (xrOpen && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); closeXr(); return; }
         if (full && e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setFull(false); }
       }, true);
 
@@ -712,6 +741,7 @@
         // The video's stage stays where it is while the page is redrawn under
         // it: taking an iframe out and putting it back would start it again.
         for (const n of [...reader.childNodes]) if (n !== stage) n.remove();
+        xrOpen = null;
         if (stage.parentNode !== reader) reader.prepend(stage);
         words = [];
         if (loading) { reader.append(el('p.bib-wait', { text: 'Looking it up…' })); return; }
@@ -727,7 +757,8 @@
         // book, on one page. Passages past it are named but not shown.
         let esvVerses = 0;
         const esvChapters = new Map();
-        for (const { ref, data, error } of shown) {
+        let xrCredit = null;
+        for (const { ref, data, error, xr } of shown) {
           const book = B().bookOf(ref);
           const section = el('section.bib-pass');
           const audioKey = data && canHear(data.version.id) ? `${data.version.id}|${B().toId(ref)}` : null;
@@ -772,8 +803,19 @@
           const body = el('div.bib-text');
           const many = ref.c2 !== ref.c1;
           let lastC = ref.c1;
-          for (const blk of blocks) {
-            if (blk.t === 'h') { if (s.headings) body.append(el('h4.bib-h', { text: blk.text })); continue; }
+          // Sections told elsewhere too: at their heading, or at their first
+          // verse where there is none. Turned off with the headings.
+          const par = s.headings && P() ? P().place(blocks, P().forPassage(ref), true) : null;
+          const xv = (xr && xr.verses) || {};
+          if (xr && Object.keys(xv).length) xrCredit = xr.credit;
+          for (const [bi, blk] of blocks.entries()) {
+            if (blk.t === 'h') {
+              if (s.headings) {
+                body.append(el('h4.bib-h', { text: blk.text }));
+                if (par && par.heads.has(bi)) body.append(parallels(par.heads.get(bi), false));
+              }
+              continue;
+            }
             const c0 = blk.pieces[0] && blk.pieces[0].c;
             if (many && c0 > lastC) { body.append(el('p.bib-chap', { text: `${book.name} ${c0}` })); lastC = c0; }
             const p = el(`p.bib-p${blk.poetry ? '.bib-poem' : ''}`, blk.indent > 1 ? { style: { '--indent': blk.indent } } : {});
@@ -781,6 +823,8 @@
               if (piece.br && i > 0) p.append(el('br'));
               else if (i > 0 && piece.num) p.append(document.createTextNode(' '));
               const key = `${ver}|${ref.code}.${piece.c}.${piece.v}`;
+              const cv = `${piece.c}.${piece.v}`;
+              if (piece.num && par && par.verses.has(cv)) { p.append(parallels(par.verses.get(cv), true)); par.verses.delete(cv); }
               if (piece.num && piece.v > 0 && s.numbers) {
                 p.append(el('a.bib-vn', {
                   href: B().blbUrl(ref, data.version.abbrev, piece.c, piece.v),
@@ -789,6 +833,13 @@
                   'data-k': key,
                 }, piece.c > lastC ? `${piece.c}:${piece.v}` : String(piece.v)));
                 if (piece.c > lastC) lastC = piece.c;
+              }
+              if (piece.num && xv[cv]) {
+                const at = `${book.name} ${piece.c}:${piece.v}`;
+                p.append(el('button.bib-xr', {
+                  type: 'button', title: `Cross references for ${at}`, 'aria-label': `Cross references for ${at}`, 'aria-expanded': 'false',
+                  onclick: (e) => toggleXr(e.currentTarget, key, at, xv[cv], xr.credit),
+                }, '•'));
               }
               let n = count.get(key) || 0;
               let at = 0;                // where this part starts in piece.text
@@ -829,8 +880,9 @@
           else if (data.link) links.add(data.link);
         }
         if (player && !heard) stopAudio();
-        if (copyrights.size || links.size || cites.size) {
+        if (copyrights.size || links.size || cites.size || xrCredit) {
           reader.append(el('footer.bib-copy', {}, [
+            xrCredit ? el('p.bib-xr-note', {}, [outside(xrCredit.url, xrCredit.text)]) : null,
             ...[...copyrights].map((t) => el('p', { text: t })),
             ...[...cites].map(([id, data]) => citation(id, data)),
             ...[...links].map((href) => el('p', {}, [el('a', { href, target: '_blank', rel: 'noopener noreferrer', text: href.replace(/^https:\/\/(www\.)?|\/$/g, '') })])),
@@ -838,6 +890,49 @@
         }
         if (companionsOn && s.companions) reader.append(companionBox());
         paint();
+      }
+
+      // ----- parallel passages and cross references -----
+      // Each reference opens like a typed lookup (recent lookups, ←/→).
+      const xlink = (r) => el('button.bib-xlink', { type: 'button', title: `Read ${B().label(r)}`, onclick: () => { closeXr(); openRef(r); } }, B().label(r));
+
+      /** "Also in Mark 1:9–11 · Luke 3:21–22", under a heading or at a verse. */
+      function parallels(refs, atVerse) {
+        const kids = [el('span.bib-par-say', { text: 'Also in ' })];
+        refs.forEach((r, i) => { if (i) kids.push(' · '); kids.push(xlink(r)); });
+        return el(atVerse ? 'span.bib-par.bib-par--verse' : 'p.bib-par', {}, kids);
+      }
+
+      const xrOn = () => (full ? s.xrefsFull : s.xrefs);
+      function applyXr() {
+        wrap.classList.toggle('no-xr', !xrOn());
+        if (!xrOn()) closeXr();
+      }
+
+      function closeXr() {
+        if (!xrOpen) return;
+        xrOpen.node.remove();
+        xrOpen.btn.setAttribute('aria-expanded', 'false');
+        xrOpen = null;
+      }
+
+      /** A verse's cross references, opened in the text just after that verse. */
+      function toggleXr(btn, key, at, ids, credit) {
+        const again = xrOpen && xrOpen.btn === btn;
+        closeXr();
+        if (again) return;
+        const refs = ids.map((id) => B().fromId(id)).filter(Boolean);
+        const list = [];
+        refs.forEach((r, i) => { if (i) list.push(' · '); list.push(xlink(r)); });
+        const node = el('span.bib-xr-pop', { role: 'group', 'aria-label': `Cross references for ${at}` }, [
+          el('span.bib-xr-head', { text: `${at}, see also ` }),
+          ...list,
+          credit ? el('span.bib-xr-credit', {}, [outside(credit.url, credit.text)]) : null,
+        ].filter(Boolean));
+        const same = [...btn.parentNode.querySelectorAll('.bib-w')].filter((w) => w.dataset.k === key);
+        (same[same.length - 1] || btn).after(node);
+        btn.setAttribute('aria-expanded', 'true');
+        xrOpen = { btn, node };
       }
 
       // ----- API.Bible's citation -----
@@ -1156,6 +1251,7 @@
       }
 
       // ----- start -----
+      applyXr();
       drawTools();
       drawPicker();
       loadVersions().then(() => lookup());

@@ -3181,6 +3181,22 @@ html.session-ended body > *:not(.session-gate) { visibility: hidden !important; 
 .bib-w[class*="hl-"], .bib-sp[class*="hl-"] { color: #1d1a18; border-radius: 0; }
 .bib.is-pen .bib-read { cursor: text; user-select: none; -webkit-user-select: none; touch-action: none; }
 .bib.is-pen .bib-vn { cursor: pointer; }
+/* Parallel passages ("Also in Mark 1:9–11 · Luke 3:21–22") under a section's
+   heading, or at the verse where it begins when there is no heading; and a
+   verse's cross references, behind a small dot after its number. Quiet type
+   in currentColor, so they hold on the paper and dark reading themes. */
+.bib-par { display: block; margin: -.1em 0 .45em; font: 500 max(.7em, .74rem)/1.45 var(--body); opacity: .78; }
+.bib-par--verse { margin: .15em 0 .2em; }
+.bib-par-say, .bib-xr-head { opacity: .8; }
+.bib-xlink { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: .18em; white-space: nowrap; }
+.bib-xlink:hover, .bib-xlink:focus-visible { text-decoration-color: currentColor; }
+.bib-xr { background: none; border: 0; color: inherit; cursor: pointer; font: 700 .7em/1 var(--body); vertical-align: super; padding: .1em .25em; margin: 0 .1em 0 -.15em; opacity: .4; border-radius: 50%; }
+.bib-xr:hover, .bib-xr:focus-visible, .bib-xr[aria-expanded="true"] { opacity: 1; }
+.bib.no-xr .bib-xr, .bib.no-xr .bib-xr-note { display: none; }
+.bib-xr-pop { display: block; margin: .25em 0 .4em; padding: .3em .6em; border-left: 3px solid color-mix(in srgb, currentColor 35%, transparent); background: color-mix(in srgb, currentColor 5%, transparent); border-radius: 0 var(--r-sm) var(--r-sm) 0; font: 500 max(.72em, .76rem)/1.5 var(--body); }
+.bib-xr-pop, .bib-par--verse { text-indent: 0; }
+.bib-xr-credit { display: block; font-size: .85em; opacity: .6; }
+.bib-xr-credit a { color: inherit; }
 /* A place the passage names: opens it on Classroom Atlas. Quiet, so a chapter
    full of "Jerusalem" still reads as scripture; off while a pen is in hand. */
 .bib-place { color: inherit; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-decoration-thickness: .08em; text-underline-offset: .2em; }

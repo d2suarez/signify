@@ -89,6 +89,13 @@ Full notes: `side-session-notes/.../bible-audio-video.md` (bible-av-research, 20
 ### Blue Letter Bible links
 - [ ] Desk and Atlas link out to blueletterbible.org. Links only. Change: nothing. Sure?: inferred.
 
+### OpenBible.info cross references (Desk Bible card, added 2026-12-12)
+- [ ] **What:** the verse cross references behind the small dots in the Desk's Bible card: OpenBible.info's list (`a.openbible.info/data/cross-references.zip`), cut to the 4 strongest per verse by `apps/desk/tools/build-xrefs.js` into `apps/desk/server/bible-xrefs.txt`. References only, no Bible text.
+- **Terms:** Creative Commons Attribution ("all content is licensed under a Creative Commons Attribution License", openbible.info footer, read 2026-12-12). Commercial use is allowed; the credit must stay. The card shows "Cross references: OpenBible.info, CC BY" with a link in the open list and under the passage.
+- **Change:** nothing, as long as the credit stays.
+- **Sure?:** read the site's licence line 2026-12-12; the version of CC BY is not named.
+- The **parallel passages** at section headings (`apps/desk/public/js/bible-parallels.js`) are a table made for the desk from common knowledge of which passages run side by side; no outside data. Change: nothing.
+
 ---
 
 ## Classroom Atlas (maps.signify.one; own repo `classroom-atlas`)
