@@ -96,6 +96,12 @@ Full notes: `side-session-notes/.../bible-audio-video.md` (bible-av-research, 20
 - **Sure?:** read the site's licence line 2026-12-12; the version of CC BY is not named.
 - The **parallel passages** at section headings (`apps/desk/public/js/bible-parallels.js`) are a table made for the desk from common knowledge of which passages run side by side; no outside data. Change: nothing.
 
+### Easton's Bible Dictionary (Desk Bible card, added 2026-12-12)
+- [x] **What:** the dictionary entries behind the marked names in the Desk's Bible card and its Dictionary search: M. G. Easton, *Illustrated Bible Dictionary*, 3rd ed. (Thomas Nelson, 1897), from CrossWire's SWORD module "Easton" 2.0.1 (`crosswire.org/ftpmirror/pub/sword/packages/rawzip/Easton.zip`, text from CCEL), built by `apps/desk/tools/build-dictionary.js` into `apps/desk/server/bible-dict.json`.
+- **Terms:** public domain: published 1897, author died 1894. The module's own licence line is `DistributionLicense=Public Domain` with "Public Domain -- Copy Freely" (read 2026-12-12); the build tool refuses to run if that line changes. CCEL's own XML edition was not used (its file carries a CCEL copyright notice on the markup).
+- **Change:** nothing. The card notes the entries are from 1897 and partly dated.
+- **Sure?:** yes for the text. Smith's Bible Dictionary (CrossWire "Smith", also public domain) was looked at and not used.
+
 ---
 
 ## Classroom Atlas (maps.signify.one; own repo `classroom-atlas`)

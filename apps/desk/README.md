@@ -266,6 +266,25 @@ it is drawn, so the ESV is never stored. Off for students (`students` unset)
 until the owner decides. It reads the text through the Bible routes, so it
 needs the Bible tool on too.
 
+**Bible dictionary.** People, places and unfamiliar terms in a passage
+(Aaron, Jericho, ephod, Pharisees) carry a faint dotted underline; a tap opens
+the entry from Easton's Bible Dictionary (1897, public domain) in a panel under
+the passage: its first paragraph, More for the rest, its references opening
+in the card like a typed lookup, and its pointers to other entries. A place
+Classroom Atlas can map opens the entry too, with **Show on map**. The
+**Dictionary** button searches headwords, then the entries' text. Each name is
+marked once a paragraph, only where the passage capitalises it (so "On" or
+"LORD" never is), plus a short list of terms in any case. The **Dictionary
+names** switch works like Cross references: on in the card and big view, off
+in reading mode (`dict`, `dictFull`). Data: `tools/build-dictionary.js`
+reads CrossWire's public-domain SWORD module into `server/bible-dict.json`
+(entries, served by `GET /api/bible/dict?w=` and `/api/bible/dict/search?q=`,
+`server/dictionary.js`) and `public/js/bible-dict-words.js` (the words to
+mark). Every reference is read again from Easton's printed words with the
+desk's own parser, because the module's tags are often wrong. The code is
+`public/js/bible-dict.js` and `public/css/bible-dict.css`, with tests in
+`test/dictionary.js`.
+
 **API.Bible's terms.** Its translations carry a citation, a link to api.bible
 and "Copyright information" (`/api/bible/about`). Every passage sent to a desk,
 cached or not, is reported to FUMS by the server, with two random ids the
