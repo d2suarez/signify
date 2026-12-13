@@ -262,8 +262,8 @@ chooser or memory mode) hands it to the weekly card on the desk, or adds one.
 The card shows the text, the reference and **Practise** (memory mode over the
 window); opened larger, it is memory mode. It keeps only the reference,
 translation and date (`tidyPin`), never words: the text is asked for each time
-it is drawn, so the ESV is never stored. Off for students (`students` unset)
-until the owner decides. It reads the text through the Bible routes, so it
+it is drawn, so the ESV is never stored. On for students (`students: true`,
+the owner's choice, 2026-12-12). It reads the text through the Bible routes, so it
 needs the Bible tool on too.
 
 **Bible dictionary.** People, places and unfamiliar terms in a passage
