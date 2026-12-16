@@ -23,6 +23,7 @@ const compression = require('compression');
 const next = require('next');
 const signify = require('./signify-auth');
 const live = require('./live');
+const lockdown = require('./lockdown-pass');
 
 const PORT = parseInt(process.env.PORT || '3000', 10);
 const PRODUCTION = !!process.env.RAILWAY_ENVIRONMENT || process.env.NODE_ENV === 'production';
@@ -35,6 +36,12 @@ const TOKEN_HEADER = 'x-signify-token';
 // Both run in this one process, so a secret made at boot is enough; a fixed
 // one can be set for when there are several processes.
 process.env.LEARNING_LIVE_SECRET ||= crypto.randomBytes(32).toString('hex');
+
+// Lockdown passes (lockdown-pass.js) must outlive a deploy in the middle of an
+// exam, so their key comes from the service's own lasting secret.
+process.env.LEARNING_LOCKDOWN_SECRET ||= process.env.SIGNIFY_COOKIE_SECRET
+  ? crypto.createHmac('sha256', process.env.SIGNIFY_COOKIE_SECRET).update('learning-lockdown-pass').digest('hex')
+  : crypto.randomBytes(32).toString('hex');
 
 // Signify Learning declares no permissions yet: who teaches a course and who
 // learns in it come from class membership in Signify ID, not from roles.
@@ -129,11 +136,38 @@ async function main() {
 
   app.get('/healthz', (req, res) => res.json({ ok: true }));
 
+  // Safe Exam Browser or a Chromebook kiosk with a lockdown pass: only that
+  // assignment's pages, whoever else this browser could sign in as. Before
+  // signify.mount, so the sign-in routes are closed to it too. The ways in and the
+  // "finished" page always end an earlier pass: the next student on a shared
+  // device must never carry on as the last one.
+  app.use((req, res, nextFn) => {
+    if (['/lockdown', '/lockdown/enter', '/lockdown/done'].includes(req.path)) {
+      res.setHeader('Set-Cookie', lockdown.cookie('', PRODUCTION));
+      return nextFn();
+    }
+    const pass = lockdown.passFrom(req.headers.cookie, req.headers['user-agent']);
+    if (!pass) return nextFn();
+    req.lockdownPass = pass;
+    if (lockdown.passAllows(pass, req.path, req.method)) return nextFn();
+    if (req.path.startsWith('/api/') || (req.method !== 'GET' && req.method !== 'HEAD')) return res.status(403).json({ error: 'lockdown' });
+    res.redirect(302, `/assignments/${pass.assignment}`);
+  });
+
   signify.mount(app, {
     permissions: PERMISSIONS,
     postLogoutUri: CANONICAL_HOST ? `https://${CANONICAL_HOST}/` : undefined,
   });
   app.use(signify.middleware);
+  // The pass's student, whoever signify-auth found (there is no Signify token).
+  app.use((req, res, nextFn) => {
+    if (req.lockdownPass) {
+      const { user, assignment, class: cls } = req.lockdownPass;
+      req.user = { ...user, lockdown: { assignment, class: cls } };
+      req.signifyToken = '';
+    }
+    nextFn();
+  });
 
   if (DEV_DEFAULT) {
     app.get('/dev/as/:who', (req, res) => {

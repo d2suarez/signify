@@ -21,6 +21,7 @@ export const AUDIT_ACTIONS = [
   "settings.periods", "settings.bell", "settings.scales", "settings.late", "settings.widgets", "settings.standards",
   "lti.tool.add", "lti.tool.change", "lti.tool.remove", "lti.platform.add", "lti.platform.remove", "lti.platform.unlink",
   "answerkey.add", "answerkey.remove", "quiz.key", "assignment.lock", "assignment.unlock",
+  "lockdown.on", "lockdown.off", "lockdown.allow", "lockdown.require",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -37,6 +38,7 @@ export const ACTION_WORD: Record<AuditAction, Key> = {
   "lti.platform.add": "actLtiPlatformAdd", "lti.platform.remove": "actLtiPlatformRemove", "lti.platform.unlink": "actLtiPlatformUnlink",
   "answerkey.add": "actAnswerKeyAdd", "answerkey.remove": "actAnswerKeyRemove", "quiz.key": "actQuizKey",
   "assignment.lock": "actAssignmentLock", "assignment.unlock": "actAssignmentUnlock",
+  "lockdown.on": "actLockdownOn", "lockdown.off": "actLockdownOff", "lockdown.allow": "actLockdownAllow", "lockdown.require": "actLockdownRequire",
 };
 
 export const isAuditAction = (v: unknown): v is AuditAction => AUDIT_ACTIONS.includes(v as AuditAction);

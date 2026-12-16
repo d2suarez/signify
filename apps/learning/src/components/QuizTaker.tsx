@@ -5,6 +5,7 @@ import type { Dict } from "@/lib/i18n";
 import type { Response, Responses, StudentItem } from "@/lib/quiz";
 import type { StudentQuizView } from "@/lib/quiz-store";
 import ReadAloud from "./ReadAloud";
+import { lostLock } from "./lost-lock";
 
 type Status = "saved" | "dirty" | "saving" | "error" | "conflict";
 const SAVE_DELAY = 1200;
@@ -18,10 +19,12 @@ const SAVE_DELAY = 1200;
  * left and come back to, and what was pasted into written answers. Nothing
  * else, and never a verdict.
  */
-export default function QuizTaker({ assignmentId, initial, points, d, closed = false }: {
+export default function QuizTaker({ assignmentId, initial, points, d, closed = false, resultsOnly = false }: {
   assignmentId: string; initial: StudentQuizView; points: number; d: Dict;
   /** The quiz stopped accepting work (migration 044): no Start button. */
   closed?: boolean;
+  /** Needs the locked browser and isn't in it: earlier results, but no start (LockdownGate is above). */
+  resultsOnly?: boolean;
 }) {
   const [view, setView] = useState(initial);
   const open = view.open;
@@ -76,6 +79,7 @@ export default function QuizTaker({ assignmentId, initial, points, d, closed = f
         });
         const out = await res.json().catch(() => ({}));
         if (res.status === 409 && out.error === "conflict") { stopped.current = true; setStatus("conflict"); return false; }
+        if (lostLock(res, out)) { stopped.current = true; setNote(d.ldLost); setStatus("error"); return false; }
         if (res.status === 409 && (out.error === "time-up" || out.error === "handed-in" || out.error === "closed")) {
           stopped.current = true;
           setNote(out.error === "time-up" ? d.quizTimeUpNote : out.error === "closed" ? d.lockQuizHandedIn : "");
@@ -162,7 +166,7 @@ export default function QuizTaker({ assignmentId, initial, points, d, closed = f
       const res = await fetch(`/api/assignments/${assignmentId}/quiz`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "start" }) });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setNote(out.error === "no-attempts" ? d.quizNoAttemptsLeft : out.error === "closed" ? d.lockStudentClosed : d.saveError);
+        setNote(lostLock(res, out) ? d.ldLost : out.error === "no-attempts" ? d.quizNoAttemptsLeft : out.error === "closed" ? d.lockStudentClosed : d.saveError);
         if (out.error === "closed") await refresh();
         return;
       }
@@ -192,7 +196,7 @@ export default function QuizTaker({ assignmentId, initial, points, d, closed = f
     return (
       <div className="stack">
         {view.attempts.length > 0 && <Results view={view} points={points} d={d} />}
-        <section className="card stack" style={{ gap: 10 }} aria-labelledby="quiz-start">
+        {!resultsOnly && <section className="card stack" style={{ gap: 10 }} aria-labelledby="quiz-start">
           <h2 id="quiz-start" style={{ fontSize: 22 }}>{view.attempts.length ? d.quizTryAgain : d.quizReady}</h2>
           <ul style={{ margin: 0, paddingLeft: 20 }}>
             <li>{view.minutes ? `${d.quizTimeLimit}: ${view.minutes} ${d.quizMinutes}. ${d.quizClockNote}` : d.quizNoTimeLimit}</li>
@@ -205,7 +209,7 @@ export default function QuizTaker({ assignmentId, initial, points, d, closed = f
             : left_ === 0
             ? <p className="notice">{d.quizNoAttemptsLeft}</p>
             : <div><button type="button" className="btn btn-primary" disabled={busy} onClick={start}>{view.attempts.length ? `${d.quizStartAttempt} ${view.used + 1}` : d.quizStart}</button></div>}
-        </section>
+        </section>}
       </div>
     );
   }

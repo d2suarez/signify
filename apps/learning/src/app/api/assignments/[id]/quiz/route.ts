@@ -78,6 +78,6 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     await grade(access);
     return NextResponse.json({ error: r.reason }, { status: 409 });
   }
-  if (r.reason === "conflict" || r.reason === "handed-in") return NextResponse.json({ error: r.reason }, { status: 409 });
+  if (r.reason === "conflict" || r.reason === "handed-in" || r.reason === "lockdown") return NextResponse.json({ error: r.reason }, { status: 409 });
   return NextResponse.json({ error: "Not found." }, { status: 404 });
 }

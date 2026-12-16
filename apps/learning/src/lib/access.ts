@@ -12,6 +12,7 @@ import { toStudents, type Student } from "./gradebook";
 import { courseFor, myCourses, type Course, type CourseRole } from "./courses";
 import { audiencesOf, type Viewer } from "./standards-library";
 import { getLesson, type Lesson } from "./lessons";
+import { isLockedOut } from "./lockdown";
 import { pickLang, type Lang } from "./i18n";
 import { DEFAULT_PREFS, type Prefs } from "./prefs";
 import { getPrefs } from "./prefs-store";
@@ -46,7 +47,8 @@ export type AssignmentAccess = CourseAccess & { assignment: Assignment };
 
 /**
  * A student may open an assignment only once it is published; a teacher
- * always may.
+ * always may. `lockedOut`: it needs the locked browser and this student isn't
+ * in it (lockdown.ts); every student write then refuses.
  */
 export async function assignmentAccess(assignmentId: string): Promise<AssignmentAccess | null> {
   const me = await readMe();
@@ -56,6 +58,8 @@ export async function assignmentAccess(assignmentId: string): Promise<Assignment
   const access = await courseAccess(assignment.courseId);
   if (!access) return null;
   if (access.course.role === "student" && !assignment.published) return null;
+  if (me.lockdown && me.lockdown.assignment !== assignment.id) return null;
+  if (access.course.role === "student" && await isLockedOut(ctx(me), assignment, me.lockdown?.assignment ?? null)) assignment.lockedOut = true;
   return { ...access, assignment };
 }
 

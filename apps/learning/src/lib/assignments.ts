@@ -65,6 +65,10 @@ export type Assignment = {
    * null = open. See isClosed. Not versioned; set with setClosesAt.
    */
   closesAt: string | null;
+  /** Students need the locked browser (migration 048, lockdown.ts). Not versioned; set with setLockdown. */
+  lockdown: boolean;
+  /** Set by access.ts for one request: this student must be in the locked browser and isn't. */
+  lockedOut?: boolean;
   version: number;
   updatedAt: string;
 };
@@ -112,6 +116,7 @@ function toAssignment(r: Record<string, unknown>): Assignment {
     groupSubmitter: r.group_submitter === "teacher" ? "teacher" : "group",
     handIn: cleanHandIn(r.hand_in),
     closesAt: iso(r.closes_at),
+    lockdown: !!r.lockdown,
     version: Number(r.version),
     updatedAt: iso(r.updated_at) as string,
   };
@@ -399,6 +404,14 @@ export function isClosed(a: Pick<Assignment, "closesAt">, now = new Date(), grac
 }
 
 /**
+ * Why a student's write is refused now, or null: it needs the locked browser
+ * (lockdown.ts), or it stopped accepting work. Every student write asks this.
+ */
+export function workRefused(a: Pick<Assignment, "closesAt" | "lockedOut">): "lockdown" | "closed" | null {
+  return a.lockedOut ? "lockdown" : isClosed(a) ? "closed" : null;
+}
+
+/**
  * The teacher stops work now ("now"), at a moment (ISO), or opens it again
  * (null). A moment in the past counts as now. Returns the saved moment.
  */
@@ -491,7 +504,7 @@ export async function courseSubmissions(ctx: Ctx, courseId: string, studentId?: 
 export type SubmissionSave =
   | { ok: true; submission: Submission }
   | { ok: false; reason: "conflict"; submission: Submission }
-  | { ok: false; reason: "handed-in" | "missing" | "closed" };
+  | { ok: false; reason: "handed-in" | "missing" | "closed" | "lockdown" };
 
 /**
  * Saves a student's own work. ctx.userId is the student; nobody can write
@@ -500,7 +513,8 @@ export type SubmissionSave =
  */
 export async function saveDraft(ctx: Ctx, a: Assignment, input: { baseVersion: number; body: unknown; pastes?: unknown }): Promise<SubmissionSave> {
   if (a.kind !== "online" || !a.published) return { ok: false, reason: "missing" };
-  if (isClosed(a)) return { ok: false, reason: "closed" };
+  const no = workRefused(a);
+  if (no) return { ok: false, reason: no };
   const body = String(input.body ?? "").slice(0, LIMITS.body);
   const pastes = cleanPastes(input.pastes);
   const db = await getDb();
@@ -549,7 +563,8 @@ export async function saveDraft(ctx: Ctx, a: Assignment, input: { baseVersion: n
 export async function setHandedIn(ctx: Ctx, a: Assignment, handIn: boolean, baseVersion: number): Promise<SubmissionSave | { ok: false; reason: "graded" }> {
   if (a.kind !== "online" || !a.published) return { ok: false, reason: "missing" };
   // Locked: no new hand-ins and no taking back (what's in stays in).
-  if (isClosed(a)) return { ok: false, reason: "closed" };
+  const no = workRefused(a);
+  if (no) return { ok: false, reason: no };
   const db = await getDb();
   return db.tx(async (t) => {
     const rows = await t.query(

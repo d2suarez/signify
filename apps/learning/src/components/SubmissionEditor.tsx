@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Submission } from "@/lib/assignments";
 import type { Dict } from "@/lib/i18n";
 import ReadAloud from "./ReadAloud";
+import { lostLock } from "./lost-lock";
 import WorkFilesBox from "./WorkFilesBox";
 import type { WorkFile } from "@/lib/hand-in-files";
 
@@ -48,9 +49,10 @@ export default function SubmissionEditor({ assignmentId, initial, locked, d, tex
           method: "PUT", headers: { "content-type": "application/json" },
           body: JSON.stringify({ baseVersion: s.version, body: s.body, pastes: sending.map((p) => ({ ago: now - p.at, chars: p.chars, text: p.text })) }),
         });
-        if (res.status === 409) {
+        if (res.status === 409 || lostLock(res)) {
           const o = await res.json().catch(() => ({}));
           stopped.current = true;
+          if (lostLock(res, o)) { setNote(d.ldLost); setStatus("error"); return false; }
           // Stopped accepting work (migration 044): not a conflict, the work just can't change now.
           if (o.error === "closed") { setNote(d.lockStudentClosed); setStatus("saved"); } else setStatus("conflict");
           return false;
@@ -108,6 +110,8 @@ export default function SubmissionEditor({ assignmentId, initial, locked, d, tex
       setNote("");
     } else if (out.error === "graded") {
       setNote(d.cantTakeBack);
+    } else if (lostLock(res, out)) {
+      setNote(d.ldLost);
     } else if (out.error === "closed") {
       setNote(d.lockStudentClosed);
     } else if (out.error === "conflict") {

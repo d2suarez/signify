@@ -37,10 +37,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     a.kind === "quiz" ? studentQuiz(c, a) : Promise.resolve(null),
     a.kind === "online" ? groupState(c, a, me.id) : Promise.resolve(null),
   ]);
+  // Needs the locked browser and isn't in it: the slide says so, and no prompt is sent.
+  const lockedOut = !!a.lockedOut && !isClosed(a);
   const mine = grades.find((g) => g.studentId === me.id) || null;
   return NextResponse.json({
     role: "student", ...base,
-    instructions: a.instructions, instructionsDoc: a.instructionsDoc ?? null,
+    lockedOut, instructions: lockedOut ? "" : a.instructions, instructionsDoc: lockedOut ? null : a.instructionsDoc ?? null,
     quiz, submission, locked: (!!mine && (mine.score !== null || mine.flag === "exempt")) || isClosed(a),
     toolLinkId: toolLink?.id ?? null, group, me: me.id,
   }, noStore);

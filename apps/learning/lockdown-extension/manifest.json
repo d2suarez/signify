@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Signify Learning exam check",
+  "version": "1.0.0",
+  "description": "Lets Signify Learning confirm that an exam is open in a school Chromebook's kiosk. It sees nothing else.",
+  "minimum_chrome_version": "131",
+  "permissions": ["enterprise.platformKeys"],
+  "background": { "service_worker": "background.js" },
+  "externally_connectable": { "matches": ["https://learn.signify.one/*"] }
+}

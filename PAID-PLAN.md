@@ -169,6 +169,8 @@ Full notes: `side-session-notes/.../bible-audio-video.md` (bible-av-research, 20
   - **Common Standards Project API**: licence not checked.
 - [ ] **YouTube, Vimeo, Google Drive/Docs embeds** in materials: as Desk. Sure?: not checked.
 - [ ] **Schoology LTI 1.3** (platform and tool modes): free to integrate as a school's own tool. Selling to many schools may mean joining Schoology's partner programme. Sure?: not checked.
+- [ ] **Safe Exam Browser** (locked browser on Windows, Mac and iPad, 2026-12-16): free, open-source app by ETH Zurich that students install themselves; Learning only makes its settings files and ships none of its code. Change: check the licence and name/logo rules before advertising it. Sure?: terms not checked.
+- [ ] **Google Chrome Verified Access API** (locked browser on Chromebooks, 2026-12-16; off until set up). Needs the school's managed Chromebooks and a Google Cloud service account. Change: check its terms, quota and any price. Sure?: not checked.
 
 ## Signify ID (id.signify.one; `apps/id`)
 - [ ] **Google OAuth sign-in**: no fee. User data may not be sold ("All other transfers, uses, or sales of user data are prohibited"). Restricted scopes need a yearly paid security assessment (not used now). <https://developers.google.com/terms/api-services-user-data-policy>. Change: keep scopes non-restricted; finish Google's app verification and brand check before selling. Sure?: read 2026-12-04.

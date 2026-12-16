@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { headers } from "next/headers";
 import Script from "next/script";
 import "./globals.css";
 import "./phone.css";
@@ -30,15 +31,17 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const L = await lang();
   const me = await readMe();
+  // The locked browser and the pages into it: the work alone, no tools and no way to other apps.
+  const bare = !!me?.lockdown || /^\/lockdown([/?]|$)/.test((await headers()).get("x-learning-path") || "");
   return (
     // The person's reading supports, on the first paint (globals.css reads them).
     <html lang={L} {...prefsAttrs(await myPrefs())}>
       <body>
         {/* The person's Desk tools, in a drawer from the left of the normal pages (src/components/rail). Not for parents. */}
-        <RailShell d={railDict(dict(L))} lang={L} signedIn={!!me} tools={!!me && me.role !== "guardian"}
+        <RailShell d={railDict(dict(L))} lang={L} signedIn={!!me} tools={!bare && !!me && me.role !== "guardian"}
           label={me?.role === "student" ? dict(L).wgTools : dict(L).navDeskTools}>{children}</RailShell>
         {/* The Signify app switcher and "Report a problem", shared by every app. */}
-        <Script src="/vendor/signify-switcher.js" strategy="afterInteractive" />
+        {!bare && <Script src="/vendor/signify-switcher.js" strategy="afterInteractive" />}
       </body>
     </html>
   );

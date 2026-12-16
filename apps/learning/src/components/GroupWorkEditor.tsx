@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GroupState, GroupWork } from "@/lib/group-work";
 import type { Dict } from "@/lib/i18n";
 import ReadAloud from "./ReadAloud";
+import { lostLock } from "./lost-lock";
 import WorkFilesBox from "./WorkFilesBox";
 import type { WorkFile } from "@/lib/hand-in-files";
 
@@ -63,7 +64,8 @@ export default function GroupWorkEditor({ assignmentId, initial, myId, locked, d
           setMineLeft(s.body); take(out.work); setBody(out.work.body); setStatus("behind");
           return false;
         }
-        if (res.status === 409) { const o = await res.json().catch(() => ({})); setNote(o.error === "closed" ? d.lockStudentClosed : d.gaLocked); setStatus("saved"); return false; }
+        if (lostLock(res, out)) { setNote(d.ldLost); setStatus("error"); return false; }
+        if (res.status === 409) { setNote(out.error === "closed" ? d.lockStudentClosed : d.gaLocked); setStatus("saved"); return false; }
         if (!res.ok) throw new Error(String(res.status));
         pastes.current = pastes.current.filter((p) => !sending.includes(p));
         take(out.work);
@@ -123,7 +125,7 @@ export default function GroupWorkEditor({ assignmentId, initial, myId, locked, d
     });
     const out = await res.json().catch(() => ({}));
     if (!res.ok) {
-      setNote(out.error === "graded" ? d.cantTakeBack : out.error === "closed" ? d.lockStudentClosed : out.error === "not-submitter" ? d.gaNotSubmitter : out.error === "no-submitter" ? d.gaNoSubmitter : d.saveFailed);
+      setNote(lostLock(res, out) ? d.ldLost : out.error === "graded" ? d.cantTakeBack : out.error === "closed" ? d.lockStudentClosed : out.error === "not-submitter" ? d.gaNotSubmitter : out.error === "no-submitter" ? d.gaNoSubmitter : d.saveFailed);
       return;
     }
     setNote("");

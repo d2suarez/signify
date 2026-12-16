@@ -8,6 +8,7 @@ import { navFor, SCHOOL_SETTINGS } from "@/lib/nav";
 import { ltiToolMode } from "@/lib/lti-switch";
 import { myUnread } from "@/lib/message-access";
 import Supports from "./Supports";
+import LockdownFinish from "./LockdownFinish";
 import CourseDrawer, { type DrawerWords } from "./CourseDrawer";
 import { MainNav, SchoolSettingsMenu, AccountMenu, type NavWords } from "./MainNav";
 
@@ -41,6 +42,20 @@ export async function TopBar({ crumbs, right, below }: { crumbs?: ReactNode; rig
   const me = await readMe();
   const d = dict(await lang());
   const supports = me ? <Supports initial={await myPrefs()} d={d} /> : null;
+  // In the locked browser (lockdown.ts): no way to anywhere else, only Finish.
+  if (me?.lockdown) {
+    return (
+      <header className="top" data-lockdown="">
+        <div className="top-in">
+          <span className="brand"><Marks /><span className="brand-name">Learning</span></span>
+          <span className="spacer" />
+          {supports}
+          <span>{me.name}</span>
+          <LockdownFinish label={d.ldFinish} confirmText={d.ldFinishConfirm} />
+        </div>
+      </header>
+    );
+  }
   let nav = null;
   if (me) {
     const { classes } = await myClasses();

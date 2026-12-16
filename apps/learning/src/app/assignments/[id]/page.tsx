@@ -2,9 +2,10 @@ import { ltiToolMode } from "@/lib/lti-switch";
 import { isParts, partsScore } from "@/lib/rubric";
 import { assignmentPenalties } from "@/lib/gradebook";
 import { finalScore } from "@/lib/late-policy";
+import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { requireMe } from "@/lib/auth";
-import { assignmentAccess, ctx, lang } from "@/lib/access";
+import { assignmentAccess, ctx, lang, studentsOf } from "@/lib/access";
 import { getSubmission, isClosed, isLate, listSubmissions } from "@/lib/assignments";
 import { workStatus, type WorkItem } from "@/lib/family";
 import { handInStep } from "@/lib/hand-in-view";
@@ -36,6 +37,10 @@ import type { StandardsView } from "@/lib/gradebook";
 import { alignedStandards } from "@/lib/standards-math";
 import QuizTaker from "@/components/QuizTaker";
 import AssignmentLock from "@/components/AssignmentLock";
+import LockdownCard from "@/components/LockdownCard";
+import LockdownGate from "@/components/LockdownGate";
+import { lockdownState } from "@/lib/lockdown";
+import { kioskReady } from "@/lib/verified-access";
 import { SCHOOL_TZ } from "@/lib/school-grading";
 import { attemptsOf, closeExpired, QUIZ_GRADER, studentQuiz, syncGrade } from "@/lib/quiz-store";
 import { closeQuizForTeacher } from "@/lib/quiz-sync";
@@ -72,6 +77,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
       // Whether anyone is graded yet: the parts rubric editor warns before a part changes under their marks.
       gradesFor(c, a.id).then((g) => g.some((x) => x.score !== null || !!x.parts)),
     ]);
+    const [lock, roster] = await Promise.all([lockdownState(c, a.id), studentsOf(access)]);
     const handed = new Set(subs.filter((s) => s.submittedAt).map((s) => s.studentId));
     return (
       <>
@@ -84,6 +90,10 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
             attempted={new Set(attempts.filter((x) => x.submittedAt).map((x) => x.studentId)).size}
             groupSets={sets.map((g) => ({ id: g.id, name: g.name }))} graded={graded} />
           {a.kind !== "offline" && <AssignmentLock assignmentId={a.id} closesAt={a.closesAt} quiz={a.kind === "quiz"} d={d} lang={L} schoolZone={SCHOOL_TZ} />}
+          {a.kind !== "offline" && (
+            <LockdownCard assignmentId={a.id} on={a.lockdown} quitCode={lock.quitCode} exceptions={lock.exceptions}
+              students={roster.ok ? roster.students.map((s) => ({ id: s.id, name: s.name })) : null} kioskReady={kioskReady()} d={d} />
+          )}
           {/* Answer keys and grading materials (A11): teacher-only, never part of the assignment students get. */}
           <GradingMaterials assignmentId={a.id} courseId={course.id} initial={materials} editable canUpload={uploadsOn()} d={d} />
           {groups && (
@@ -127,6 +137,10 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
   const text = takesText(a);
   // Stopped accepting work (migration 044): read-only, and the server refuses every write too.
   const closed = isClosed(a);
+  // Needs the locked browser and isn't in it (lockdown.ts): the way in, instead of the work. What's handed in stays readable.
+  const finished = quizView ? !!quizView.allowed && quizView.attempts.length >= quizView.allowed : !!submission?.submittedAt;
+  const gate = !!a.lockedOut && !closed && !finished;
+  const chromebook = gate && /\bCrOS\b/.test((await headers()).get("user-agent") || "");
   const mine = grades.find((g) => g.studentId === me.id) || null;
   const shown = a.gradesReleased ? mine : null;
   // A parts rubric not every part of which is scored yet: the card says so (there is no score until it is).
@@ -178,7 +192,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
 
         <div className={`hi-cols${quizView ? " is-quiz" : ""}`}>
         <div className="hi-left stack">
-        {a.instructions && (
+        {a.instructions && !gate && (
           <section className="card stack" style={{ gap: 8 }}>
             <h2 className="hi-h2">{d.hiWhatToDo}</h2>
             <ReadAloud text={`${a.title}.\n${a.instructions}`} d={d} />
@@ -221,8 +235,11 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
         )}
 
         <section className="hi-work stack" aria-label={d.hiYourWork}>
-        {quizView
-            ? <QuizTaker assignmentId={a.id} initial={quizView} points={a.points} d={d} closed={closed} />
+        {gate && <LockdownGate assignmentId={a.id} chromebook={chromebook} kioskReady={kioskReady()} d={d} />}
+        {gate && !quizView
+            ? null
+            : quizView
+            ? <QuizTaker assignmentId={a.id} initial={quizView} points={a.points} d={d} closed={closed} resultsOnly={gate} />
             : a.kind === "online" && group
             ? <section className="card"><GroupWorkEditor assignmentId={a.id} initial={group} myId={me.id} locked={locked || closed} d={d} text={text} files={files} /></section>
             : a.kind === "online"

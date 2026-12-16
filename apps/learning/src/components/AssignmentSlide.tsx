@@ -27,6 +27,8 @@ type StudentView = {
   instructions: string; instructionsDoc: PostDoc | null; quiz: StudentQuizView | null; submission: Submission | null; locked: boolean; toolLinkId: string | null;
   /** Stopped accepting work (migration 044). */
   closesAt?: string | null; closed?: boolean;
+  /** Needs the locked browser (lockdown.ts): opened from its own page. */
+  lockedOut?: boolean;
   /** A group assignment: the student's group and its shared text (null when they work alone). */
   group?: GroupState | null; me?: string;
 };
@@ -130,7 +132,9 @@ export function StudentAssignmentStage({ block, d, L, stamp }: { block: Assignme
       {a.closed && a.closesAt && <p className="notice" role="status" style={{ margin: 0 }}><b>{d.lockClosedAt}</b> <When iso={a.closesAt} lang={L} /> {d.lockStudentClosed}</p>}
       {a.instructions && <Instructions text={a.instructions} doc={a.instructionsDoc} d={d} L={L} />}
       {/* Keyed by assignment: moving to another slide starts fresh; publishing another never resets this one. */}
-      {a.quiz
+      {a.lockedOut
+        ? <p className="notice" style={{ margin: 0 }}>{d.ldSlide}</p>
+        : a.quiz
         ? <QuizTaker key={a.id} assignmentId={a.id} initial={a.quiz} points={a.points} d={d} closed={!!a.closed} />
         : a.kind === "online" && a.group
         ? <GroupWorkEditor key={a.id} assignmentId={a.id} initial={a.group} myId={a.me ?? ""} locked={a.locked} d={d} />

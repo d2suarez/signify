@@ -14,6 +14,7 @@
 //   * lti_states, lti_nonces, lti_launches, lti_tool_logins, lti_tool_nonces,
 //     lti_tool_picks — minutes-long sign-in leftovers; lti_tool_tokens — tools'
 //     access tokens (hashed, an hour long; tools just ask again).
+//   * lockdown_launches — minutes-long ways into the locked browser.
 //   * schema_migrations — a restore rebuilds it by running the migrations.
 //
 // People are never stored here (Signify ID is the authority), so there are
@@ -35,7 +36,7 @@ const offsite = require('./offsite').configure({ prefix: 'learning/' });
 
 const FORMAT = 'signify-learning-db/1';
 const EXCLUDED = ['schema_migrations', 'lti_keys', 'lti_states', 'lti_nonces', 'lti_launches',
-  'lti_tool_logins', 'lti_tool_nonces', 'lti_tool_picks', 'lti_tool_tokens'];
+  'lti_tool_logins', 'lti_tool_nonces', 'lti_tool_picks', 'lti_tool_tokens', 'lockdown_launches'];
 // Deleted records must leave backups within 30 days (privacy policy); the
 // bucket's lifecycle rule says the same even if this service is down.
 const KEEP_DAYS = 28;

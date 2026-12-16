@@ -23,6 +23,8 @@ export type Me = {
   tenantAffiliations: string[];
   isMinor: boolean;
   dev: boolean;
+  /** In the locked browser (lockdown-pass.js): the one assignment it opens, and the class that is in. */
+  lockdown: { assignment: string; class: IdClass } | null;
 };
 
 export const USER_HEADER = "x-signify-user";
@@ -47,6 +49,7 @@ export const readMe = cache(async (): Promise<Me | null> => {
       tenantAffiliations: c.tenantId && Array.isArray(c.tenantAffiliations) ? c.tenantAffiliations.filter((a: unknown) => typeof a === "string") : [],
       isMinor: !!c.isMinor,
       dev: c.sessionId === "dev-session",
+      lockdown: c.lockdown?.assignment && c.lockdown?.class?.id ? c.lockdown : null,
     };
   } catch {
     return null;
@@ -69,6 +72,8 @@ export async function token(): Promise<string> {
 export const myClasses = cache(async (): Promise<{ ok: boolean; classes: IdClass[] }> => {
   const me = await readMe();
   if (!me) return { ok: false, classes: [] };
+  // The locked browser has no Signify token: the class is as Signify ID said when the student came in.
+  if (me.lockdown) return { ok: true, classes: [me.lockdown.class] };
   return classesFor({ id: me.id, role: me.role, dev: me.dev }, await token());
 });
 

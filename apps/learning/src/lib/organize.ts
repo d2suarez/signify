@@ -282,7 +282,7 @@ export async function setAssignmentThread(v: Viewer, courseId: string, ids: unkn
   if (!want.length) return 0;
   const db = await getDb();
   const rows = await db.query(
-    "SELECT id, title, instructions, instructions_doc, published, thread_post_id FROM assignments WHERE tenant_id = $1 AND course_id = $2 AND id = ANY($3::uuid[]) AND archived = false",
+    "SELECT id, title, instructions, instructions_doc, published, thread_post_id, (lockdown AND kind <> 'offline') AS locked FROM assignments WHERE tenant_id = $1 AND course_id = $2 AND id = ANY($3::uuid[]) AND archived = false",
     [v.tenantId, courseId, want],
   );
   let n = 0;
@@ -291,8 +291,9 @@ export async function setAssignmentThread(v: Viewer, courseId: string, ids: unkn
     let post: string | null = r.thread_post_id ? String(r.thread_post_id) : null;
     if (on && !post && r.published) {
       const [p] = await createPosts(v, { to: [courseId], title: String(r.title), doc: assignmentDoc({
-        id, title: String(r.title), instructions: String(r.instructions ?? ""),
-        instructionsDoc: r.instructions_doc ? normalizeDoc(typeof r.instructions_doc === "string" ? JSON.parse(r.instructions_doc) : r.instructions_doc) : null,
+        // A locked-browser assignment's prompt stays inside it; the post only links there.
+        id, title: String(r.title), instructions: r.locked ? "" : String(r.instructions ?? ""),
+        instructionsDoc: r.instructions_doc && !r.locked ? normalizeDoc(typeof r.instructions_doc === "string" ? JSON.parse(r.instructions_doc) : r.instructions_doc) : null,
       }) });
       post = p.id;
       n++;

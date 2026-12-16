@@ -190,12 +190,13 @@ export async function closeExpired(ctx: Ctx, a: Assignment, studentId?: string):
 
 export type StartResult =
   | { ok: true; attempt: Attempt }
-  | { ok: false; reason: "missing" | "empty" | "no-attempts" | "closed" };
+  | { ok: false; reason: "missing" | "empty" | "no-attempts" | "closed" | "lockdown" };
 
 /** ctx.userId is the student. Gives back the open attempt if there is one. */
 export async function startAttempt(ctx: Ctx, a: Assignment, rnd: () => number = Math.random): Promise<StartResult> {
   if (a.kind !== "quiz" || !a.quiz || !a.published) return { ok: false, reason: "missing" };
   if (!a.quiz.items.length) return { ok: false, reason: "empty" };
+  if (a.lockedOut) return { ok: false, reason: "lockdown" };
   const quiz = a.quiz;
   const db = await getDb();
   return db.tx(async (t) => {
@@ -322,7 +323,7 @@ export type SaveResult =
   | { ok: true; attempt: Attempt }
   | { ok: false; reason: "conflict"; attempt: Attempt }
   | { ok: false; reason: "time-up" | "closed"; attempt: Attempt }
-  | { ok: false; reason: "handed-in" | "missing" };
+  | { ok: false; reason: "handed-in" | "missing" | "lockdown" };
 
 /**
  * Saves the student's answers (all of them, each save) and the facts since
@@ -335,6 +336,8 @@ export async function saveAttempt(ctx: Ctx, a: Assignment, attemptId: string, in
   baseVersion: number; responses?: unknown; events?: unknown; pastes?: unknown; handIn?: boolean;
 }): Promise<SaveResult> {
   if (a.kind !== "quiz" || !a.quiz || !a.published || !UUID.test(attemptId)) return { ok: false, reason: "missing" };
+  // Outside the locked browser nothing is taken; the attempt stays open, to carry on inside it.
+  if (a.lockedOut) return { ok: false, reason: "lockdown" };
   const quiz = a.quiz;
   const db = await getDb();
   return db.tx(async (t) => {
@@ -470,7 +473,11 @@ export async function studentQuiz(ctx: Ctx, a: Assignment): Promise<StudentQuizV
   if (a.kind !== "quiz" || !a.quiz) return null;
   const quiz = a.quiz;
   const [acc, list] = await Promise.all([accommodationFor(ctx, a.courseId, ctx.userId), attemptsOf(ctx, a.id, ctx.userId)]);
-  const open = list.find((x) => !x.submittedAt) ?? null;
+  // Outside the locked browser no question is sent: not the open attempt's, and not
+  // an earlier one's while another attempt is still to come (until grades are released).
+  const open = a.lockedOut ? null : list.find((x) => !x.submittedAt) ?? null;
+  const most = attemptsAllowed(quiz.settings, acc.extraAttempts);
+  const holdBack = !!a.lockedOut && !a.gradesReleased && !isClosed(a) && (!most || list.length < most || list.some((x) => !x.submittedAt));
   const resultsShown = quiz.settings.results === "on-hand-in" || a.gradesReleased;
   const kept = keptAttempt(list, quiz.settings.keep);
   return {
@@ -488,7 +495,7 @@ export async function studentQuiz(ctx: Ctx, a: Assignment): Promise<StudentQuizV
       submittedAt: x.submittedAt,
       autoSubmitted: x.autoSubmitted,
       counts: kept?.id === x.id,
-      results: resultsShown ? studentItems(quiz, x.layout).map((i) => {
+      results: resultsShown && !holdBack ? studentItems(quiz, x.layout).map((i) => {
         const full = quiz.items.find((q) => q.identifier === i.identifier)!;
         return {
           identifier: i.identifier, prompt: i.prompt, points: i.points,
