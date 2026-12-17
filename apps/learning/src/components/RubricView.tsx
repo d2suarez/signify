@@ -1,6 +1,7 @@
 "use client";
 
 import type { Dict } from "@/lib/i18n";
+import { levelKeys } from "@/lib/desk-keys";
 import { isParts, partsScore, rubricMax, rubricScore, sectionPoints, type PartMarks, type Rubric, type RubricSelection } from "@/lib/rubric";
 
 /**
@@ -8,7 +9,9 @@ import { isParts, partsScore, rubricMax, rubricScore, sectionPoints, type PartMa
  * the chosen level marked with a tick and a word, never colour alone. With
  * `onPick` (grading), each criterion stacked with its levels as toggle buttons.
  */
-export default function RubricView({ rubric, selection, onPick, marks, d }: {
+export default function RubricView({ rubric, selection, onPick, keys = false, marks, d }: {
+  /** Number keys pick a level (the grading screen): a key that isn't the level's points is shown on its button. */
+  keys?: boolean;
   rubric: Rubric; selection: RubricSelection | null; onPick?: (criterionId: string, levelId: string | null) => void;
   /** A sections-and-parts rubric: the student's part scores and messages, once released. */
   marks?: PartMarks | null; d: Dict;
@@ -25,16 +28,17 @@ export default function RubricView({ rubric, selection, onPick, marks, d }: {
     return (
       <div className="rubric-pick">
         {rubric.criteria.map((c) => (
-          <fieldset key={c.id}>
+          <fieldset key={c.id} data-rubric-row={c.id}>
             <legend><b>{c.title || d.criterion}</b></legend>
             <div className="rubric-pick-levels">
-              {c.levels.map((l) => {
-                const on = selection?.[c.id] === l.id;
+              {c.levels.map((l, k) => {
+                const on = selection?.[c.id] === l.id, key = keys ? levelKeys(c.levels)[k] : "";
                 return (
-                  <button key={l.id} type="button" aria-pressed={on} title={l.description || undefined}
+                  <button key={l.id} type="button" aria-pressed={on} title={l.description || undefined} aria-keyshortcuts={key || undefined}
                     onClick={() => onPick(c.id, on ? null : l.id)}>
                     <span className="rubric-pts">{on ? "✓ " : ""}{l.points}</span>
                     {l.title && <span>{l.title}</span>}
+                    {key && key !== String(l.points) && <kbd aria-hidden="true">{key}</kbd>}
                   </button>
                 );
               })}

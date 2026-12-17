@@ -369,6 +369,21 @@ html[data-contrast="high"] .cal-item { border: 1px solid var(--ink); }
 .desk-list .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .desk-form { position: sticky; top: 76px; }
 .desk-said { font-size: 13px; margin: 8px 0 0; min-height: 1.5em; }
+.desk-work { scroll-margin-top: 160px; } /* clear of the sticky top bar and class header */
+.desk-work > .row { flex-wrap: wrap; }
+.desk-work > .row .chip { white-space: normal; max-width: 100%; height: auto; }
+/* The list of keys sits inside main, which Larger text zooms. */
+.desk .keys-dialog { width: min(560px, calc((100vw - 24px) / var(--main-zoom, 1))); max-height: calc((100dvh - 24px) / var(--main-zoom, 1)); overflow: auto; }
+.desk-after { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
+.desk-after .field { width: auto; max-width: 100%; min-height: 44px; }
+.desk-after .btn { min-height: 44px; }
+.desk kbd, .keys kbd { display: inline-block; padding: 1px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--desk); color: var(--ink); font: 600 12px/1.5 "IBM Plex Mono", ui-monospace, monospace; }
+.rubric-pick-levels kbd { margin-left: 6px; }
+.rubric-pick fieldset:focus-within legend b { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.keys { margin: 0; display: grid; gap: 6px; font-size: 14px; }
+.keys > div { display: flex; gap: 12px; align-items: baseline; }
+.keys dt { flex: 0 0 min(120px, 40%); display: flex; flex-wrap: wrap; gap: 4px; }
+.keys dd { margin: 0; flex: 1; min-width: 0; }
 /* Student file hand-in (story 01 A7): the student's list and the desk's view. */
 .wf-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .wf-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); }

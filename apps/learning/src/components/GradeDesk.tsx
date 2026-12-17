@@ -3,7 +3,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import type { Dict } from "@/lib/i18n";
-import { DeskStore, overrideOf, readScore, type DeskForm, type SaveAnswer, type SaveError, type SaveJob } from "@/lib/desk-store";
+import { flushSync } from "react-dom";
+import { DeskStore, overrideOf, readScore, toGrade, type After, type DeskForm, type SaveAnswer, type SaveError, type SaveJob } from "@/lib/desk-store";
+import { deskKey, levelKeys } from "@/lib/desk-keys";
+import DeskKeys from "./DeskKeys";
 import type { Flag } from "@/lib/grades";
 import WritingReplay from "./WritingReplay";
 import RubricView from "./RubricView";
@@ -48,6 +51,12 @@ const putJson = async (url: string, body: unknown): Promise<{ ok: boolean; out: 
   const res = await fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
   return { ok: !!res?.ok, out: res ? await res.json().catch(() => ({})) : {} };
 };
+/** localStorage, or nothing where the browser doesn't allow it. */
+const recall = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* not kept */ } };
+/** Somewhere typing goes: letters and digits there are text, not keys. */
+const typingIn = (el: Element | null) =>
+  !!el?.closest('textarea, select, [contenteditable="true"], input:not([type="checkbox"], [type="radio"], [type="button"], [type="submit"])');
 const errorOf = (out: Record<string, unknown>): SaveError =>
   (["closed", "bad-score", "roster"] as const).find((e) => e === out.error) ?? "failed";
 
@@ -92,9 +101,21 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
     if (!ok) return job.grade ? { ok: true, grades, reviewError: errorOf(out) } : { ok: false, error: errorOf(out) };
     return { ok: true, grades, reviewed: (out.reviewed ?? {}) as Record<string, string | null> };
   };
-  const [desk] = useState(() => new DeskStore<DeskStudent>(initial, startWith ?? initial[0].id, {
-    points: assignment.points, closed, paper: assignment.kind === "offline", review, send, after: "next",
-  }));
+  const kind = { paper: assignment.kind === "offline", review };
+  // With nobody asked for, it opens on the first one to grade.
+  const [desk] = useState(() => new DeskStore<DeskStudent>(initial, startWith, { points: assignment.points, closed, ...kind, send }));
+  // This teacher's own choices, kept in this browser.
+  const [after, setAfterState] = useState<After>("todo");
+  const [keysOn, setKeysState] = useState(true);
+  const [showKeys, setShowKeys] = useState(false);
+  const keysRef = useRef(true);
+  const setAfter = (v: After) => { desk.after = v; setAfterState(v); remember("sl:desk-after", v); };
+  const setKeysOn = (on: boolean) => { keysRef.current = on; setKeysState(on); remember("sl:desk-keys", on ? "on" : "off"); };
+  useLayoutEffect(() => {
+    const a = recall("sl:desk-after");
+    if (a === "next" || a === "stay") { desk.after = a; setAfterState(a); }
+    if (recall("sl:desk-keys") === "off") { keysRef.current = false; setKeysState(false); }
+  }, [desk]);
   const { students, id: openId, form, sort, error: saveFailed, saving, failed, said, saves } = useSyncExternalStore(desk.subscribe, desk.get, desk.get);
   const s = desk.current();
   const { score, flag, comment, sel, marks, notes, levels, lateMode, lateAmount, used, whole } = form;
@@ -111,12 +132,23 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   const [history, setHistory] = useState<History | null>(null);
   const [showWriting, setShowWriting] = useState(false);
   const scoreRef = useRef<HTMLInputElement>(null);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const opened = useRef(false);
+  const toScore = (preventScroll = false) => { scoreRef.current?.focus({ preventScroll }); scoreRef.current?.select(); };
+  /** The rubric's rows on screen (levels to choose), and the button to stand on in one: the chosen level, else the first. */
+  const rubricRows = () => [...(formRef.current?.querySelectorAll<HTMLElement>("[data-rubric-row]") ?? [])];
+  const toRow = (row: HTMLElement | undefined, preventScroll = false) =>
+    (row?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? row?.querySelector("button"))?.focus({ preventScroll });
   // The review screen (a sections-and-parts rubric): the enlarged part, the Grade / Student feedback tabs.
   const [zoom, setZoom] = useState<string | null>(null);
   const [tab, setTab] = useState<"grade" | "feedback">("grade");
   const view = desk.view();
   const pos = view.findIndex((x) => x.id === s.id);
   const go = (id: string | undefined) => { desk.go(id); };
+  const left = students.filter((x) => toGrade(x, kind)).length;
+  /** Whether saving goes to somebody else from here. */
+  const moves = after !== "stay" && (pos < view.length - 1 || (after === "todo" && !closed && !!desk.todo()));
   const reviewedCount = students.filter((x) => x.reviewedAt).length;
   const [concerns, setConcerns] = useState(initialConcerns);
   const flagged = useMemo(() => new Set(concerns.flatMap((c) => c.studentIds)), [concerns]);
@@ -125,15 +157,26 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   const nameOf = (id: unknown) => students.find((x) => x.id === id)?.name ?? "?";
 
   // Another student is open: before the next key, the score box holds THEIR score, chosen, so typing replaces it.
+  // With a rubric and the number keys on, the keys start on its first row instead.
   useLayoutEffect(() => {
     setOther("");
     setHistory(null);
     setShowWriting(false);
     setZoom(null);
     setTab("grade");
-    scoreRef.current?.focus({ preventScroll: true });
-    scoreRef.current?.select();
-  }, [openId]);
+    // Scrolled down at the last student (a long comment): this one's work starts at the top again.
+    const work = document.querySelector<HTMLElement>(".desk-work");
+    if (opened.current && work && work.getBoundingClientRect().top < 0) work.scrollIntoView({ block: "start" });
+    opened.current = true;
+    const rows = keysRef.current && !closed ? rubricRows() : [];
+    if (rows.length) toRow(rows[0], true); else toScore(true);
+    // The open student stays in sight in a long list (only the list scrolls, never the page).
+    const at = document.querySelector<HTMLElement>('.desk-list [aria-current="true"]'), list = at?.closest<HTMLElement>(".desk-list");
+    if (at && list) {
+      const a = at.getBoundingClientRect(), l = list.getBoundingClientRect();
+      if (a.top < l.top || a.bottom > l.bottom) list.scrollTop += a.top - l.top - (l.height - a.height) / 2;
+    }
+  }, [openId, closed]);
 
   // Leaving the page. Closing it can only be warned about; a link waits for the saves; anything else (Back) sends them.
   const router = useRouter();
@@ -190,6 +233,67 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
     }
     edit(patch);
   };
+
+  /** A digit picks a level in the row the keys are on, then goes to the next row, and after the last one to the score. */
+  const pickByKey = (key: string): boolean => {
+    const rubric = assignment.rubric;
+    if (!rubric || parts || closed) return false;
+    const rows = rubricRows();
+    let at = rows.findIndex((r) => r.contains(document.activeElement));
+    if (at < 0) at = rows.findIndex((r) => !sel?.[r.dataset.rubricRow!]);
+    const c = rubric.criteria.find((x) => x.id === rows[at]?.dataset.rubricRow);
+    const level = c?.levels[levelKeys(c.levels).indexOf(key)];
+    if (!c || !level) return false;
+    flushSync(() => pick(c.id, level.id));
+    if (at + 1 < rows.length) toRow(rows[at + 1]); else toScore();
+    return true;
+  };
+  const onKey = (e: KeyboardEvent) => {
+    const at = document.activeElement, el = e.target instanceof Element ? e.target : null;
+    if (e.defaultPrevented || e.isComposing || e.altKey || document.querySelector("dialog[open]")) return;
+    // Only on this screen, not in the top bar, the Desk tools or anything else on the page.
+    if (at && at !== document.body && !at.closest(".desk")) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.key !== "Enter" || e.repeat || (closed && !review)) return;
+      e.preventDefault();
+      desk.save({ move: true, review });
+      return;
+    }
+    if (el === scoreRef.current && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      if (!e.repeat) desk.step(e.key === "ArrowUp" ? -1 : 1);
+      return;
+    }
+    if (typingIn(el)) {
+      if (e.key === "Escape") { e.preventDefault(); formRef.current?.focus({ preventScroll: true }); }
+      return;
+    }
+    const k = keysOn && !e.repeat ? deskKey(e.key) : null;
+    if (!k) return;
+    if (k.do === "level") { if (pickByKey(k.key)) e.preventDefault(); return; }
+    e.preventDefault();
+    switch (k.do) {
+      case "next": desk.step(1); break;
+      case "previous": desk.step(-1); break;
+      case "todo": desk.goTodo(); break;
+      case "save": if (!closed) desk.save({ move: false }); break;
+      case "flag": if (!closed) setFlag(flag === k.flag ? "" : k.flag); break;
+      case "help": setShowKeys(true); break;
+      case "score": flushSync(() => setTab("grade")); toScore(); break;
+      case "comment": flushSync(() => setTab("feedback")); commentRef.current?.focus(); break;
+      case "rubric": {
+        flushSync(() => setTab("grade"));
+        const rows = rubricRows();
+        if (rows.length) toRow(rows[0]); else formRef.current?.querySelector<HTMLElement>(".desk-lock input:not([readonly])")?.focus();
+        break;
+      }
+    }
+  };
+  // Set again on every draw, so a key always meets what is on screen.
+  useEffect(() => {
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  });
 
   // Scoring parts fills in the total once EVERY part is scored; until then there is no score
   // (the server works it out from the parts the same way, so a half-marked paper never saves a total).
@@ -360,7 +464,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
         )}
       </section>
 
-      <form className="card desk-form" onSubmit={(e) => { e.preventDefault(); if (!closed || review) desk.save({ move: true, review }); }}
+      <form ref={formRef} tabIndex={-1} className="card desk-form" onSubmit={(e) => { e.preventDefault(); if (!closed || review) desk.save({ move: true, review }); }}
         // Enter held down must not run through the class.
         onKeyDown={(e) => { if (e.key === "Enter" && e.repeat && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault(); }}>
         {review && (
@@ -406,7 +510,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
             <p className="flabel" style={{ fontWeight: 700, fontSize: 14, margin: "0 0 6px" }}>{d.rubric}</p>
             {parts
               ? <PartsGrader key={s.id} rubric={assignment.rubric} marks={marks} notes={notes} onMarks={mark} onNotes={setNotes} onOpen={setZoom} extra={suggestionFor} d={d} />
-              : <RubricView rubric={assignment.rubric} selection={sel} onPick={pick} d={d} />}
+              : <RubricView rubric={assignment.rubric} selection={sel} onPick={pick} keys={keysOn && !closed} d={d} />}
           </div>
         )}
         {standards && standards.list.length > 0 && (
@@ -490,7 +594,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
             {parts && <button type="button" className="btn btn-sm" disabled={closed || !built || built === comment} onClick={buildFeedback}>{d.prBuild}</button>}
           </div>
           {parts && <p className="muted" style={{ fontSize: 12, margin: "2px 0 4px" }}>{d.prFeedbackHint}</p>}
-          <textarea id="g-comment" className="field" rows={review ? 12 : 5} maxLength={5000} value={comment} readOnly={closed} onChange={(e) => setComment(e.target.value)} />
+          <textarea id="g-comment" ref={commentRef} className="field" rows={review ? 12 : 5} maxLength={5000} value={comment} readOnly={closed} onChange={(e) => setComment(e.target.value)} />
         </div>
         {s.group && (
           <label className="check" style={{ marginTop: 10, whiteSpace: "normal" }}>
@@ -512,6 +616,8 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
           {saving.length > 0 ? d.gdSaving
             : said?.kind === "saved" ? d.gdSaved.replace("{name}", said.name).replace("{grade}", [said.score, flagLabel(said.flag)].filter((x) => x !== null && x !== "").join(" · ") || d.gdCleared)
             : ""}
+          {!saving.length && (said?.kind === "saved" ? " · " : "")}
+          {!saving.length && !closed && !review && (left ? d.gdLeft.replace("{n}", String(left)) : d.gdAllDone)}
         </p>
         {review && (
           <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
@@ -527,8 +633,21 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
           {closed && !review
             ? <button type="button" className="btn btn-primary" disabled={pos >= view.length - 1} onClick={() => go(view[pos + 1]?.id)}>{d.nextStudent} →</button>
             : review
-            ? <button type="submit" className="btn btn-primary">{pos < view.length - 1 ? `${d.rvMarkNext} →` : d.rvMark}</button>
-            : <button type="submit" className="btn btn-primary">{pos < view.length - 1 ? `${d.save} · ${d.nextStudent} →` : d.save}</button>}
+            ? <button type="submit" className="btn btn-primary">{moves ? `${d.rvMarkNext} →` : d.rvMark}</button>
+            : <button type="submit" className="btn btn-primary">{!moves ? d.save : after === "todo" && desk.todo() ? `${d.gdSaveTodo} →` : `${d.save} · ${d.nextStudent} →`}</button>}
+        </div>
+        <div className="desk-after">
+          {!closed && (
+            <>
+              <label htmlFor="g-after" className="muted" style={{ fontSize: 13 }}>{d.gdAfter}</label>
+              <select id="g-after" className="field" value={after} onChange={(e) => setAfter(e.target.value as After)}>
+                <option value="todo">{d.gdAfterTodo}</option>
+                <option value="next">{d.gdAfterNext}</option>
+                <option value="stay">{d.gdAfterStay}</option>
+              </select>
+            </>
+          )}
+          <button type="button" className="btn btn-sm" onClick={() => setShowKeys(true)}>{d.kbTitle}</button>
         </div>
         <div style={{ marginTop: 14 }}>
           {history === null
@@ -550,6 +669,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
             )}
         </div>
       </form>
+      <DeskKeys open={showKeys} on={keysOn} rubric={!!assignment.rubric && !parts} onOn={setKeysOn} onClose={() => setShowKeys(false)} d={d} />
       {review && (
         <PartZoom rubric={assignment.rubric!} partId={zoom} body={assignment.kind === "online" ? s.body : null}
           marks={marks} notes={notes} onMarks={mark} onNotes={setNotes} onPart={setZoom} onClose={() => setZoom(null)} extra={suggestionFor} d={d} />
