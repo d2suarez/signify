@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { readMe, myClasses } from "@/lib/auth";
-import { lang, myPrefs, isSchoolAdmin } from "@/lib/access";
+import { lang, myPrefs, isPolicyManager, isSchoolAdmin } from "@/lib/access";
 import { roleInClass } from "@/lib/courses";
 import { dict } from "@/lib/i18n";
-import { navFor, SCHOOL_SETTINGS } from "@/lib/nav";
+import { navFor, schoolSettingsFor } from "@/lib/nav";
 import { ltiToolMode } from "@/lib/lti-switch";
 import { myUnread } from "@/lib/message-access";
 import Supports from "./Supports";
@@ -57,15 +57,17 @@ export async function TopBar({ crumbs, right, below }: { crumbs?: ReactNode; rig
     );
   }
   let nav = null;
+  const admin = !!me && isSchoolAdmin(me);
+  const policy = !!me && isPolicyManager(me);
   if (me) {
     const { classes } = await myClasses();
     const roles = new Set(classes.map(roleInClass));
-    nav = navFor({ teaches: roles.has("teacher"), learns: roles.has("student"), parent: me.role === "guardian", admin: isSchoolAdmin(me) });
+    nav = navFor({ teaches: roles.has("teacher"), learns: roles.has("student"), parent: me.role === "guardian", admin, policy });
   }
   const unread = me ? await myUnread() : 0;
   const badges = unread ? { "/messages": { n: unread, label: d.msgUnreadN.replace("{n}", String(unread)) } } : undefined;
   const settings = nav?.settings
-    ? [...SCHOOL_SETTINGS, ...(ltiToolMode() ? [{ href: "/school/lti", word: "ltiTitle" as const }] : [])].map((s) => ({ href: s.href, text: d[s.word] }))
+    ? [...schoolSettingsFor({ admin, policy }), ...(admin && ltiToolMode() ? [{ href: "/school/lti", word: "ltiTitle" as const }] : [])].map((s) => ({ href: s.href, text: d[s.word] }))
     : [];
   return (
     <header className="top">

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { requireMe } from "@/lib/auth";
-import { isSchoolAdmin, lang } from "@/lib/access";
+import { isPolicyManager, isSchoolAdmin, lang } from "@/lib/access";
 import { dict } from "@/lib/i18n";
 import { schoolLate, schoolScales, settingHistory } from "@/lib/school-grading";
 import { ruleText } from "@/lib/late-policy";
@@ -11,12 +11,12 @@ import { LateEditor, RestoreButton, ScalesEditor } from "@/components/SchoolGrad
 
 export const dynamic = "force-dynamic";
 
-/** The school's grade scales and late policies. Everyone can see them; admins change them. */
+/** The school's grade scales and late policies. Everyone can see them; admins and people with "Manage grading policy" change them. */
 export default async function SchoolGradingPage() {
   const me = await requireMe();
   const L = await lang();
   const d = dict(L);
-  const admin = isSchoolAdmin(me);
+  const admin = isSchoolAdmin(me), canEdit = isPolicyManager(me);
   const [scales, late, scaleHistory, lateHistory] = await Promise.all([
     schoolScales(me.tenantId), schoolLate(me.tenantId), settingHistory(me.tenantId, "scales"), settingHistory(me.tenantId, "late"),
   ]);
@@ -27,12 +27,12 @@ export default async function SchoolGradingPage() {
       <SchoolSettingsMain current="scales" admin={admin} school={me.tenantName} d={d} maxWidth={900}>
         <h1 style={{ fontSize: 34 }}>{d.gradingSetup}</h1>
         <p className="muted" style={{ margin: 0 }}>{d.gradingSetupHint}</p>
-        {!admin && <p className="notice">{d.onlyAdminsGrading}</p>}
+        {!canEdit && <p className="notice">{d.onlyAdminsGrading}</p>}
 
         <section className="card stack" aria-labelledby="scales-title">
           <h2 className="label" id="scales-title">{d.scalesTitle}</h2>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.scalesHint}</p>
-          <ScalesEditor initial={scales.value} version={scales.version} canEdit={admin} d={d} />
+          <ScalesEditor initial={scales.value} version={scales.version} canEdit={canEdit} d={d} />
           <details>
             <summary>{d.earlierVersions}</summary>
             {scaleHistory.length === 0 ? <p className="empty">{d.noEarlierVersions}</p> : (
@@ -45,7 +45,7 @@ export default async function SchoolGradingPage() {
                         {h.value.bands.map((b) => `${b.name}: ${b.rows.map((r) => `${r.letter} ${r.min}`).join(", ")}`).join(" · ")}
                       </span>
                     </span>
-                    {admin && <RestoreButton settingKey="scales" versionId={h.id} baseVersion={scales.version} d={d} />}
+                    {canEdit && <RestoreButton settingKey="scales" versionId={h.id} baseVersion={scales.version} d={d} />}
                   </li>
                 ))}
               </ul>
@@ -56,7 +56,7 @@ export default async function SchoolGradingPage() {
         <section className="card stack" aria-labelledby="late-title">
           <h2 className="label" id="late-title">{d.lateTitle}</h2>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.lateHint}</p>
-          <LateEditor initial={late.value} version={late.version} bands={scales.value.bands.map((b) => ({ id: b.id, name: b.name }))} canEdit={admin} d={d} />
+          <LateEditor initial={late.value} version={late.version} bands={scales.value.bands.map((b) => ({ id: b.id, name: b.name }))} canEdit={canEdit} d={d} />
           <details>
             <summary>{d.earlierVersions}</summary>
             {lateHistory.length === 0 ? <p className="empty">{d.noEarlierVersions}</p> : (
@@ -70,7 +70,7 @@ export default async function SchoolGradingPage() {
                         {" · "}{d[`teachersLate_${h.value.teachers}`]}
                       </span>
                     </span>
-                    {admin && <RestoreButton settingKey="late" versionId={h.id} baseVersion={late.version} d={d} />}
+                    {canEdit && <RestoreButton settingKey="late" versionId={h.id} baseVersion={late.version} d={d} />}
                   </li>
                 ))}
               </ul>

@@ -4,7 +4,7 @@ import { cookies, headers } from "next/headers";
 import { readMe, myClasses, myChildren, token, type Me } from "./auth";
 import { studentCourses } from "./family";
 import { hasFeature } from "./features";
-import { isSchoolAdminRole } from "./roles";
+import { isSchoolAdminRole, managesGradingPolicy } from "./roles";
 import type { Viewer as UpdatesViewer } from "./updates";
 import { membersOf } from "./roster";
 import { getAssignment, type Assignment } from "./assignments";
@@ -76,6 +76,11 @@ export async function studentsOf(access: CourseAccess): Promise<{ ok: boolean; s
 /** Sets the school's grading periods: its admins. */
 export function isSchoolAdmin(me: Me): boolean {
   return isSchoolAdminRole(me.role);
+}
+
+/** Sets the school's grading policy: its admins, and whoever the school gives "Manage grading policy" in Signify ID. Nothing else. */
+export function isPolicyManager(me: Me): boolean {
+  return !me.lockdown && managesGradingPolicy(me);
 }
 
 /**
