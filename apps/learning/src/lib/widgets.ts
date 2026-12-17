@@ -25,7 +25,8 @@ export const KIND_FAMILY = {
   picker: "class", groups: "class", seating: "class", behaviour: "class", jobs: "class",
   scoreboard: "class", flashcards: "class", passage: "class", wordcount: "class",
   message: "board", notes: "board", links: "board", qr: "board", picture: "board",
-  slides: "board", video: "board", bible: "board", econgraphs: "board",
+  slides: "board", video: "board", bible: "board", memoryverse: "board",
+  companions: "board", econgraphs: "board",
   noise: "calm", breathing: "calm", music: "calm", soundboard: "calm",
   calculator: "other", calendar: "other", random: "other", emoji: "other", weather: "other",
   whiteboard: "other", atlas: "other", convert: "other", colours: "other", helpdesk: "other",
@@ -52,7 +53,7 @@ export const ROSTER_KINDS: ReadonlySet<WidgetKind> = new Set(["picker", "groups"
 export const STUDENT_SAFE: readonly WidgetKind[] = ([
   "clock", "timer", "stopwatch", "alarms", "countdown",
   "scoreboard", "flashcards", "wordcount",
-  "message", "notes", "links", "qr", "picture", "slides", "video", "bible", "econgraphs",
+  "message", "notes", "links", "qr", "picture", "slides", "video", "bible", "memoryverse", "companions", "econgraphs",
   "noise", "breathing", "music", "soundboard",
   "calculator", "calendar", "random", "emoji", "weather", "whiteboard", "atlas", "convert", "colours", "helpdesk",
 ] as WidgetKind[]).filter((k) => !ROSTER_KINDS.has(k));
