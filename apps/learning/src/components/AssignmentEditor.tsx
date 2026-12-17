@@ -7,6 +7,7 @@ import type { Dict } from "@/lib/i18n";
 import { onSabbath } from "@/lib/calendar";
 import { rubricMax } from "@/lib/rubric";
 import RubricEditor from "./RubricEditor";
+import RubricLibrary from "./RubricLibrary";
 import QuizEditor from "./QuizEditor";
 import StandardsPicker, { type StandardOption } from "./StandardsPicker";
 import GroupSetMaker from "./GroupSetMaker";
@@ -186,6 +187,10 @@ export default function AssignmentEditor({ initial, units, categories, standards
             : <RubricEditor rubric={a.rubric} onChange={(rubric) => set({ rubric, ...(rubric ? { points: rubricMax(rubric) } : {}) })} standards={standards}
                 saved={savedRubric} graded={graded} d={d} />}
           </fieldset>
+          {a.kind !== "quiz" && (
+            <RubricLibrary courseId={a.courseId} rubric={a.rubric} title={a.title} closed={!!closed} d={d}
+              onUse={(rubric) => set({ rubric, points: rubricMax(rubric) })} />
+          )}
         </div>
 
         <aside className="editor-side">
