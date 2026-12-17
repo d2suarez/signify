@@ -26,6 +26,7 @@ import {
   answerRequest, askReopen, changeFinal, closeAgain, closePeriod, finalHistory, lastExport, lastRequest, markFinalsSeen, periodClasses,
   recordExport, reopenClass, settle, teacherNotices, timesOpened, waitingRequests, withdrawRequest, type Actor,
 } from "../src/lib/closing";
+import { closingDue, settleIfDue } from "../src/lib/closing-due";
 import { listCloses, lockCheck, PeriodClosedError } from "../src/lib/period-lock";
 import { around, autoCloses, changedSince, cleanReason, inside, normalizeClosing, parsePercent } from "../src/lib/closing-rules";
 
@@ -593,6 +594,55 @@ test("automatic closing: nothing that was there before closes; a new quarter doe
   assert.equal(closes.get(q1.id)?.by, "auto");
   assert.equal(closes.has(old.id), false);
   assert.deepEqual(await s.wholes(c.id, q1), [80, null]);
+});
+
+// ---------- without the timer ----------
+
+test("a reopening that ran out: the next person to look gets the final saved again, with no timer", async () => {
+  const s = await school();
+  const { q1, c, a } = await closedQuarter(s);
+  const c2 = await s.course();
+  assert.equal(await closingDue(s.tenantId), false, "closed and quiet: nothing to do");
+  assert.ok((await reopenClass(s.admin, c.id, q1.id, { days: 1, reason: "Late work" })).ok);
+  await s.score(a, 100);
+  assert.equal(await closingDue(s.tenantId), false, "still open: nothing to do");
+  assert.equal((await courseWork(s.T, c, "stu-1", new Date(), q1)).whole, 80);
+  await runOut(s.tenantId);
+  assert.equal(await closingDue(s.tenantId), true);
+
+  // A student opening Grades: several classes asked for at once.
+  const [w] = await Promise.all([courseWork(s.T, c, "stu-1", new Date(), q1), courseWork(s.T, c2, "stu-1", new Date(), q1), courseWork(s.T, c, "stu-2", new Date(), q1)]);
+  assert.deepEqual([w.whole, w.final], [100, true]);
+  assert.match(factsCsv(await s.book(c.id, q1)), /"Diaz, Ana",100,/);
+  assert.deepEqual((await finalHistory(s.tenantId, c.id, q1.id)).get("stu-1")!.map((v) => [v.kind, v.whole]), [["reclose", 100], ["close", 80]], "saved once");
+  assert.equal(await closingDue(s.tenantId), false);
+
+  // The teacher's own gradebook, which is live while open, is the saved one too.
+  assert.ok((await reopenClass(s.admin, c.id, q1.id, { days: 1, reason: "Again" })).ok);
+  await s.score(a, 60);
+  await runOut(s.tenantId);
+  const gb = await s.book(c.id, q1, { live: true });
+  assert.deepEqual([gb.closed?.state, gb.rows[0].whole], ["closed", 60]);
+});
+
+test("a period due to close by itself closes when someone looks, and only when the school turned that on", async () => {
+  const s = await school();
+  const q1 = await s.period("Q1", "2026-08-10", "2026-10-10");
+  await db.query("UPDATE grading_periods SET dates_set_on = NULL WHERE tenant_id = $1", [s.tenantId]);
+  const c = await s.course();
+  await s.score(await s.work(c.id, day("2026-09-01")), 80);
+  assert.equal(await closingDue(s.tenantId, "2027-01-01"), false, "off");
+  assert.ok((await saveClosing(s.T, { graceDays: 5, auto: true }, 0, "2026-10-01")).ok);
+  assert.equal(await closingDue(s.tenantId, "2026-10-15"), false, "the last grace day");
+  assert.equal(await closingDue(s.tenantId, "2026-10-16"), true);
+  await settleIfDue(s.tenantId, "2026-10-16");
+  assert.equal((await listCloses(s.tenantId)).get(q1.id)?.by, "auto");
+  assert.equal(await closingDue(s.tenantId, "2026-10-16"), false);
+  // One whose days were over before the school turned it on is never due, so it costs nothing on each read.
+  const old = await school();
+  await old.period("Old", "2026-01-05", "2026-03-10");
+  assert.ok((await saveClosing(old.T, { graceDays: 5, auto: true }, 0, "2026-10-01")).ok);
+  assert.equal(await closingDue(old.tenantId, "2027-01-01"), false);
 });
 
 // ---------- FACTS and the activity log ----------

@@ -4,6 +4,7 @@ import { requireMe } from "@/lib/auth";
 import { ctx, finalsAccess, lang, studentsOf } from "@/lib/access";
 import { listPeriods } from "@/lib/grades";
 import { buildGradebook, type Student } from "@/lib/gradebook";
+import { settleIfDue } from "@/lib/closing-due";
 import { finalHistory, lastExport, markFinalsSeen, timesOpened, type FinalVersion } from "@/lib/closing";
 import { changedSince, CLOSING_LIMITS, DEFAULT_REOPEN_DAYS } from "@/lib/closing-rules";
 import { gradeFor, wholePercent } from "@/lib/grade-math";
@@ -35,6 +36,7 @@ export default async function FinalsPage({ params, searchParams }: {
   if (!period) notFound();
 
   const { ok, students } = await studentsOf(access);
+  await settleIfDue(me.tenantId);
   const history = await finalHistory(me.tenantId, course.id, period.id);
   // Someone with a final who has left the class since is still listed; Signify ID no longer gives their name.
   const here = new Set(students.map((s) => s.id));

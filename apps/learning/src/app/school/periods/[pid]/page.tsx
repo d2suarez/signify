@@ -4,6 +4,7 @@ import { requireMe } from "@/lib/auth";
 import { isSchoolAdmin, lang } from "@/lib/access";
 import { listPeriods } from "@/lib/grades";
 import { listCloses } from "@/lib/period-lock";
+import { settleIfDue } from "@/lib/closing-due";
 import { inside } from "@/lib/closing-rules";
 import { periodClasses } from "@/lib/closing";
 import { todayIn } from "@/lib/planner";
@@ -26,6 +27,7 @@ export default async function PeriodPage({ params, searchParams }: { params: Pro
   if (!isSchoolAdmin(me)) notFound();
   const [{ pid }, sp, L] = await Promise.all([params, searchParams, lang()]);
   const d = dict(L);
+  await settleIfDue(me.tenantId);
   const [periods, closes] = await Promise.all([listPeriods(me.tenantId), listCloses(me.tenantId)]);
   const p = periods.find((x) => x.id === pid);
   if (!p) notFound();

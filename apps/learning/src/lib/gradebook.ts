@@ -9,6 +9,7 @@ import { finalScore, lateDays, penaltyFor, ruleFor, type Applied, type LateOverr
 import type { ScaleRow } from "./grade-scale";
 import type { Queryable } from "./db";
 import { shortestOn } from "./closing-rules";
+import { settleIfDue } from "./closing-due";
 import { closeState, type CloseSettings, type CloseState, type FinalKind } from "./finals-store";
 import { courseGrading, listStandards, type CourseGrading, type Standard } from "./standards";
 import {
@@ -299,11 +300,13 @@ export type BookOpts = {
 /**
  * The gradebook for a period (null = the whole year). With releasedOnly, only
  * assignments whose grades the teacher has released count: that is the
- * student's own view. A closed period shows its saved finals to everyone.
+ * student's own view. A closed period shows its saved finals to everyone,
+ * so anything due to close is closed first (closing-due.ts).
  */
 export async function buildGradebook(
   ctx: Ctx, courseId: string, students: Student[], period: Period | null, opts: BookOpts = {},
 ): Promise<Gradebook> {
+  await settleIfDue(ctx.tenantId);
   const [data, state] = await Promise.all([
     loadBook(ctx, courseId, students.length === 1 ? students[0].id : undefined),
     closeState(ctx.tenantId, courseId, period?.id ?? null),

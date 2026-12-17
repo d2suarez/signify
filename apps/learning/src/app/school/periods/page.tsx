@@ -10,6 +10,7 @@ import { periodStatus } from "@/lib/school-admin";
 import { addDays, todayIn } from "@/lib/planner";
 import { SCHOOL_TZ, schoolClosing } from "@/lib/school-grading";
 import { datesSetOn, listCloses } from "@/lib/period-lock";
+import { settleIfDue } from "@/lib/closing-due";
 import { waitingRequests } from "@/lib/closing";
 import { autoCloses, CLOSING_LIMITS, lastGraceDay } from "@/lib/closing-rules";
 import { closeError, put, RequestToAnswer, schoolDate } from "@/components/Closing";
@@ -107,6 +108,7 @@ export default async function PeriodsPage({ searchParams }: { searchParams: Prom
   const d = dict(L);
   const sp = await searchParams;
   const admin = isSchoolAdmin(me);
+  await settleIfDue(me.tenantId);
   const [periods, closes, setting, requests, setOn] = await Promise.all([
     listPeriods(me.tenantId), listCloses(me.tenantId), schoolClosing(me.tenantId),
     admin ? waitingRequests(me.tenantId) : Promise.resolve([]), datesSetOn(me.tenantId),
