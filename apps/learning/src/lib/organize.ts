@@ -2,6 +2,7 @@ import { getDb, type Queryable } from "./db";
 import type { Block } from "./blocks";
 import { videoFromUrl, normalizeDoc, type DocNode, type PostDoc, DOC_LIMITS } from "./post-doc";
 import { createPosts, moderatePost, type Viewer } from "./updates";
+import { lockCheck, writeLock } from "./period-lock";
 
 /**
  * Organizing a course's material (migration 025).
@@ -363,7 +364,13 @@ export async function undoImport(v: Viewer, courseId: string, importId: string):
            OR EXISTS (SELECT 1 FROM grades g WHERE g.tenant_id = a.tenant_id AND g.assignment_id = a.id))`,
       [v.tenantId, courseId, importId],
     );
-    const keep = busy.map((r) => String(r.id));
+    // Work in a closed grading period stays too (period-lock.ts).
+    await writeLock(q, v.tenantId);
+    const closed = await lockCheck(v.tenantId, courseId, q);
+    const dated = await q.query(
+      "SELECT id, due_on::text AS due FROM assignments WHERE tenant_id = $1 AND course_id = $2 AND import_id = $3 AND archived = false AND due_on IS NOT NULL",
+      [v.tenantId, courseId, importId]);
+    const keep = [...new Set([...busy, ...dated.filter((r) => closed(String(r.due)))].map((r) => String(r.id)))];
     const as = await q.query(
       `UPDATE assignments SET archived = true, updated_by = $4, updated_at = now()
         WHERE tenant_id = $1 AND course_id = $2 AND import_id = $3 AND archived = false AND NOT (id = ANY($5::uuid[])) RETURNING thread_post_id`,

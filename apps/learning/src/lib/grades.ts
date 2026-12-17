@@ -1,5 +1,7 @@
 import { getDb, type Queryable } from "./db";
-import { checkPeriod, treeOrder, type Period, type PeriodProblem } from "./periods";
+import { checkPeriod, type Period, type PeriodProblem } from "./periods";
+import { assignmentLock, listCloses, listPeriods, lockCheck, PeriodClosedError, writeLock } from "./period-lock";
+import { todayIn } from "./planner";
 import type { Assignment } from "./assignments";
 
 /**
@@ -72,8 +74,8 @@ export async function partNotesFor(ctx: Ctx, assignmentId: string): Promise<Map<
   return new Map(rows.map((r) => [String(r.student_id), json(r.part_notes) as PartNotes]));
 }
 
-export async function courseGrades(ctx: Ctx, courseId: string): Promise<Grade[]> {
-  const db = await getDb();
+export async function courseGrades(ctx: Ctx, courseId: string, q?: Queryable): Promise<Grade[]> {
+  const db = q ?? await getDb();
   const rows = await db.query(
     `SELECT g.* FROM grades g JOIN assignments a ON a.id = g.assignment_id
       WHERE g.tenant_id = $1 AND a.tenant_id = $1 AND a.course_id = $2 AND a.archived = false`,
@@ -93,7 +95,9 @@ export type GradeInput = { score?: unknown; flag?: unknown; comment?: unknown; r
 
 export type GradeSave =
   | { ok: true; grade: Grade | null; changed: boolean }
-  | { ok: false; reason: "not-a-student" | "bad-score" };
+  | { ok: false; reason: "not-a-student" | "bad-score" }
+  /** The work counts in a closed grading period (its name): nothing is written. */
+  | { ok: false; reason: "closed"; period: string };
 
 /** "" / null / undefined = no score; anything else must be a number in range. */
 export function parseScore(v: unknown, points: number): number | null | "bad" {
@@ -122,6 +126,7 @@ export async function setGrade(
   const sentRubric = input.rubric !== undefined;
   const db = await getDb();
   return db.tx(async (t) => {
+    const locked = await assignmentLock(t, ctx.tenantId, a.id);
     const rows = await t.query(
       "SELECT * FROM grades WHERE tenant_id = $1 AND assignment_id = $2 AND student_id = $3 FOR UPDATE",
       [ctx.tenantId, a.id, studentId],
@@ -157,6 +162,7 @@ export async function setGrade(
       ? cur.score === score && cur.flag === flag && cur.comment === comment && sameRubric && sameLevels && sameLate && sameParts
       : score === null && flag === null && comment === "" && rubric === null && levels === null && parts === null && notes === null;
     if (same) return { ok: true, grade: cur, changed: false } as const;
+    if (locked) return { ok: false, reason: "closed", period: locked } as const;
 
     await t.query(
       `INSERT INTO grade_history (tenant_id, assignment_id, student_id, score, flag, comment, rubric, levels, late_override, changed_by, parts, part_notes)
@@ -210,8 +216,8 @@ export async function gradeHistory(ctx: Ctx, assignmentId: string, studentId: st
 
 export type Category = { id: string; name: string; weight: number; dropLowest: number };
 
-export async function listCategories(ctx: Ctx, courseId: string): Promise<Category[]> {
-  const db = await getDb();
+export async function listCategories(ctx: Ctx, courseId: string, q?: Queryable): Promise<Category[]> {
+  const db = q ?? await getDb();
   const rows = await db.query(
     "SELECT * FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 ORDER BY position, name",
     [ctx.tenantId, courseId],
@@ -255,15 +261,31 @@ export async function updateCategory(ctx: Ctx, courseId: string, id: string, nam
   return rows.length > 0;
 }
 
-/** Its assignments are kept and become uncategorized. */
+/**
+ * Its assignments are kept and become uncategorized. Throws PeriodClosedError
+ * while it holds work that counts in a closed grading period.
+ */
 export async function deleteCategory(ctx: Ctx, courseId: string, id: string): Promise<boolean> {
   if (!UUID.test(id)) return false;
   const db = await getDb();
-  const rows = await db.query(
-    "DELETE FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 AND id = $3 RETURNING id",
-    [ctx.tenantId, courseId, id],
-  );
-  return rows.length > 0;
+  return db.tx(async (q) => {
+    await writeLock(q, ctx.tenantId);
+    const closedOn = await lockCheck(ctx.tenantId, courseId, q);
+    const used = await q.query(
+      `SELECT DISTINCT due_on::text AS due_on FROM assignments
+        WHERE tenant_id = $1 AND course_id = $2 AND category_id = $3 AND archived = false AND due_on IS NOT NULL`,
+      [ctx.tenantId, courseId, id],
+    );
+    for (const r of used) {
+      const period = closedOn(String(r.due_on));
+      if (period) throw new PeriodClosedError(period);
+    }
+    const rows = await q.query(
+      "DELETE FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 AND id = $3 RETURNING id",
+      [ctx.tenantId, courseId, id],
+    );
+    return rows.length > 0;
+  });
 }
 
 export async function setWeighted(ctx: Ctx, courseId: string, weighted: boolean): Promise<void> {
@@ -271,8 +293,8 @@ export async function setWeighted(ctx: Ctx, courseId: string, weighted: boolean)
   await db.query("UPDATE courses SET weighted = $3 WHERE tenant_id = $1 AND id = $2", [ctx.tenantId, courseId, weighted]);
 }
 
-export async function isWeighted(ctx: Ctx, courseId: string): Promise<boolean> {
-  const db = await getDb();
+export async function isWeighted(ctx: Ctx, courseId: string, q?: Queryable): Promise<boolean> {
+  const db = q ?? await getDb();
   const rows = await db.query("SELECT weighted FROM courses WHERE tenant_id = $1 AND id = $2", [ctx.tenantId, courseId]);
   return !!rows[0]?.weighted;
 }
@@ -284,32 +306,17 @@ export async function isWeighted(ctx: Ctx, courseId: string): Promise<boolean> {
 export type { Period, PeriodProblem } from "./periods";
 export { MAX_PERIOD_DEPTH } from "./periods";
 
-function dayText(v: unknown): string {
-  return v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10);
-}
-
 function periodName(v: unknown): string {
   return String(v ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
 }
 
-/**
- * The school's grading periods in tree order (a semester, then its
- * quarters), each with its parent and depth. This is the one reader: the
- * gradebook, the FACTS file and attendance's term view all use it.
- */
-export async function listPeriods(tenantId: string, q?: Queryable): Promise<Period[]> {
-  const db = q ?? await getDb();
-  const rows = await db.query("SELECT * FROM grading_periods WHERE tenant_id = $1 ORDER BY starts_on", [tenantId]);
-  return treeOrder(rows.map((r) => ({
-    id: String(r.id), name: String(r.name), startsOn: dayText(r.starts_on), endsOn: dayText(r.ends_on),
-    parentId: r.parent_id ? String(r.parent_id) : null,
-  })));
-}
+export { listPeriods } from "./period-lock";
 
 export type PeriodInput = { name?: unknown; startsOn?: unknown; endsOn?: unknown; parentId?: unknown };
-export type PeriodSave = { ok: true; period: Period } | { ok: false; reason: PeriodProblem | "missing" };
+/** "closed": a closed period's dates never change, and nothing new goes inside one (its work is locked). */
+export type PeriodSave = { ok: true; period: Period } | { ok: false; reason: PeriodProblem | "missing" | "closed" };
 
-/** Adds a period (id null) or changes one. Refuses anything that breaks the tree. */
+/** Adds a period (id null) or changes one. Refuses anything that breaks the tree or moves a closed period's days. */
 export async function savePeriod(tenantId: string, id: string | null, input: PeriodInput): Promise<PeriodSave> {
   if (id !== null && !UUID.test(id)) return { ok: false, reason: "missing" };
   const db = await getDb();
@@ -327,13 +334,25 @@ export async function savePeriod(tenantId: string, id: string | null, input: Per
     const name = (input.name === undefined ? before?.name : periodName(input.name)) || before?.name || "Quarter";
     const problem = checkPeriod(all, { id, startsOn, endsOn, parentId });
     if (problem) return { ok: false as const, reason: problem };
+    const dated = !before || before.startsOn !== startsOn || before.endsOn !== endsOn;
+    const closes = await listCloses(tenantId, q);
+    if (id && closes.has(id)) {
+      // Its name and its place in the tree may change: neither changes a grade.
+      if (dated) return { ok: false as const, reason: "closed" as const };
+    } else if (dated || before.parentId !== parentId) {
+      const within = all.some((p) => p.id !== id && closes.has(p.id) && p.startsOn <= startsOn && endsOn <= p.endsOn);
+      if (within) return { ok: false as const, reason: "closed" as const };
+    }
+    const today = todayIn("America/New_York");
     const rows = id
       ? await q.query(
-        "UPDATE grading_periods SET name = $3, starts_on = $4, ends_on = $5, parent_id = $6 WHERE tenant_id = $1 AND id = $2 RETURNING id",
-        [tenantId, id, name, startsOn, endsOn, parentId])
+        `UPDATE grading_periods SET name = $3, starts_on = $4, ends_on = $5, parent_id = $6,
+                dates_set_on = CASE WHEN $7::boolean THEN $8::date ELSE dates_set_on END
+          WHERE tenant_id = $1 AND id = $2 RETURNING id`,
+        [tenantId, id, name, startsOn, endsOn, parentId, dated, today])
       : await q.query(
-        "INSERT INTO grading_periods (tenant_id, name, starts_on, ends_on, parent_id) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-        [tenantId, name, startsOn, endsOn, parentId]);
+        "INSERT INTO grading_periods (tenant_id, name, starts_on, ends_on, parent_id, dates_set_on) VALUES ($1, $2, $3, $4, $5, $6::date) RETURNING id",
+        [tenantId, name, startsOn, endsOn, parentId, today]);
     const saved = (await listPeriods(tenantId, q)).find((p) => p.id === String(rows[0].id))!;
     return { ok: true as const, period: saved };
   });
@@ -345,14 +364,14 @@ export async function addPeriod(tenantId: string, name: unknown, startsOn: unkno
   return r.ok ? r.period : null;
 }
 
-/** Deletes a period; what it held moves up into its parent (nothing else is lost). */
+/** Deletes a period; what it held moves up into its parent (nothing else is lost). Never a closed one (false). */
 export async function deletePeriod(tenantId: string, id: string): Promise<boolean> {
   if (!UUID.test(id)) return false;
   const db = await getDb();
   return db.tx(async (q) => {
     await q.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`periods:${tenantId}`]);
     const [row] = await q.query("SELECT parent_id FROM grading_periods WHERE tenant_id = $1 AND id = $2", [tenantId, id]);
-    if (!row) return false;
+    if (!row || (await listCloses(tenantId, q)).has(id)) return false;
     await q.query("UPDATE grading_periods SET parent_id = $3 WHERE tenant_id = $1 AND parent_id = $2", [tenantId, id, row.parent_id ?? null]);
     return (await q.query("DELETE FROM grading_periods WHERE tenant_id = $1 AND id = $2 RETURNING id", [tenantId, id])).length > 0;
   });

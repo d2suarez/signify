@@ -44,6 +44,8 @@ export async function PUT(req: Request) {
   for (const id of order) {
     const r = await setGrade(ctx(access.me), access.assignment, id, roster, input);
     if (!r.ok) {
+      // A closed grading period refuses every member alike.
+      if (r.reason === "closed") return NextResponse.json({ error: "closed", period: r.period }, { status: 409 });
       if (!first) return NextResponse.json({ error: r.reason }, { status: r.reason === "bad-score" ? 400 : 403 });
       continue;
     }

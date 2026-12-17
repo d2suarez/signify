@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { assignmentAccess, ctx, studentsOf } from "@/lib/access";
 import { archiveAssignment, saveAssignment } from "@/lib/assignments";
+import { PeriodClosedError } from "@/lib/period-lock";
 import { passBack } from "@/lib/lti-passback";
 import { scoringKey } from "@/lib/quiz";
 import { regradeQuiz } from "@/lib/quiz-store";
@@ -52,6 +53,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     return NextResponse.json({ assignment: r.assignment, changed: r.changed, regraded });
   }
   if (r.reason === "conflict") return NextResponse.json({ error: "conflict", assignment: r.assignment }, { status: 409 });
+  if (r.reason === "closed") return NextResponse.json({ error: "closed", period: r.period }, { status: 409 });
   if (r.reason === "short-sections") return NextResponse.json({ error: "short-sections" }, { status: 400 });
   return NextResponse.json({ error: "Not found." }, { status: 404 });
 }
@@ -63,9 +65,14 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
   if (error) return error;
   // The log keeps who, when, its title and the grades it held (the grades themselves stay too: archived, not deleted).
   const grades = await gradesSnapshot(access.me.tenantId, access.assignment.id);
-  if (await archiveAssignment(ctx(access.me), id)) {
-    await audit(actorOf(access.me), "assignment.delete", { type: "assignment", id: access.assignment.id },
-      { title: access.assignment.title, course: access.course.name, kind: access.assignment.kind, grades });
+  try {
+    if (await archiveAssignment(ctx(access.me), id)) {
+      await audit(actorOf(access.me), "assignment.delete", { type: "assignment", id: access.assignment.id },
+        { title: access.assignment.title, course: access.course.name, kind: access.assignment.kind, grades });
+    }
+  } catch (e) {
+    if (e instanceof PeriodClosedError) return NextResponse.json({ error: "closed", period: e.period }, { status: 409 });
+    throw e;
   }
   return NextResponse.json({ ok: true, courseId: access.course.id });
 }

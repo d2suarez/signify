@@ -51,7 +51,9 @@ const amountOf = (o: LateOverride | null) => (o && "percent" in o ? String(o.per
  * Grading one assignment, a student at a time: their work on the left,
  * score, mark and comment on the right. Save moves to the next student.
  */
-export default function GradeDesk({ assignment, students: initial, startWith, schoology = false, standards, lateRule = null, concerns: initialConcerns = [], suggestions: initialSuggestions = [], d }: {
+export default function GradeDesk({ assignment, students: initial, startWith, schoology = false, standards, lateRule = null, concerns: initialConcerns = [], suggestions: initialSuggestions = [], closed = false, d }: {
+  /** The work counts in a closed grading period: its grades can be read, not changed. */
+  closed?: boolean;
   assignment: { id: string; points: number; kind: "online" | "offline" | "quiz"; gradesReleased: boolean; rubric: Rubric | null };
   students: DeskStudent[]; startWith?: string; schoology?: boolean; standards?: DeskStandards;
   /** The late policy for this assignment (null = late is a mark only). */
@@ -210,7 +212,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
       });
       const out = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(out.error === "bad-score" ? d.badScore : out.error === "roster" ? d.rosterFailed : d.saveError);
+        setError(out.error === "closed" ? d.clNotSaved : out.error === "bad-score" ? d.badScore : out.error === "roster" ? d.rosterFailed : d.saveError);
         return;
       }
       // Every member a group grade reached (just this student otherwise).
@@ -389,12 +391,12 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
         )}
       </section>
 
-      <form className="card desk-form" onSubmit={(e) => { e.preventDefault(); save(true, review); }}>
+      <form className="card desk-form" onSubmit={(e) => { e.preventDefault(); if (!closed || review) save(true, review); }}>
         {review && (
           <div className="seg desk-tabs" role="tablist" aria-label={d.rvTabs}>
             <button type="button" role="tab" id="tab-grade" aria-controls="panel-grade" aria-selected={tab === "grade"} onClick={() => setTab("grade")}>{d.rvTabGrade}</button>
             <button type="button" role="tab" id="tab-feedback" aria-controls="panel-feedback" aria-selected={tab === "feedback"}
-              onClick={() => { setTab("feedback"); if (!comment.trim() && built) setComment(built); }}>{d.prFeedback}</button>
+              onClick={() => { setTab("feedback"); if (!closed && !comment.trim() && built) setComment(built); }}>{d.prFeedback}</button>
           </div>
         )}
         <div id="panel-grade" role={review ? "tabpanel" : undefined} aria-labelledby={review ? "tab-grade" : undefined} hidden={review && tab !== "grade"}>
@@ -427,6 +429,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
             </details>
           </div>
         )}
+        <fieldset disabled={closed} className="desk-lock">
         {assignment.rubric && (
           <div className="fieldset" style={{ marginTop: 0 }}>
             <p className="flabel" style={{ fontWeight: 700, fontSize: 14, margin: "0 0 6px" }}>{d.rubric}</p>
@@ -509,15 +512,16 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
             )}
           </fieldset>
         )}
+        </fieldset>
         </div>
         <div className="fieldset" id="panel-feedback" role={review ? "tabpanel" : undefined} aria-labelledby={review ? "tab-feedback" : undefined}
           hidden={review && tab !== "feedback"} style={review ? { marginTop: 12 } : undefined}>
           <div className="row" style={{ gap: 8 }}>
             <label htmlFor="g-comment" className="grow">{parts ? d.prFeedback : d.comment}</label>
-            {parts && <button type="button" className="btn btn-sm" disabled={!built || built === comment} onClick={buildFeedback}>{d.prBuild}</button>}
+            {parts && <button type="button" className="btn btn-sm" disabled={closed || !built || built === comment} onClick={buildFeedback}>{d.prBuild}</button>}
           </div>
           {parts && <p className="muted" style={{ fontSize: 12, margin: "2px 0 4px" }}>{d.prFeedbackHint}</p>}
-          <textarea id="g-comment" className="field" rows={review ? 12 : 5} maxLength={5000} value={comment} onChange={(e) => setComment(e.target.value)} />
+          <textarea id="g-comment" className="field" rows={review ? 12 : 5} maxLength={5000} value={comment} readOnly={closed} onChange={(e) => setComment(e.target.value)} />
         </div>
         {s.group && (
           <label className="check" style={{ marginTop: 10, whiteSpace: "normal" }}>
@@ -538,8 +542,10 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
         <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
           <button type="button" className="btn" disabled={pos <= 0} onClick={() => go(view[pos - 1]?.id)}>← {d.previous}</button>
           <span className="spacer" style={{ flex: 1 }} />
-          <button type="button" className="btn" disabled={saving || !dirty} onClick={() => save(false)}>{d.save}</button>
-          {review
+          {!closed && <button type="button" className="btn" disabled={saving || !dirty} onClick={() => save(false)}>{d.save}</button>}
+          {closed && !review
+            ? <button type="button" className="btn btn-primary" disabled={pos >= view.length - 1} onClick={() => go(view[pos + 1]?.id)}>{d.nextStudent} →</button>
+            : review
             ? <button type="submit" className="btn btn-primary" disabled={saving}>{pos < view.length - 1 ? `${d.rvMarkNext} →` : d.rvMark}</button>
             : <button type="submit" className="btn btn-primary" disabled={saving}>{pos < view.length - 1 ? `${d.save} · ${d.nextStudent} →` : d.save}</button>}
         </div>

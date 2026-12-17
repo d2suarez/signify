@@ -139,6 +139,14 @@ export async function courseFor(
   return role ? { ...course, role } : null;
 }
 
+/** A class of this school, whoever asks: only for pages that check the person is a school admin. */
+export async function courseInSchool(tenantId: string, courseId: string): Promise<Course | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(courseId)) return null;
+  const db = await getDb();
+  const [row] = await db.query("SELECT * FROM courses WHERE tenant_id = $1 AND id = $2", [tenantId, courseId]);
+  return row ? toCourse(row) : null;
+}
+
 /**
  * Sets or clears a class's picture (migration 043). Only a picture file
  * (by its bytes, files.ts) uploaded to this same class in this school is

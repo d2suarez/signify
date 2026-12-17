@@ -3,6 +3,7 @@ import { assignmentAccess, ctx, studentsOf } from "@/lib/access";
 import { answerText, handGraded, keptAttempt, responseText, type Quiz } from "@/lib/quiz";
 import { attemptFacts, attemptsOf, awayTimes, closeExpired, scoreQuestion, syncGrade } from "@/lib/quiz-store";
 import { gradesFor } from "@/lib/grades";
+import { PeriodClosedError } from "@/lib/period-lock";
 import { passBack } from "@/lib/lti-passback";
 
 export const dynamic = "force-dynamic";
@@ -64,7 +65,13 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
   const c = ctx(access.me);
   const { ok, students } = await studentsOf(access);
   if (!ok) return NextResponse.json({ error: "roster" }, { status: 503 });
-  const attempt = await scoreQuestion(c, access.assignment, String(body.attemptId || ""), String(body.itemId || ""), body.score);
+  let attempt;
+  try {
+    attempt = await scoreQuestion(c, access.assignment, String(body.attemptId || ""), String(body.itemId || ""), body.score);
+  } catch (e) {
+    if (e instanceof PeriodClosedError) return NextResponse.json({ error: "closed", period: e.period }, { status: 409 });
+    throw e;
+  }
   if (!attempt) return NextResponse.json({ error: "bad-score" }, { status: 400 });
   const roster = new Set(students.map((s) => s.id));
   if (await syncGrade(c, access.assignment, attempt.studentId, roster)) await passBack(access, attempt.studentId);

@@ -28,7 +28,9 @@ function localTime(iso: string | null): string {
  * The teacher's form for one assignment. Saved with an explicit Save (it is
  * a form, not a document), version-checked like lessons.
  */
-export default function AssignmentEditor({ initial, units, categories, standards, attempted = 0, canUpload = false, groupSets = [], graded = false, d }: {
+export default function AssignmentEditor({ initial, units, categories, standards, attempted = 0, canUpload = false, groupSets = [], graded = false, closed = "", d }: {
+  /** The closed grading period this work counts in ("" = none): what its grades rest on can't change. */
+  closed?: string;
   initial: Assignment; units: Option[]; categories: Option[];
   /** Whether pictures and files can be uploaded into the instructions (the file store is on). */
   canUpload?: boolean;
@@ -68,7 +70,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
     if (status === "conflict") return;
     const next = { ...a, ...extra };
     setStatus("saving");
-    const dueAt = next.dueOn ? new Date(`${next.dueOn}T${time || "23:59"}`).toISOString() : null;
+    const dueAt = closed ? a.dueAt : next.dueOn ? new Date(`${next.dueOn}T${time || "23:59"}`).toISOString() : null;
     try {
       const res = await fetch(`/api/assignments/${a.id}`, {
         method: "PUT",
@@ -84,7 +86,12 @@ export default function AssignmentEditor({ initial, units, categories, standards
           handIn: next.handIn,
         }),
       });
-      if (res.status === 409) { setStatus("conflict"); return; }
+      if (res.status === 409) {
+        const no = await res.json().catch(() => ({}));
+        if (no.error === "closed") { setSaveNote(d.clNotSaved); setStatus("error"); return; }
+        setStatus("conflict");
+        return;
+      }
       if (res.status === 400) {
         const bad = await res.json().catch(() => ({}));
         if (bad.error === "short-sections") { setSaveNote(d.prTooFewSave); setStatus("error"); return; }
@@ -107,6 +114,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
     if (!confirm(d.archiveConfirm)) return;
     const res = await fetch(`/api/assignments/${a.id}`, { method: "DELETE" });
     if (res.ok) location.href = `/courses/${a.courseId}`;
+    else setSaveNote(res.status === 409 ? d.clNotSaved : d.saveFailed);
   };
 
   const stateText = { saved: `${d.saved} · ${d.version} ${a.version}`, dirty: d.unsaved, saving: d.saving, error: d.saveFailed, conflict: "" }[status];
@@ -123,6 +131,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
         {a.kind === "quiz" && <Link className="btn" href={`/assignments/${a.id}/results`}>{d.quizResults}</Link>}
         <Link className="btn" href={`/assignments/${a.id}/grade`}>{d.openGrading}</Link>
       </div>
+      {closed && <p className="notice" style={{ margin: 0 }}>{d.clWorkLocked.replace("{period}", closed)}</p>}
       {regraded && <p className="notice" role="status">{regraded}</p>}
       {saveNote && <p className="notice notice-bad" role="alert">{saveNote}</p>}
 
@@ -144,7 +153,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
             </div>
             <div className="fieldset">
               <label htmlFor="a-kind">{d.kind}</label>
-              <select id="a-kind" className="field" value={a.kind} disabled={initial.kind === "quiz" && attempted > 0}
+              <select id="a-kind" className="field" value={a.kind} disabled={!!closed || (initial.kind === "quiz" && attempted > 0)}
                 onChange={(e) => {
                   const kind = e.target.value as Assignment["kind"];
                   const quiz = kind === "quiz" ? a.quiz ?? { settings: DEFAULT_SETTINGS, items: [] } : a.quiz;
@@ -166,6 +175,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
               </div>
             )}
           </div>
+          <fieldset disabled={!!closed} className="ae-locked">
           {standards && (
             <StandardsPicker options={standards} value={a.standards ?? []} onChange={(ids) => set({ standards: ids.length ? ids : null })}
               addHref={`/standards?course=${a.courseId}`} legend={d.alignStandards} hint={d.alignHint} d={d} />
@@ -175,6 +185,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
                 onChange={(quiz) => set({ quiz, points: quizPoints(quiz) })} />
             : <RubricEditor rubric={a.rubric} onChange={(rubric) => set({ rubric, ...(rubric ? { points: rubricMax(rubric) } : {}) })} standards={standards}
                 saved={savedRubric} graded={graded} d={d} />}
+          </fieldset>
         </div>
 
         <aside className="editor-side">
@@ -194,6 +205,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
           </div>
 
           <div className="card">
+            <fieldset disabled={!!closed} className="ae-locked">
             <div className="row" style={{ alignItems: "flex-end" }}>
               <div className="fieldset" style={{ flex: "1 1 120px", marginTop: 0 }}>
                 <label htmlFor="a-due">{d.dueDate}</label>
@@ -221,6 +233,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
+            </fieldset>
             <div className="fieldset">
               <label htmlFor="a-unit">{d.unit}</label>
               <select id="a-unit" className="field" value={a.unitId || ""} onChange={(e) => set({ unitId: e.target.value || null })}>
@@ -267,7 +280,7 @@ export default function AssignmentEditor({ initial, units, categories, standards
             </div>
           )}
 
-          <button type="button" className="btn" style={{ alignSelf: "flex-start" }} onClick={archive}>{d.archive}</button>
+          {!closed && <button type="button" className="btn" style={{ alignSelf: "flex-start" }} onClick={archive}>{d.archive}</button>}
         </aside>
       </div>
     </form>

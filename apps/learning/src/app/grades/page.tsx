@@ -188,6 +188,7 @@ function ClassRow({ w, d, L, open, fresh, self, childId }: { w: CourseWork; d: D
               <span className="muted">{w.whole}%{w.gpa == null ? "" : ` · ${d.gpaShort.replace("{n}", gpaText(w.gpa))}`}</span>
             </>
           )}
+          {w.final && w.whole !== null && <span className="chip chip-done">{d.clFinal}</span>}
         </span>
       </summary>
       <div className="gr-body stack" style={{ gap: 12 }}>

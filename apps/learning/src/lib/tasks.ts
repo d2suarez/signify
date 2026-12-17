@@ -1,4 +1,5 @@
 import { getDb } from "./db";
+import { lockCheck } from "./period-lock";
 import type { CourseWork } from "./family";
 
 /**
@@ -32,15 +33,15 @@ export async function teacherTasks(ctx: Ctx, courseIds: string[], today: string,
   const [grade, due, drafts, lessons] = await Promise.all([
     // Handed in (online work, quizzes) with no score, no levels and not exempt.
     db.query(
-      `SELECT a.id, a.title, a.course_id, c.name AS course_name, a.due_at, count(*)::int AS n
+      `SELECT a.id, a.title, a.course_id, c.name AS course_name, a.due_at, a.due_on::text AS due, count(*)::int AS n
          FROM assignments a JOIN courses c ON c.id = a.course_id
          JOIN submissions s ON s.assignment_id = a.id AND s.submitted_at IS NOT NULL
          LEFT JOIN grades g ON g.assignment_id = a.id AND g.student_id = s.student_id
         WHERE a.tenant_id = $1 AND a.course_id = ANY($2::uuid[]) AND a.archived = false AND a.published = true
           AND (g.assignment_id IS NULL OR (g.score IS NULL AND g.flag IS DISTINCT FROM 'exempt'
                AND (g.levels IS NULL OR g.levels = '{}'::jsonb)))
-        GROUP BY a.id, a.title, a.course_id, c.name, a.due_at
-        ORDER BY a.due_at NULLS LAST, a.title LIMIT 30`,
+        GROUP BY a.id, a.title, a.course_id, c.name, a.due_at, a.due_on
+        ORDER BY a.due_at NULLS LAST, a.title LIMIT 500`,
       [ctx.tenantId, ids],
     ),
     db.query(
@@ -69,8 +70,10 @@ export async function teacherTasks(ctx: Ctx, courseIds: string[], today: string,
     ),
   ]);
   const base = (r: Record<string, unknown>) => ({ id: String(r.id), title: String(r.title), courseId: String(r.course_id), courseName: String(r.course_name) });
+  // Work in a closed grading period can't be graded, so it isn't asked for (its gradebook says what is ungraded).
+  const locks = new Map(await Promise.all([...new Set(grade.map((r) => String(r.course_id)))].map(async (c) => [c, await lockCheck(ctx.tenantId, c)] as const)));
   return {
-    grade: grade.map((r) => ({ kind: "grade" as const, ...base(r), count: Number(r.n), dueAt: iso(r.due_at) })),
+    grade: grade.filter((r) => !locks.get(String(r.course_id))?.(r.due ? String(r.due) : null)).slice(0, 30).map((r) => ({ kind: "grade" as const, ...base(r), count: Number(r.n), dueAt: iso(r.due_at) })),
     due: due.map((r) => ({ kind: "due" as const, ...base(r), dueAt: iso(r.due_at)!, handedIn: Number(r.handed ?? 0) })),
     drafts: drafts.map((r) => ({ kind: "draft" as const, ...base(r), dueAt: iso(r.due_at)! })),
     lessons: lessons.map((r) => ({ kind: "lesson" as const, ...base(r) })),

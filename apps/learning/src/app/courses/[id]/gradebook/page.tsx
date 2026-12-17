@@ -7,12 +7,19 @@ import { listPeriods } from "@/lib/grades";
 import { childrenOf } from "@/lib/periods";
 import { listAssignments } from "@/lib/assignments";
 import { syncToolScores } from "@/lib/lti-tool-sync";
+import { catchUpClass } from "@/lib/quiz-sync";
 import { dict } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
 import { ClassHeader } from "@/components/ClassHeader";
 import GradebookGrid from "@/components/GradebookGrid";
 import StandardsGradebook from "@/components/StandardsGradebook";
 import { levelLabel, levelWords, topLevel } from "@/lib/standards-math";
+import { datesSetOn, lockCheck } from "@/lib/period-lock";
+import { lastExport, lastRequest, markFinalsSeen } from "@/lib/closing";
+import { autoCloses, changedSince, lastGraceDay } from "@/lib/closing-rules";
+import { schoolClosing, SCHOOL_TZ } from "@/lib/school-grading";
+import { addDays, todayIn } from "@/lib/planner";
+import { ClosedNote, put, schoolDate } from "@/components/Closing";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +29,7 @@ function shortDay(day: string, L: string) {
 }
 
 export default async function GradebookPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ period?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ period?: string; error?: string }>;
 }) {
   await requireMe();
   const { id } = await params;
@@ -37,9 +44,39 @@ export default async function GradebookPage({ params, searchParams }: {
   // The period asked for; else the deepest one today is in (the quarter); else the whole year.
   const period = sp.period === "year" ? null
     : periods.find((p) => p.id === sp.period) ?? periodOn(periods, new Date().toISOString().slice(0, 10));
-  await syncToolScores(access, await listAssignments(ctx(me), course.id));
+  const all = await listAssignments(ctx(me), course.id);
+  await syncToolScores(access, all);
   const { ok, students } = await studentsOf(access);
-  const gb = await buildGradebook(ctx(me), course.id, students, period);
+  if (ok) await catchUpClass(access, all, new Set(students.map((s) => s.id)));
+  const gb = await buildGradebook(ctx(me), course.id, students, period, { live: true });
+  // A closed period (closing.ts): its FACTS list is always the saved finals, also while the class is open again.
+  const finals = gb.closed ? (gb.closed.saved ? gb : await buildGradebook(ctx(me), course.id, students, period)) : null;
+  const [lock, sent, request, closing, setOn] = await Promise.all([
+    lockCheck(me.tenantId, course.id),
+    period && finals ? lastExport(me.tenantId, course.id, period.id) : Promise.resolve(null),
+    period && gb.closed ? lastRequest(me.tenantId, course.id, period.id) : Promise.resolve(null),
+    schoolClosing(me.tenantId), datesSetOn(me.tenantId),
+  ]);
+  const finalOf = new Map((finals?.rows ?? []).map((r) => [r.student.id, {
+    percent: r.grade.percent, whole: r.whole, letter: r.letter, gpa: r.gpa, dropped: r.grade.dropped,
+    bySchool: r.saved?.kind === "override", sinceExport: !!sent && changedSince(sent.grades, r.student.id, { whole: r.whole, letter: r.letter }),
+  }]));
+  // This page shows an answered request, and marks finals the school changed while they're the ones on it: home's notice can go.
+  if (period && gb.closed && (gb.closed.saved || ![...finalOf.values()].some((f) => f.bySchool))) {
+    await markFinalsSeen(me.tenantId, me.id, course.id, period.id);
+  }
+  // Every cell of a closed period is read-only; elsewhere (a semester still open), the work due in a closed quarter is.
+  const locked = gb.assignments.filter((a) => gb.closed?.saved || lock(a.dueOn)).map((a) => a.id);
+  const lockNames = gb.closed?.saved ? [] : [...new Set(gb.assignments.flatMap((a) => lock(a.dueOn) ?? []))];
+  const ungraded = gb.rows.reduce((n, r) => n + gb.assignments.filter((a) => {
+    const c = r.cells[a.id];
+    return c.handedIn && c.score === null && !c.flag && !(gb.standards && gb.standards.aligned[a.id]?.length);
+  }).length, 0);
+  const today = todayIn(SCHOOL_TZ);
+  const last = period ? lastGraceDay(period, closing.value) : "";
+  const finishBy = period && !gb.closed && closing.version > 0 && today > period.endsOn && today <= last
+    ? put(autoCloses(period, setOn.get(period.id) ?? null, closing.value, addDays(last, 1)) ? d.clFinishAuto : d.clFinishBy, { period: period.name, date: schoolDate(last, L) })
+    : "";
 
   return (
     <>
@@ -67,13 +104,18 @@ export default async function GradebookPage({ params, searchParams }: {
             {d.noPeriods} {isSchoolAdmin(me) && <Link href="/school/periods">{d.setPeriods}</Link>}
           </p>
         )}
+        {period && gb.closed && (
+          <ClosedNote courseId={course.id} period={period} closed={gb.closed} request={request} ungraded={ungraded} error={sp.error} d={d} L={L} />
+        )}
+        {finishBy && <p className="notice" style={{ margin: 0 }}>{finishBy}</p>}
+        {lockNames.length > 0 && <p className="notice" style={{ margin: 0 }}>{put(d.clGbSomeClosed, { list: lockNames.join(", ") })}</p>}
         {!ok && <div className="notice notice-bad" role="alert">{d.rosterFailed}</div>}
         {ok && students.length === 0 && <p className="empty">{d.noStudents}</p>}
         {ok && students.length > 0 && gb.standards && (() => {
           const sb = gb.standards, top = topLevel(sb.settings);
           return (
             <StandardsGradebook
-              key={period?.id || "year"}
+              key={`${period?.id || "year"} ${gb.closed?.state ?? ""}`}
               courseId={course.id}
               periodKey={period?.id || "year"}
               summaryText={{ recent: d.summaryRecent, mean: d.summaryMean, highest: d.summaryHighest }[sb.settings.summary].toLowerCase()}
@@ -82,7 +124,9 @@ export default async function GradebookPage({ params, searchParams }: {
               rows={gb.rows.map((r) => ({
                 id: r.student.id, name: r.student.name, factsName: r.student.factsName, guessed: !r.student.official,
                 summaries: r.standards!.summaries, average: r.standards!.average, whole: r.whole, letter: r.letter, gpa: r.gpa,
+                final: finalOf.get(r.student.id),
               }))}
+              reopened={gb.closed?.state === "reopened"}
               assignments={gb.assignments.map((a) => ({ id: a.id, title: a.title, aligned: sb.aligned[a.id].length, published: a.published }))}
               conversion={sb.settings.conversion}
               scale={gb.scale}
@@ -98,14 +142,16 @@ export default async function GradebookPage({ params, searchParams }: {
         })()}
         {ok && students.length > 0 && !gb.standards && (
           <GradebookGrid
-            key={period?.id || "year"}
+            key={`${period?.id || "year"} ${gb.closed?.state ?? ""}`}
             courseId={course.id}
             periodKey={period?.id || "year"}
             periodLabel={period ? period.name : d.wholeYear}
             weighted={gb.weighted}
             categories={gb.categories}
             assignments={gb.assignments.map((a) => ({ id: a.id, title: a.title, points: a.points, categoryId: a.categoryId, dueOn: a.dueOn, published: a.published, gradesReleased: a.gradesReleased, version: a.version }))}
-            rows={gb.rows.map((r) => ({ id: r.student.id, name: r.student.name, factsName: r.student.factsName, guessed: !r.student.official, cells: r.cells }))}
+            rows={gb.rows.map((r) => ({ id: r.student.id, name: r.student.name, factsName: r.student.factsName, guessed: !r.student.official, cells: r.cells, final: finalOf.get(r.student.id) }))}
+            closed={gb.closed?.state ?? null}
+            locked={locked}
             noDueDate={gb.checks.noDueDate}
             uncategorized={gb.checks.uncategorized}
             scale={gb.scale}

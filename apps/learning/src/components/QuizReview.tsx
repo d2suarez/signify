@@ -122,7 +122,7 @@ function ReviewRow({ assignmentId, attempt, item: i, pastes, onSaved, d }: {
         body: JSON.stringify({ attemptId: attempt.id, itemId: i.identifier, score: score === null || score.trim() === "" ? null : score }),
       });
       const out = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(out.error === "roster" ? d.rosterFailed : d.badScore); return; }
+      if (!res.ok) { setError(out.error === "closed" ? d.clNotSaved : out.error === "roster" ? d.rosterFailed : d.badScore); return; }
       onSaved(attempt.id, out as SaveOut);
     } catch {
       setError(d.saveError);

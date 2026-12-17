@@ -1,6 +1,7 @@
 import { getDb, type Queryable } from "./db";
 import { isClosed, type Assignment } from "./assignments";
 import { gradesFor, setGrade } from "./grades";
+import { assignmentLock, PeriodClosedError } from "./period-lock";
 import { courseGrading } from "./standards";
 import { topLevel } from "./standards-math";
 import { shouldSnapshot, WRITING, type WritingEvent } from "./writing";
@@ -401,6 +402,8 @@ export async function scoreQuestion(ctx: Ctx, a: Assignment, attemptId: string, 
   const quiz = a.quiz;
   const db = await getDb();
   return db.tx(async (t) => {
+    const locked = await assignmentLock(t, ctx.tenantId, a.id);
+    if (locked) throw new PeriodClosedError(locked);
     const rows = await t.query(
       "SELECT * FROM quiz_attempts WHERE tenant_id = $1 AND id = $2 AND assignment_id = $3 AND submitted_at IS NOT NULL FOR UPDATE",
       [ctx.tenantId, attemptId, a.id],

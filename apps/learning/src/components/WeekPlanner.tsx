@@ -199,7 +199,7 @@ export default function WeekPlanner({ courses, days, today, L, d, addLesson, pla
                           setBusy(true);
                           try {
                             const r = await planAction(fd);
-                            setNote(r.error ? { text: r.error === "full" ? d.planFull : d.plannerFailed, bad: true } : null);
+                            setNote(r.error ? { text: r.error === "full" ? d.planFull : r.error === "closed" ? d.clNotSaved : d.plannerFailed, bad: true } : null);
                           } catch { setNote({ text: d.plannerFailed, bad: true }); }
                           finally { setBusy(false); router.refresh(); }
                         }} />

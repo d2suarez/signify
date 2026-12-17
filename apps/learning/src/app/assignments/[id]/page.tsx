@@ -1,6 +1,7 @@
 import { ltiToolMode } from "@/lib/lti-switch";
 import { isParts, partsScore } from "@/lib/rubric";
 import { assignmentPenalties } from "@/lib/gradebook";
+import { lockedBy } from "@/lib/period-lock";
 import { finalScore } from "@/lib/late-policy";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
@@ -77,7 +78,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
       // Whether anyone is graded yet: the parts rubric editor warns before a part changes under their marks.
       gradesFor(c, a.id).then((g) => g.some((x) => x.score !== null || !!x.parts)),
     ]);
-    const [lock, roster] = await Promise.all([lockdownState(c, a.id), studentsOf(access)]);
+    const [lock, roster, closed] = await Promise.all([lockdownState(c, a.id), studentsOf(access), lockedBy(me.tenantId, a)]);
     const handed = new Set(subs.filter((s) => s.submittedAt).map((s) => s.studentId));
     return (
       <>
@@ -88,7 +89,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
             categories={categories.map((k) => ({ id: k.id, name: k.name }))}
             standards={options}
             attempted={new Set(attempts.filter((x) => x.submittedAt).map((x) => x.studentId)).size}
-            groupSets={sets.map((g) => ({ id: g.id, name: g.name }))} graded={graded} />
+            groupSets={sets.map((g) => ({ id: g.id, name: g.name }))} graded={graded} closed={closed ?? ""} />
           {a.kind !== "offline" && <AssignmentLock assignmentId={a.id} closesAt={a.closesAt} quiz={a.kind === "quiz"} d={d} lang={L} schoolZone={SCHOOL_TZ} />}
           {a.kind !== "offline" && (
             <LockdownCard assignmentId={a.id} on={a.lockdown} quitCode={lock.quitCode} exceptions={lock.exceptions}

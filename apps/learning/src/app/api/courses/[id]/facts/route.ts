@@ -1,5 +1,6 @@
 import { academicAccess as courseAccess, ctx, studentsOf } from "@/lib/access";
 import { buildGradebook, factsCsv } from "@/lib/gradebook";
+import { recordExport } from "@/lib/closing";
 import { listPeriods } from "@/lib/grades";
 import { actorOf, audit } from "@/lib/audit";
 
@@ -16,6 +17,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const want = new URL(req.url).searchParams.get("period") || "year";
   const period = want === "year" ? null : (await listPeriods(access.me.tenantId)).find((p) => p.id === want) ?? null;
   const gb = await buildGradebook(ctx(access.me), access.course.id, students, period);
+  // What this file held, so a final changed later can say "Changed since export".
+  if (period) await recordExport(access.me.tenantId, access.me.id, access.course.id, period.id, gb);
   const name = `${access.course.name} ${period ? period.name : "Year"}`.replace(/[^A-Za-z0-9 _-]+/g, "").trim().replace(/\s+/g, "-") || "grades";
   await audit(actorOf(access.me), "gradebook.export", { type: "course", id: access.course.id },
     { course: access.course.name, period: period ? period.name : "year", students: students.length });

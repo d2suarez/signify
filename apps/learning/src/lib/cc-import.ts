@@ -3,6 +3,7 @@ import { getDb } from "./db";
 import { readCartridge, summarize, type Plan, type PlanItem, type PlanSummary, type Skipped } from "./cartridge";
 import { quizPoints } from "./quiz";
 import { bringInMedia } from "./import-media";
+import { lockCheck, writeLock } from "./period-lock";
 import type { StudentView } from "./organize";
 
 /**
@@ -84,6 +85,8 @@ export type ImportResult = {
   lessonIds: string[];
   /** Pictures and files stored; ones in the export that couldn't be; whether file storage is off. */
   media: { saved: number; failed: string[]; off: boolean };
+  /** Assignments brought in with no due date because theirs is in a closed grading period. */
+  datesLeftOut: number;
 };
 
 export async function commitImport(
@@ -110,6 +113,9 @@ export async function commitImport(
       "SELECT coalesce(max(position), -1) + 1 AS next FROM units WHERE tenant_id = $1 AND course_id = $2",
       [ctx.tenantId, courseId],
     );
+    await writeLock(t, ctx.tenantId);
+    const closed = await lockCheck(ctx.tenantId, courseId, t);
+    let datesLeftOut = 0;
     const unitIds: string[] = [];
     const lessonIds: string[] = [];
     // Items keep the export's order inside each unit (loose items after the course's own loose ones).
@@ -130,7 +136,9 @@ export async function commitImport(
           [ctx.tenantId, courseId, unitId, item.title, item.instructions, Math.min(10_000, quizPoints(item.quiz)), JSON.stringify(item.quiz), ctx.userId, position, importId],
         );
       } else {
-        const dated = opts.keepDates && item.dueOn && item.dueAt;
+        let dated = opts.keepDates && item.dueOn && item.dueAt;
+        // Nothing lands in a closed grading period: that work comes in with no due date.
+        if (dated && closed(item.dueOn!)) { dated = false; datesLeftOut++; }
         await t.query(
           `INSERT INTO assignments (tenant_id, course_id, unit_id, title, instructions, kind, points, due_on, due_at, published, created_by, updated_by, position, import_id)
            VALUES ($1, $2, $3, $4, $5, 'online', $6, $7, $8, false, $9, $9, $10, $11)`,
@@ -169,6 +177,6 @@ export async function commitImport(
         [ctx.tenantId, importId, courseId, k.kind, k.title, k.unit, k.source],
       );
     }
-    return { importId, summary, unitIds, lessonIds, media };
+    return { importId, summary, unitIds, lessonIds, media, datesLeftOut };
   });
 }

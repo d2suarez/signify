@@ -46,7 +46,7 @@ function Row({ assignmentId, item, row, d }: { assignmentId: string; item: ByQue
         body: JSON.stringify({ attemptId: row.attemptId, itemId: item.identifier, score: value.trim() === "" ? null : value }),
       });
       const out = await res.json().catch(() => ({}));
-      if (!res.ok) { setError(out.error === "roster" ? d.rosterFailed : d.badScore); return; }
+      if (!res.ok) { setError(out.error === "closed" ? d.clNotSaved : out.error === "roster" ? d.rosterFailed : d.badScore); return; }
       setSaved(out.attempt.scores[item.identifier]?.score ?? null);
     } catch {
       setError(d.saveError);

@@ -5,9 +5,12 @@ import {
   computeGrade, courseGrades, gradeFor, inPeriod, isWeighted, listCategories, wholePercent,
 } from "./grades";
 import { courseSetup, SCHOOL_TZ, type CourseSetup } from "./school-grading";
-import { finalScore, lateDays, penaltyFor, type Applied, type LateOverride, type Penalty } from "./late-policy";
+import { finalScore, lateDays, penaltyFor, ruleFor, type Applied, type LateOverride, type Penalty } from "./late-policy";
 import type { ScaleRow } from "./grade-scale";
-import { courseGrading, listStandards, type Standard } from "./standards";
+import type { Queryable } from "./db";
+import { shortestOn } from "./closing-rules";
+import { closeState, type CloseSettings, type CloseState, type FinalKind } from "./finals-store";
+import { courseGrading, listStandards, type CourseGrading, type Standard } from "./standards";
 import {
   alignedStandards, averageLevel, convert, summarize, type Evidence, type StandardsSettings,
 } from "./standards-math";
@@ -88,6 +91,11 @@ export type Row = {
   gpa: number | null;
   /** Standards courses only: each standard's period summary, and their average. */
   standards?: { summaries: Record<string, StandardSummary>; average: number | null };
+  /**
+   * A closed period's saved final (staff only; never on a student's or
+   * parent's view): how it was last set, and what the scores alone give.
+   */
+  saved?: { kind: FinalKind; version: number; worked: number | null; at: string };
 };
 
 export type StandardSummary = { level: number | null; scores: number };
@@ -108,7 +116,21 @@ export type StandardsBook = {
   };
 };
 
+/** A closed period: its grades are the saved finals, not worked out again. */
+export type BookClosed = {
+  /** reopened = this class is open again until `until`. */
+  state: "closed" | "reopened";
+  at: string;
+  until: string | null;
+  /** The grades shown are the saved finals (false: a teacher's live view of a reopened class). */
+  saved: boolean;
+  /** Work with no due date counted in the finals (as it stood at closing). */
+  undated: string[];
+};
+
 export type Gradebook = {
+  /** Null while the period is open, and for the whole year. */
+  closed: BookClosed | null;
   /** null for a points course, which is worked out exactly as it always was. */
   standards: StandardsBook | null;
   /** The school's scale for this course's grade band. */
@@ -162,9 +184,11 @@ function cellsFor(
  */
 export async function assignmentPenalties(ctx: Ctx, a: Assignment, grades: Grade[]): Promise<{ rule: Applied | null; byStudent: Map<string, { autoDays: number | null; penalty: Penalty | null }> }> {
   const byStudent = new Map<string, { autoDays: number | null; penalty: Penalty | null }>();
-  const [grading, setup, categories] = await Promise.all([courseGrading(ctx, a.courseId), courseSetup(ctx, a.courseId), listCategories(ctx, a.courseId)]);
+  const [grading, setup, categories, closes] = await Promise.all([
+    courseGrading(ctx, a.courseId), courseSetup(ctx, a.courseId), listCategories(ctx, a.courseId), closeState(ctx.tenantId, a.courseId, null),
+  ]);
   if (grading.mode === "standards") return { rule: null, byStudent };
-  const rule = lateRulesFor(setup, [a], categories)[a.id];
+  const rule = lateRulesFor(setup, [a], categories, closes)[a.id];
   if (!rule) return { rule, byStudent };
   const subs = new Map((await listSubmissions(ctx, a.id)).map((s) => [s.studentId, s]));
   const ids = new Set([...grades.map((g) => g.studentId), ...subs.keys()]);
@@ -176,42 +200,180 @@ export async function assignmentPenalties(ctx: Ctx, a: Assignment, grades: Grade
   return { rule, byStudent };
 }
 
-/** Each assignment's late policy in this course. */
-export function lateRulesFor(setup: CourseSetup, assignments: Assignment[], categories: Category[]): Record<string, Applied | null> {
+/**
+ * Each assignment's late policy in this course. Work due in a closed period
+ * keeps the policy it was closed with, on every screen.
+ */
+export function lateRulesFor(
+  setup: CourseSetup, assignments: Assignment[], categories: Category[], closes: CloseState | null = null,
+): Record<string, Applied | null> {
   const catName = new Map(categories.map((c) => [c.id, c.name]));
-  return Object.fromEntries(assignments.map((a) => [a.id, setup.ruleFor({ category: a.categoryId ? catName.get(a.categoryId) ?? null : null, kind: a.kind })]));
+  // Not where the class is open again "with its current settings".
+  const current = new Set(closes?.reopenings.filter((r) => r.useCurrent).flatMap((r) => r.periodIds));
+  const kept = closes?.closes.filter((c) => !current.has(c.periodId)).map((c) => ({ ...c, id: c.periodId })) ?? [];
+  return Object.fromEntries(assignments.map((a) => {
+    const saved = shortestOn(kept, a.dueOn)?.settings;
+    const was = saved?.categories.find((c) => c.id === a.categoryId)?.name;
+    const category = a.categoryId ? was ?? catName.get(a.categoryId) ?? null : null;
+    return [a.id, (saved ? savedSetup(setup, saved) : setup).ruleFor({ category, kind: a.kind })];
+  }));
 }
+
+/** The course's setup with the scale and late policy a period was closed with. */
+function savedSetup(setup: CourseSetup, s: CloseSettings): CourseSetup {
+  return {
+    ...setup, band: s.band, bandFrom: s.bandFrom, late: s.late, coursePolicy: s.coursePolicy,
+    ruleFor: (work) => ruleFor(s.late, s.coursePolicy, { band: s.band.id, ...work }),
+  };
+}
+
+/** Everything a course's grades are worked out from, as it is now. */
+export type BookData = {
+  assignments: Assignment[]; grades: Grade[]; subs: Submission[]; categories: Category[]; weighted: boolean;
+  grading: CourseGrading; standards: Standard[]; setup: CourseSetup;
+};
+
+export async function loadBook(ctx: Ctx, courseId: string, studentId?: string, q?: Queryable): Promise<BookData> {
+  const [assignments, grades, subs, categories, weighted, grading, setup] = await Promise.all([
+    listAssignments(ctx, courseId, {}, q),
+    courseGrades(ctx, courseId, q),
+    courseSubmissions(ctx, courseId, studentId, q),
+    listCategories(ctx, courseId, q),
+    isWeighted(ctx, courseId, q),
+    courseGrading(ctx, courseId, q),
+    courseSetup(ctx, courseId, q),
+  ]);
+  const standards = grading.mode === "standards" ? await listStandards(ctx, courseId, {}, q) : [];
+  return { assignments, grades, subs, categories, weighted, grading, standards, setup };
+}
+
+/** What closing a period keeps of the settings. */
+export function settingsOf(d: BookData): CloseSettings {
+  return {
+    mode: d.grading.mode, weighted: d.weighted, categories: d.categories, band: d.setup.band, bandFrom: d.setup.bandFrom,
+    late: d.setup.late, coursePolicy: d.setup.coursePolicy, standardsSettings: d.grading.settings, standards: d.standards,
+  };
+}
+
+/**
+ * A course as a closed period sees it: the settings it was closed with
+ * (categories and standards made since are added at the end, or work filed
+ * in them would be lost on closing again), and work with no due date as it
+ * stood then. `current`: the class is open again with its current settings.
+ */
+export function asClosed(d: BookData, state: CloseState, current: boolean): BookData {
+  const own = state.own;
+  const now = new Map(d.assignments.map((a) => [a.id, a]));
+  // Given a due date inside the period while the class was open again: it counts by that date from then on.
+  const moved = (id: string) => !!own && !!now.get(id)?.dueOn && inPeriod(now.get(id)!, own);
+  const undated = {
+    assignments: (own?.undated.assignments ?? []).filter((a) => !moved(a.id)),
+    grades: (own?.undated.grades ?? []).filter((g) => !moved(g.assignmentId)),
+  };
+  const frozen = new Set(undated.assignments.map((a) => a.id));
+  const dated = d.assignments.filter((a) => a.dueOn && !frozen.has(a.id));
+  const keep = new Set(dated.map((a) => a.id));
+  const out: BookData = {
+    ...d,
+    // Whether students see a score stays the teacher's choice today.
+    assignments: [...dated, ...undated.assignments.map((a) => ({
+      ...a, published: now.get(a.id)?.published ?? false, gradesReleased: now.get(a.id)?.gradesReleased ?? false,
+    }))],
+    grades: [...d.grades.filter((g) => keep.has(g.assignmentId)), ...undated.grades],
+  };
+  if (!own || current) return out;
+  const s = own.settings;
+  const added = <T extends { id: string }>(was: T[], is: T[]) => [...was, ...is.filter((x) => !was.some((w) => w.id === x.id))];
+  return {
+    ...out, weighted: s.weighted, categories: added(s.categories, d.categories), setup: savedSetup(d.setup, s),
+    grading: { ...d.grading, mode: s.mode, settings: s.standardsSettings }, standards: added(s.standards, d.standards),
+  };
+}
+
+export type BookOpts = {
+  releasedOnly?: boolean;
+  /** A teacher's own screens: while the class is open again, work the grades out from the scores as they are. */
+  live?: boolean;
+};
 
 /**
  * The gradebook for a period (null = the whole year). With releasedOnly, only
  * assignments whose grades the teacher has released count: that is the
- * student's own view.
+ * student's own view. A closed period shows its saved finals to everyone.
  */
 export async function buildGradebook(
-  ctx: Ctx, courseId: string, students: Student[], period: Period | null,
-  opts: { releasedOnly?: boolean } = {},
+  ctx: Ctx, courseId: string, students: Student[], period: Period | null, opts: BookOpts = {},
 ): Promise<Gradebook> {
-  const [all, gradeList, subList, categories, weighted, grading, setup] = await Promise.all([
-    listAssignments(ctx, courseId),
-    courseGrades(ctx, courseId),
-    courseSubmissions(ctx, courseId, students.length === 1 ? students[0].id : undefined),
-    listCategories(ctx, courseId),
-    isWeighted(ctx, courseId),
-    courseGrading(ctx, courseId),
-    courseSetup(ctx, courseId),
+  const [data, state] = await Promise.all([
+    loadBook(ctx, courseId, students.length === 1 ? students[0].id : undefined),
+    closeState(ctx.tenantId, courseId, period?.id ?? null),
   ]);
+  return bookFrom(data, students, period, opts, state);
+}
+
+/** The same, from data already read (closing a period works inside its own transaction). */
+export function bookFrom(
+  data: BookData, students: Student[], period: Period | null, opts: BookOpts = {}, state: CloseState | null = null,
+): Gradebook {
+  if (!state?.closedAt) return { ...workedOut(data, students, period, opts, state), closed: null };
+  const saved = !(state.reopened && opts.live);
+  const d = asClosed(data, state, !!state.reopened?.useCurrent && !saved);
+  // Work handed in after closing adds no late penalty to what was graded before.
+  const own = state.own;
+  if (saved && own) d.subs = d.subs.map((s) => (s.submittedAt && s.submittedAt > own.closedAt ? { ...s, submittedAt: null } : s));
+  const gb = workedOut(d, students, period, opts, state);
+  const closed: BookClosed = {
+    state: state.reopened ? "reopened" : "closed", at: state.closedAt, until: state.reopened?.until ?? null, saved,
+    undated: own?.undated.assignments.map((a) => a.id) ?? [],
+  };
+  return { ...(saved ? withFinals(gb, state, !opts.releasedOnly) : gb), closed };
+}
+
+/** Puts the saved finals in place of the grades just worked out. A student with none saved has no grade. */
+function withFinals(gb: Omit<Gradebook, "closed">, state: CloseState, staff: boolean): Omit<Gradebook, "closed"> {
+  const rows = gb.rows.map((r): Row => {
+    const f = state.finals.get(r.student.id);
+    const percent = f?.percent ?? null;
+    return {
+      ...r,
+      grade: { percent, byCategory: f?.detail.byCategory ?? {}, counted: f?.detail.counted ?? 0, dropped: f?.detail.dropped ?? [] },
+      whole: percent === null ? null : wholePercent(percent),
+      letter: f?.letter ?? "",
+      gpa: f?.gpa ?? null,
+      ...(gb.standards ? { standards: f?.detail.standards ?? { summaries: {}, average: null } } : {}),
+      ...(staff && f ? { saved: { kind: f.kind, version: f.version, worked: r.whole, at: f.at } } : {}),
+    };
+  });
+  return {
+    ...gb, rows, classAverage: averageOf(rows),
+    checks: { ...gb.checks, below70: rows.filter((r) => r.whole !== null && r.whole < 70).length },
+    standards: gb.standards && {
+      ...gb.standards, checks: { ...gb.standards.checks, noEvidence: rows.filter((r) => r.grade.percent === null).length },
+    },
+  };
+}
+
+function averageOf(rows: Row[]): number | null {
+  const graded = rows.filter((r) => r.grade.percent !== null);
+  return graded.length ? graded.reduce((n, r) => n + (r.grade.percent as number), 0) / graded.length : null;
+}
+
+/** The grades worked out from the scores. */
+function workedOut(
+  data: BookData, students: Student[], period: Period | null, opts: BookOpts, closes: CloseState | null,
+): Omit<Gradebook, "closed"> {
+  const { categories, weighted, grading, setup } = data;
   const scale = setup.band.rows;
   const band = { id: setup.band.id, name: setup.band.name, from: setup.bandFrom };
-  const assignments = all.filter((a) => inPeriod(a, period) && (!opts.releasedOnly || (a.published && a.gradesReleased)));
-  const grades = new Map(gradeList.map((g) => [`${g.assignmentId}:${g.studentId}`, g]));
-  const subs = new Map(subList.map((s) => [`${s.assignmentId}:${s.studentId}`, s]));
+  const assignments = data.assignments.filter((a) => inPeriod(a, period) && (!opts.releasedOnly || (a.published && a.gradesReleased)));
+  const grades = new Map(data.grades.map((g) => [`${g.assignmentId}:${g.studentId}`, g]));
+  const subs = new Map(data.subs.map((s) => [`${s.assignmentId}:${s.studentId}`, s]));
 
   if (grading.mode === "standards") {
-    const standards = await listStandards(ctx, courseId);
-    return { ...standardsGradebook(assignments, grades, subs, students, period, categories, weighted, grading.settings, standards, scale), band };
+    return { ...standardsGradebook(assignments, grades, subs, students, period, categories, weighted, grading.settings, data.standards, scale), band };
   }
 
-  const lateRules = lateRulesFor(setup, assignments, categories);
+  const lateRules = lateRulesFor(setup, assignments, categories, closes);
   const rows: Row[] = students.map((student) => {
     const cells = cellsFor(student.id, assignments, grades, subs, lateRules);
     // The score that counts is after any late penalty; with no policy it is the score as given.
@@ -233,8 +395,7 @@ export async function buildGradebook(
     };
   });
 
-  const graded = rows.filter((r) => r.grade.percent !== null);
-  const classAverage = graded.length ? graded.reduce((n, r) => n + (r.grade.percent as number), 0) / graded.length : null;
+  const classAverage = averageOf(rows);
 
   const missing: { student: string; assignment: string }[] = [];
   let ungraded = 0;
@@ -271,7 +432,7 @@ function standardsGradebook(
   assignments: Assignment[], grades: Map<string, Grade>, subs: Map<string, Submission>, students: Student[],
   period: Period | null, categories: Category[], weighted: boolean, settings: StandardsSettings, standards: Standard[],
   scale: ScaleRow[],
-): Omit<Gradebook, "band"> {
+): Omit<Gradebook, "band" | "closed"> {
   const live = new Set(standards.map((s) => s.id));
   const aligned: Record<string, string[]> = {};
   for (const a of assignments) aligned[a.id] = alignedStandards(a).filter((id) => live.has(id));
@@ -315,8 +476,7 @@ function standardsGradebook(
     };
   });
 
-  const graded = rows.filter((r) => r.grade.percent !== null);
-  const classAverage = graded.length ? graded.reduce((n, r) => n + (r.grade.percent as number), 0) / graded.length : null;
+  const classAverage = averageOf(rows);
   const missing: { student: string; assignment: string }[] = [];
   for (const r of rows) for (const a of assignments) {
     const c = r.cells[a.id];

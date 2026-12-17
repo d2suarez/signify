@@ -2,6 +2,16 @@ import "server-only";
 import { ctx, studentsOf, type AssignmentAccess } from "./access";
 import { closeExpired, syncGrade } from "./quiz-store";
 import { passBack } from "./lti-passback";
+import { catchUpQuizzes } from "./quiz-catchup";
+import type { CourseAccess } from "./access";
+import type { Assignment } from "./assignments";
+
+/** A class open again in a closed grading period: quizzes handed in while it was closed get their grades now. */
+export async function catchUpClass(access: CourseAccess, assignments: Assignment[], students: Set<string>): Promise<void> {
+  for (const { assignment, studentId } of await catchUpQuizzes(ctx(access.me), access.course.id, assignments, students)) {
+    await passBack({ ...access, assignment }, studentId);
+  }
+}
 
 /**
  * Before a teacher's page shows a quiz: attempts left open past their time

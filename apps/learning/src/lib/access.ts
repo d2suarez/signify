@@ -9,7 +9,7 @@ import type { Viewer as UpdatesViewer } from "./updates";
 import { membersOf } from "./roster";
 import { getAssignment, type Assignment } from "./assignments";
 import { toStudents, type Student } from "./gradebook";
-import { courseFor, myCourses, type Course, type CourseRole } from "./courses";
+import { courseFor, courseInSchool, myCourses, type Course, type CourseRole } from "./courses";
 import { audiencesOf, type Viewer } from "./standards-library";
 import { getLesson, type Lesson } from "./lessons";
 import { isLockedOut } from "./lockdown";
@@ -76,6 +76,23 @@ export async function studentsOf(access: CourseAccess): Promise<{ ok: boolean; s
 /** Sets the school's grading periods: its admins. */
 export function isSchoolAdmin(me: Me): boolean {
   return isSchoolAdminRole(me.role);
+}
+
+/**
+ * A class's saved finals and their history (closing.ts): its own teachers,
+ * and the school's admins whether or not they teach it. Null for everyone
+ * else, students and parents included, and for clubs. The student list comes
+ * from Signify ID, which lets a school admin read any class of the school.
+ */
+export async function finalsAccess(courseId: string): Promise<(CourseAccess & { teacher: boolean; admin: boolean }) | null> {
+  const me = await readMe();
+  if (!me || !me.tenantId || me.lockdown) return null;
+  const admin = isSchoolAdmin(me);
+  const own = await academicAccess(courseId);
+  if (own?.course.role === "teacher") return { ...own, teacher: true, admin };
+  if (!admin) return null;
+  const course = await courseInSchool(me.tenantId, courseId);
+  return course && course.kind !== "club" ? { me, course: { ...course, role: "teacher" }, teacher: false, admin } : null;
 }
 
 /**

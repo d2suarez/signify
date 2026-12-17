@@ -13,7 +13,13 @@ type Cell = {
 };
 type A = { id: string; title: string; points: number; categoryId: string | null; dueOn: string | null; published: boolean; gradesReleased?: boolean; version?: number };
 type Show = "all" | "missing" | "toGrade";
-type R = { id: string; name: string; factsName: string; guessed?: boolean; cells: Record<string, Cell> };
+/** A closed period's saved final (closing.ts): what FACTS gets, whatever the scores say now. */
+export type SavedFinal = {
+  percent: number | null; whole: number | null; letter: string; gpa: number | null; dropped: string[];
+  /** A school admin set it; it changed after the last FACTS file was downloaded. */
+  bySchool: boolean; sinceExport: boolean;
+};
+type R = { id: string; name: string; factsName: string; guessed?: boolean; cells: Record<string, Cell>; final?: SavedFinal };
 type Cat = { id: string; name: string; weight: number; dropLowest?: number };
 
 const key = (r: string, a: string) => `${r}:${a}`;
@@ -29,7 +35,13 @@ export default function GradebookGrid(props: {
   assignments: A[]; rows: R[]; noDueDate: number; uncategorized: number; d: Dict;
   /** The school's scale for this course's band, and each assignment's late policy (null = a mark only). */
   scale: ScaleRow[]; bandName: string; lateRules: Record<string, Applied | null>;
+  /** The period is closed (its grades are the saved finals), or closed and open again for this class (worked out live). */
+  closed?: "closed" | "reopened" | null;
+  /** Assignments whose scores can't change: they count in a closed period. */
+  locked?: string[];
 }) {
+  const showSaved = props.closed === "closed";
+  const locked = useMemo(() => new Set(props.locked ?? []), [props.locked]);
   const { courseId, periodKey, periodLabel, weighted, categories, assignments, scale, lateRules, d } = props;
   const [rows, setRows] = useState(props.rows);
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -66,6 +78,10 @@ export default function GradebookGrid(props: {
     return out;
   }, [rows, assignments, lateRules]);
   const totals = useMemo(() => rows.map((r) => {
+    if (showSaved && r.final) {
+      const f = r.final;
+      return { id: r.id, percent: f.percent, whole: f.whole, letter: f.letter, gpa: f.gpa, dropped: new Set(f.dropped) };
+    }
     const g = new Map<string, CalcGrade>(Object.entries(r.cells).map(([id, c]) => {
       const p = penalties.get(key(r.id, id)) ?? null;
       return [id, { score: c.score === null ? null : finalScore(c.score, p), flag: c.flag }];
@@ -73,9 +89,11 @@ export default function GradebookGrid(props: {
     const res = computeGrade(assignments, g, { weighted, categories });
     const { letter, gpa } = gradeFor(res.percent, scale);
     return { id: r.id, percent: res.percent, whole: res.percent === null ? null : wholePercent(res.percent), letter, gpa, dropped: new Set(res.dropped) };
-  }), [rows, assignments, weighted, categories, penalties, scale]);
+  }), [rows, assignments, weighted, categories, penalties, scale, showSaved]);
   const penalized = [...penalties.values()].filter((p) => p && p.points > 0).length;
   const totalBy = new Map(totals.map((t) => [t.id, t]));
+  // The FACTS list and file: the saved finals once a period is closed, even while the class is open again.
+  const factsOf = (r: R) => (props.closed && r.final) || totalBy.get(r.id)!;
   const graded = totals.filter((t) => t.percent !== null);
   const average = graded.length ? graded.reduce((n, t) => n + (t.percent as number), 0) / graded.length : null;
 
@@ -183,7 +201,7 @@ export default function GradebookGrid(props: {
 
   const copy = async () => {
     const text = rows.map((r) => {
-      const t = totalBy.get(r.id)!;
+      const t = factsOf(r);
       return [r.factsName, t.whole ?? "", t.letter].join("\t");
     }).join("\n");
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* not allowed */ }
@@ -251,7 +269,7 @@ export default function GradebookGrid(props: {
                 const low = t.whole !== null && t.whole < 70;
                 return (
                   <tr key={r.id} className={low ? "gb-low" : undefined} hidden={!visible[ri]}>
-                    <th scope="row" className="gb-name">{r.name}<span className="gb-name-grade">{t.whole === null ? "—" : `${t.letter} · ${t.whole}%`}</span></th>
+                    <th scope="row" className="gb-name">{r.name}<span className="gb-name-grade">{t.whole === null ? "—" : `${t.letter} · ${t.whole}%`}{showSaved && r.final?.bySchool ? ` · ${d.clBySchool}` : ""}</span></th>
                     {assignments.map((a, ai) => {
                       const c = r.cells[a.id];
                       const k = key(r.id, a.id);
@@ -264,11 +282,11 @@ export default function GradebookGrid(props: {
                         c.flag === "missing" && c.score === null ? "is-missing" : "",
                         c.flag === "exempt" ? "is-exempt" : "",
                         (c.flag === "late" || c.late) ? "is-late" : "",
-                        dropped ? "is-dropped" : "",
+                        dropped ? "is-dropped" : "", locked.has(a.id) ? "is-locked" : "",
                         state[k] === "error" ? "is-error" : "", state[k] === "saving" ? "is-saving" : ""].join(" ");
                       return (
                         <td key={a.id} className={after !== null && p!.points > 0 ? "gb-has-after" : undefined}>
-                          <input className={cls} value={shown} data-r={ri} data-a={ai} inputMode="decimal" autoComplete="off"
+                          <input className={cls} value={shown} data-r={ri} data-a={ai} inputMode="decimal" autoComplete="off" readOnly={locked.has(a.id)}
                             aria-label={`${r.name}, ${a.title}${dropped ? `, ${d.droppedGrade}` : ""}${lateText ? `, ${lateText}` : ""}`} aria-invalid={state[k] === "error" || undefined}
                             title={state[k] === "error" ? d.badScore : [dropped ? d.droppedGrade : "", lateText, c.comment].filter(Boolean).join(" · ") || undefined}
                             onFocus={(e) => e.currentTarget.select()}
@@ -303,6 +321,7 @@ export default function GradebookGrid(props: {
         <div className="card">
           <p className="label">{d.factsTitle}</p>
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{d.factsHint}</p>
+          {props.closed === "reopened" && <p style={{ fontSize: 13, margin: "6px 0 0" }}>{d.clFactsSaved}</p>}
           {rows.some((r) => r.guessed) && (
             <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
               {d.factsGuessed.replace("{n}", String(rows.filter((r) => r.guessed).length))}
@@ -310,15 +329,16 @@ export default function GradebookGrid(props: {
           )}
           <ol className="facts">
             {rows.map((r) => {
-              const t = totalBy.get(r.id)!;
+              const t = factsOf(r);
               return (
-                <li key={r.id}>
+                <li key={r.id} style={{ flexWrap: "wrap" }}>
                   <label>
                     <input type="checkbox" checked={!!ticked[r.id]} onChange={(e) => tick(r.id, e.target.checked)} />
                     <span className={ticked[r.id] ? "facts-done" : undefined}>{r.factsName}</span>
                     {r.guessed && <span className="chip" title={d.factsGuessMarkLong} aria-label={d.factsGuessMarkLong} style={{ marginLeft: 6 }}>{d.factsGuessMark}</span>}
                   </label>
                   <b>{t.whole === null ? "—" : `${t.whole} · ${t.letter}${t.gpa === null ? "" : ` · ${d.gpaShort.replace("{n}", gpaText(t.gpa))}`}`}</b>
+                  {props.closed && r.final?.sinceExport && <span className="chip chip-late chip-wrap" title={d.clChangedSinceHint}>{d.clChangedSince}</span>}
                 </li>
               );
             })}

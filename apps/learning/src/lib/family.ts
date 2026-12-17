@@ -53,6 +53,8 @@ export type CourseWork = {
   items: WorkItem[];
   /** A standards course: each standard's level (released work only). */
   standards?: StandardsView | null;
+  /** The period is closed: the grade is the final the school saved. */
+  final?: boolean;
 };
 
 /**
@@ -101,9 +103,15 @@ export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, 
   const gradeBy = new Map(grades.filter((g) => g.studentId === studentId).map((g) => [g.assignmentId, g]));
 
   const row = gb.rows[0];
+  // A closed period lists undated work with the grade its saved final counted, not a later one.
+  const undated = new Set(gb.closed?.undated ?? []);
+  const asClosed = (id: string, g: Grade | undefined): Grade | undefined => {
+    const c = row?.cells[id];
+    return g && c && undated.has(id) ? { ...g, score: c.score, flag: c.flag } : g;
+  };
   const items = assignments.filter((a) => inPeriod(a, period)).map((a): WorkItem => {
     const s = subBy.get(a.id) || null;
-    const g = a.gradesReleased ? gradeBy.get(a.id) : undefined;
+    const g = a.gradesReleased ? asClosed(a.id, gradeBy.get(a.id)) : undefined;
     const p = g && g.score !== null ? row?.cells[a.id]?.penalty ?? null : null;
     return {
       id: a.id, title: a.title, courseId: course.id, courseName: course.name,
@@ -118,7 +126,7 @@ export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, 
   });
   return {
     course, whole: row?.whole ?? null, letter: row?.whole == null ? null : row.letter, gpa: row?.whole == null ? null : row.gpa,
-    items, standards: standardsView(gb, row),
+    items, standards: standardsView(gb, row), final: !!gb.closed,
   };
 }
 

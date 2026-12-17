@@ -5,6 +5,8 @@ import {
   type Applied, type CoursePolicy, type LatePolicies, type WorkKind,
 } from "./late-policy";
 import { normalizeSchoolWidgets, type SchoolWidgets } from "./widgets";
+import { normalizeClosing, type ClosingSettings } from "./closing-rules";
+import { todayIn } from "./planner";
 
 /**
  * A school's grade scales and late policies (school admins change them), and
@@ -19,14 +21,14 @@ import { normalizeSchoolWidgets, type SchoolWidgets } from "./widgets";
 
 type Ctx = { tenantId: string; userId: string };
 const UUID = /^[0-9a-f-]{36}$/i;
-export type SettingKey = "scales" | "late" | "widgets";
+export type SettingKey = "scales" | "late" | "widgets" | "closing";
 /** Where the school's grading periods, scales and late policies live. Teachers' and students' courses use "America/New_York" for now. */
 export const SCHOOL_TZ = "America/New_York";
 
 export type Setting<T> = { value: T; version: number; updatedBy: string | null; updatedAt: string | null };
 export type SettingVersion<T> = { id: string; version: number; value: T; changedBy: string; changedAt: string };
 
-const read = { scales: readScales, late: readPolicies, widgets: normalizeSchoolWidgets } as const;
+const read = { scales: readScales, late: readPolicies, widgets: normalizeSchoolWidgets, closing: normalizeClosing } as const;
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v == null ? null : String(v));
 
 async function getSetting<K extends SettingKey>(tenantId: string, key: K, q?: Queryable): Promise<Setting<ReturnType<typeof read[K]>>> {
@@ -44,6 +46,8 @@ export const schoolScales = (tenantId: string, q?: Queryable) => getSetting(tena
 export const schoolLate = (tenantId: string, q?: Queryable) => getSetting(tenantId, "late", q);
 /** The school's Desk tools policy and defaults (src/lib/widgets.ts). */
 export const schoolWidgets = (tenantId: string, q?: Queryable) => getSetting(tenantId, "widgets", q);
+/** The grace window after a grading period, and whether periods close by themselves (closing-rules.ts). */
+export const schoolClosing = (tenantId: string, q?: Queryable) => getSetting(tenantId, "closing", q);
 
 export type SaveResult<T> = { ok: true; setting: Setting<T> } | { ok: false; reason: "stale"; current: Setting<T> } | { ok: false; reason: "bad"; problem: ScaleProblem; band?: number };
 
@@ -83,6 +87,11 @@ export async function saveWidgets(ctx: Ctx, input: unknown, baseVersion: unknown
   return saveSetting(ctx, "widgets", normalizeSchoolWidgets(input), baseVersion);
 }
 
+/** `changedOn` is always the school's today: a change never closes a period whose window has already passed. */
+export async function saveClosing(ctx: Ctx, input: unknown, baseVersion: unknown, today = todayIn(SCHOOL_TZ)): Promise<SaveResult<ClosingSettings>> {
+  return saveSetting(ctx, "closing", { ...normalizeClosing(input), changedOn: today }, baseVersion);
+}
+
 /** Earlier versions, newest first (the current one is not in this list). */
 export async function settingHistory<K extends SettingKey>(tenantId: string, key: K, limit = 30): Promise<SettingVersion<ReturnType<typeof read[K]>>[]> {
   const db = await getDb();
@@ -102,6 +111,7 @@ export async function restoreSetting(ctx: Ctx, key: SettingKey, versionId: strin
   if (!r) return false;
   const res = key === "scales" ? await saveScales(ctx, read.scales(r.value), baseVersion)
     : key === "widgets" ? await saveWidgets(ctx, read.widgets(r.value), baseVersion)
+    : key === "closing" ? await saveClosing(ctx, read.closing(r.value), baseVersion)
     : await saveLate(ctx, read.late(r.value), baseVersion);
   return res.ok;
 }

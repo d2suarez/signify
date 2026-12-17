@@ -17,6 +17,7 @@ import { schoolWeekPlans } from "@/lib/school-plans";
 import { schoolWeek } from "@/lib/planner";
 import { liveProgress } from "@/lib/live-ticket";
 import { adminGlance } from "@/lib/admin-glance";
+import { teacherNotices, waitingRequests } from "@/lib/closing";
 import { dict, type Dict, type Lang } from "@/lib/i18n";
 import { teacherTasks, studentTasks, type StudentTask, type TeacherTasks } from "@/lib/tasks";
 import { studentWork, weekSummary, type CourseWork } from "@/lib/family";
@@ -72,7 +73,10 @@ export default async function Home() {
   const tomorrow = nextSchoolDay(addDays(today, 1));
   const ownClasses = classes.filter((k) => k.role === "student");
   const teachIds = teaching.map((c) => c.id);
-  const [updates, setup, toAnswer, tTasks, people, now_, notTaken, unplanned] = await Promise.all([
+  const [notices, asking, updates, setup, toAnswer, tTasks, people, now_, notTaken, unplanned] = await Promise.all([
+    // Closed grading periods (closing.ts): what the school did with this teacher's finals, and what teachers ask an admin.
+    teacherNotices(me.tenantId, me.id, teachIds),
+    isSchoolAdmin(me) ? waitingRequests(me.tenantId) : Promise.resolve([]),
     viewer ? feed(viewer, {}, 20) : Promise.resolve([] as Post[]),
     viewer ? composerSetup(viewer, courses, d.updWholeSchool) : Promise.resolve(null),
     teaching.length > 0 || isSchoolAdmin(me) ? requestsToAnswer({ ...ctx(me), admin: isSchoolAdmin(me) }) : Promise.resolve([]),
@@ -153,6 +157,12 @@ export default async function Home() {
               <span className="todo-card-n">{glance.plans.done}<span className="ag-of">/{glance.plans.of}</span></span>
               <span className="grow"><span className="todo-card-title">{d.agPlans}</span><span className="todo-card-sub">{d.agPlansSub}</span></span>
             </Link>
+            {asking.length > 0 && (
+              <Link className="todo-card is-grade" href="/school/periods#requests">
+                <span className="todo-card-n">{asking.length}</span>
+                <span className="grow"><span className="todo-card-title">{d.clHomeAsk}</span><span className="todo-card-sub">{asking[0].courseName} · {asking[0].periodName}</span></span>
+              </Link>
+            )}
           </nav>
         )}
         {!ok && (
@@ -177,6 +187,16 @@ export default async function Home() {
           {mode === "teacher" && teaching.length > 0 && (
             <aside className="home-todo stack" aria-labelledby="todo-title">
               <h2 id="todo-title" className="label">{d.todoTitle}</h2>
+              {notices.map((n) => (
+                <Link key={`${n.kind}${n.courseId}${n.periodId}`} className="todo-card is-feedback"
+                  href={n.kind === "changed" ? `/courses/${n.courseId}/finals?period=${n.periodId}` : `/courses/${n.courseId}/gradebook?period=${n.periodId}`}>
+                  <span className="todo-card-icon" aria-hidden="true"><span className="shape s-square" /></span>
+                  <span className="grow">
+                    <b className="todo-card-title">{n.kind === "changed" ? (n.count === 1 ? d.clNoticeOne : fill(d.clNoticeMany, { n: n.count })) : n.kind === "approved" ? d.clNoticeYes : d.clNoticeNo}</b>
+                    <span className="todo-card-sub">{n.courseName} · {n.periodName}{n.kind === "refused" && n.answer ? `: ${n.answer}` : ""}</span>
+                  </span>
+                </Link>
+              ))}
               <TeacherCards tasks={tTasks} notTaken={notTaken.length} unplanned={unplanned.length} schoolDay={isSchoolDay(today)} now={now} d={d}
                 planDay={addDays(today, 1) === tomorrow ? d.homeTomorrow : new Intl.DateTimeFormat(L === "es" ? "es" : "en-US", { timeZone: "UTC", weekday: "long" }).format(new Date(`${tomorrow}T12:00:00Z`))} />
               {/* The rest of To do: today's lessons, drafts, work due (and their own work, for a teacher who is also a student). */}

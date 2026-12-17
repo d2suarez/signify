@@ -7,6 +7,7 @@ import { standardsInCourse } from "./standards";
 import { DEFAULT_SETTINGS, normalizeQuiz, quizPoints, type Quiz } from "./quiz";
 import { handedFiles, snapshotHandIn, studentOwner, type WorkFile } from "./hand-in-files";
 import { docFileIds, docIsEmpty, docText, filterDoc, normalizeDoc, type PostDoc } from "./post-doc";
+import { assignmentLock, lockedBy, PeriodClosedError, writeLock } from "./period-lock";
 
 /**
  * Assignments and the work students hand in for them.
@@ -142,8 +143,8 @@ function cleanKind(v: unknown): AssignmentKind {
   return v === "offline" ? "offline" : v === "quiz" ? "quiz" : "online";
 }
 
-export async function listAssignments(ctx: Ctx, courseId: string, opts: { publishedOnly?: boolean } = {}): Promise<Assignment[]> {
-  const db = await getDb();
+export async function listAssignments(ctx: Ctx, courseId: string, opts: { publishedOnly?: boolean } = {}, q?: Queryable): Promise<Assignment[]> {
+  const db = q ?? await getDb();
   const rows = await db.query(
     `SELECT * FROM assignments
       WHERE tenant_id = $1 AND course_id = $2 AND archived = false ${opts.publishedOnly ? "AND published" : ""}
@@ -238,7 +239,9 @@ export type AssignmentSave =
   | { ok: false; reason: "conflict"; assignment: Assignment }
   | { ok: false; reason: "missing" }
   /** A changed sections-and-parts rubric with a section of fewer than 2 parts. */
-  | { ok: false; reason: "short-sections" };
+  | { ok: false; reason: "short-sections" }
+  /** The change would alter grades in a closed grading period (its name): nothing is saved. */
+  | { ok: false; reason: "closed"; period: string };
 
 const SNAPSHOT_KEYS = ["title", "instructions", "kind", "points", "dueOn", "dueAt", "unitId", "categoryId", "published", "gradesReleased", "groupSetId", "groupHandIn", "groupSubmitter", "handIn"] as const;
 
@@ -246,6 +249,7 @@ export async function saveAssignment(ctx: Ctx, id: string, input: AssignmentInpu
   if (!UUID.test(id)) return { ok: false, reason: "missing" };
   const db = await getDb();
   return db.tx(async (t) => {
+    await writeLock(t, ctx.tenantId);
     const rows = await t.query(
       "SELECT * FROM assignments WHERE tenant_id = $1 AND id = $2 AND archived = false FOR UPDATE",
       [ctx.tenantId, id],
@@ -253,6 +257,8 @@ export async function saveAssignment(ctx: Ctx, id: string, input: AssignmentInpu
     if (!rows[0]) return { ok: false, reason: "missing" } as const;
     const cur = toAssignment(rows[0]);
     if (Number(input.baseVersion) !== cur.version) return { ok: false, reason: "conflict", assignment: cur } as const;
+    // Work that counts in a closed grading period: its words, folder, and what students see may change, nothing that grades by.
+    const locked = await lockedBy(ctx.tenantId, cur, t);
 
     const due = input.dueOn === undefined && input.dueAt === undefined
       ? { dueOn: cur.dueOn, dueAt: cur.dueAt }
@@ -304,8 +310,10 @@ export async function saveAssignment(ctx: Ctx, id: string, input: AssignmentInpu
     // With a rubric, the points are what it can give at most.
     if (next.rubric) next.points = Math.min(LIMITS.maxPoints, rubricMax(next.rubric));
     // Alignment: only this course's own standards (not archived) are kept.
-    if (input.standards !== undefined || input.rubric !== undefined || input.quiz !== undefined) {
-      const wanted = input.standards === undefined ? cur.standards ?? [] : cleanIdList(input.standards) ?? [];
+    const wanted = input.standards === undefined ? cur.standards ?? [] : cleanIdList(input.standards) ?? [];
+    // Locked and sent back as it was: left alone, so a standard archived since can't make Publish look like a change.
+    const asItWas = !!locked && [[wanted, cur.standards ?? []], [next.rubric, cur.rubric], [next.quiz, cur.quiz]].every(([a, b]) => JSON.stringify(a) === JSON.stringify(b));
+    if (!asItWas && (input.standards !== undefined || input.rubric !== undefined || input.quiz !== undefined)) {
       const rows = next.rubric?.criteria.map((c) => c.standardId).filter((x): x is string => !!x) ?? [];
       const items = next.quiz?.items.map((i) => i.standardId).filter((x): x is string => !!x) ?? [];
       const ok = await standardsInCourse(ctx, cur.courseId, [...wanted, ...rows, ...items], t);
@@ -324,6 +332,10 @@ export async function saveAssignment(ctx: Ctx, id: string, input: AssignmentInpu
     const docChanged = JSON.stringify(next.instructionsDoc) !== JSON.stringify(cur.instructionsDoc);
     const changed = rubricChanged || standardsChanged || quizChanged || docChanged || SNAPSHOT_KEYS.some((k) => next[k] !== cur[k]);
     if (!changed) return { ok: true, assignment: cur, changed: false } as const;
+    const gradesBy = rubricChanged || standardsChanged || quizChanged || (["points", "categoryId", "kind", "dueOn", "dueAt"] as const).some((k) => next[k] !== cur[k]);
+    // Moving work into a closed period would change it too.
+    const period = gradesBy ? locked ?? (next.dueOn !== cur.dueOn ? await lockedBy(ctx.tenantId, next, t) : null) : null;
+    if (period) return { ok: false, reason: "closed", period } as const;
 
     const snapshot = { ...Object.fromEntries(SNAPSHOT_KEYS.map((k) => [k, cur[k]])), rubric: cur.rubric, standards: cur.standards, quiz: cur.quiz, instructionsDoc: cur.instructionsDoc };
     await t.query(
@@ -371,16 +383,21 @@ export async function cleanInstructionsDoc(ctx: Ctx, input: unknown, q: Queryabl
 
 /**
  * Archiving hides an assignment everywhere, grades included, but deletes
- * nothing: the grades and work stay in the database.
+ * nothing: the grades and work stay in the database. Throws
+ * PeriodClosedError for work that counts in a closed grading period.
  */
 export async function archiveAssignment(ctx: Ctx, id: string): Promise<boolean> {
   if (!UUID.test(id)) return false;
   const db = await getDb();
-  const rows = await db.query(
-    "UPDATE assignments SET archived = true, updated_by = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2 RETURNING id",
-    [ctx.tenantId, id, ctx.userId],
-  );
-  return rows.length > 0;
+  return db.tx(async (t) => {
+    const locked = await assignmentLock(t, ctx.tenantId, id);
+    if (locked) throw new PeriodClosedError(locked);
+    const rows = await t.query(
+      "UPDATE assignments SET archived = true, updated_by = $3, updated_at = now() WHERE tenant_id = $1 AND id = $2 RETURNING id",
+      [ctx.tenantId, id, ctx.userId],
+    );
+    return rows.length > 0;
+  });
 }
 
 export async function versionCount(ctx: Ctx, id: string): Promise<number> {
@@ -488,8 +505,8 @@ export async function listSubmissions(ctx: Ctx, assignmentId: string): Promise<S
 }
 
 /** Every submission in a course, for the gradebook's late marks. */
-export async function courseSubmissions(ctx: Ctx, courseId: string, studentId?: string): Promise<Submission[]> {
-  const db = await getDb();
+export async function courseSubmissions(ctx: Ctx, courseId: string, studentId?: string, q?: Queryable): Promise<Submission[]> {
+  const db = q ?? await getDb();
   // The body is left out: the gradebook needs only when work was handed in.
   const rows = await db.query(
     `SELECT s.assignment_id, s.student_id, '' AS body, s.version, s.submitted_at, s.updated_at

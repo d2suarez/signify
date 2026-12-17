@@ -6,6 +6,7 @@ import { assignmentAccess, ctx, lang, studentsOf } from "@/lib/access";
 import { isLate, listSubmissions } from "@/lib/assignments";
 import { gradesFor, partNotesFor } from "@/lib/grades";
 import { assignmentPenalties } from "@/lib/gradebook";
+import { lockedBy } from "@/lib/period-lock";
 import { dict } from "@/lib/i18n";
 import { courseGrading, listStandards } from "@/lib/standards";
 import { alignedStandards, levelLabel, levelWords, topLevel } from "@/lib/standards-math";
@@ -58,7 +59,7 @@ export default async function GradePage({ params, searchParams }: {
       labels: Array.from({ length: top }, (_, i) => levelLabel(grading.settings, top - i, levelWords(d))),
     };
   }
-  const late = await assignmentPenalties(c, a, grades);
+  const [late, closed] = await Promise.all([assignmentPenalties(c, a, grades), lockedBy(me.tenantId, a)]);
   const subBy = new Map(subs.map((s) => [s.studentId, s]));
   const gradeBy = new Map(grades.map((g) => [g.studentId, g]));
   // Story 01 A7: each student's files (what they handed in, else their list so far).
@@ -102,8 +103,11 @@ export default async function GradePage({ params, searchParams }: {
         <GradingMaterials assignmentId={a.id} courseId={course.id} initial={materials} editable={false} canUpload={false} d={d} />
         {!ok && <div className="notice notice-bad" role="alert">{d.rosterFailed}</div>}
         {ok && desk.length === 0 && <p className="empty">{d.noStudents}</p>}
+        {closed && (
+          <p className="notice" style={{ margin: 0 }}>{d.clGradeLocked.replace("{period}", closed)}</p>
+        )}
         {ok && desk.length > 0 && (
-          <GradeDesk assignment={{ id: a.id, points: a.points, kind: a.kind, gradesReleased: a.gradesReleased, rubric: a.rubric }}
+          <GradeDesk closed={!!closed} assignment={{ id: a.id, points: a.points, kind: a.kind, gradesReleased: a.gradesReleased, rubric: a.rubric }}
             students={desk} startWith={student} schoology={placed.length > 0} standards={standards} lateRule={late.rule}
             concerns={concerns} suggestions={suggestions} d={d} />
         )}

@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
 import { academicAccess as courseAccess, ctx, lang } from "@/lib/access";
-import { addCategory, deleteCategory, isWeighted, listCategories, setWeighted, updateCategory, MAX_DROP } from "@/lib/grades";
+import { PeriodClosedError } from "@/lib/period-lock";
+import { addCategory,deleteCategory, isWeighted, listCategories, setWeighted, updateCategory, MAX_DROP } from "@/lib/grades";
 import { courseGrading, saveStandardsSettings, setGradingMode } from "@/lib/standards";
 import { levelLabel, levelWords } from "@/lib/standards-math";
 import { letterFor } from "@/lib/grade-math";
@@ -51,7 +52,14 @@ async function act(formData: FormData) {
   if (op === "sbg-follow-school") await saveStandardsSettings(c, courseId, null);
   if (op === "add") await addCategory(c, courseId, formData.get("name"), formData.get("weight"), formData.get("drop"));
   if (op === "update") await updateCategory(c, courseId, String(formData.get("categoryId")), formData.get("name"), formData.get("weight"), formData.get("drop"));
-  if (op === "delete") await deleteCategory(c, courseId, String(formData.get("categoryId")));
+  if (op === "delete") {
+    let closed = "";
+    try { await deleteCategory(c, courseId, String(formData.get("categoryId"))); } catch (e) {
+      if (!(e instanceof PeriodClosedError)) throw e;
+      closed = e.period;
+    }
+    if (closed) redirect(`/courses/${courseId}/settings?closed=${encodeURIComponent(closed)}#cats`);
+  }
   if (op === "late") {
     const own = formData.get("lateMode") === "own";
     const r = await setCoursePolicy(c, courseId, own
@@ -63,11 +71,11 @@ async function act(formData: FormData) {
 }
 
 export default async function SettingsPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ late?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ late?: string; closed?: string }>;
 }) {
   await requireMe();
   const { id } = await params;
-  const { late: lateError } = await searchParams;
+  const { late: lateError, closed: catClosed } = await searchParams;
   const d = dict(await lang());
   const access = await courseAccess(id);
   if (!access || access.course.role !== "teacher") notFound();
@@ -172,6 +180,7 @@ export default async function SettingsPage({ params, searchParams }: {
 
         {!sbg && <section className="card" aria-labelledby="cats">
           <p className="label" id="cats">{d.categories}</p>
+          {catClosed && <p className="notice notice-bad" role="alert">{d.clCatLocked.replace("{period}", catClosed.slice(0, 60))}</p>}
           <ul className="list" style={{ marginTop: 8 }}>
             {categories.map((c) => (
               <li key={c.id}>

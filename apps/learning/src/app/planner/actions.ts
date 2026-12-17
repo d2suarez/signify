@@ -73,7 +73,7 @@ export async function planAction(formData: FormData): Promise<{ error?: string }
           const a = await getAssignment(c, ref);
           if (!a || a.courseId !== course) return { error: "missing" };
           const r = await saveAssignment(c, a.id, { baseVersion: a.version, standards: [...(a.standards ?? []), sid] });
-          if (!r.ok) return { error: "missing" };
+          if (!r.ok) return { error: r.reason === "closed" ? "closed" : "missing" };
         } else await addDayStandard(c, course, day, sid);
         break;
       }

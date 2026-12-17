@@ -84,7 +84,8 @@ export default function ImportCourse({ courseId, courseName, maxBytes, d }: {
             <ul className="muted" style={{ fontSize: 13, overflowWrap: "anywhere" }}>{stage.result.media.failed.map((f) => <li key={f}>{f}</li>)}</ul>
           </details>
         )}
-        {stage.result.posted > 0 && <p style={{ margin: 0 }}>{d.importPosted.replace("{n}", String(stage.result.posted))}</p>}
+        {stage.result.datesLeftOut > 0 && <p className="notice" style={{ margin: 0 }}>{d.clImportDates.replace("{n}", String(stage.result.datesLeftOut))}</p>}
+        {stage.result.posted > 0 &&<p style={{ margin: 0 }}>{d.importPosted.replace("{n}", String(stage.result.posted))}</p>}
         <p className="muted" style={{ margin: 0 }}>{view === "hidden" ? d.importDraftNote : d.importShownNote}</p>
         <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.importOrganizeNote}</p>
         <Link className="btn btn-primary" style={{ alignSelf: "flex-start" }} href={`/courses/${courseId}`}>{d.importSeeCourse}</Link>

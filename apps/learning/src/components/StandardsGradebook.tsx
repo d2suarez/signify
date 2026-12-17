@@ -6,14 +6,20 @@ import type { Dict } from "@/lib/i18n";
 import { letterFor } from "@/lib/grade-math";
 import { gpaText, type ScaleRow } from "@/lib/grade-scale";
 import type { ConversionRow } from "@/lib/standards-math";
+import type { SavedFinal } from "./GradebookGrid";
 
 type Std = { id: string; code: string; description: string };
 type R = {
   id: string; name: string; factsName: string; guessed?: boolean;
   summaries: Record<string, { level: number | null; scores: number }>;
   average: number | null; whole: number | null; letter: string; gpa: number | null;
+  /** A closed period's saved final: what the FACTS list and file hold. */
+  final?: SavedFinal;
 };
 type A = { id: string; title: string; aligned: number; published: boolean };
+
+const factsText = (t: { whole: number | null; letter: string; gpa: number | null }, d: Dict) =>
+  (t.whole === null ? "—" : `${t.whole} · ${t.letter}${t.gpa === null ? "" : ` · ${d.gpaShort.replace("{n}", gpaText(t.gpa))}`}`);
 
 /**
  * A standards course's gradebook: students down, standards across, each cell
@@ -25,6 +31,8 @@ export default function StandardsGradebook(props: {
   courseId: string; periodKey: string; summaryText: string; labels: string[];
   standards: Std[]; rows: R[]; assignments: A[]; conversion: ConversionRow[]; scale: ScaleRow[]; bandName: string;
   checks: { missing: string[]; noLevels: number; unaligned: number; noEvidence: number; below70: number; noDueDate: number };
+  /** Closed, and open again for this class: the table is worked out live, the FACTS list is still the saved finals. */
+  reopened?: boolean;
   d: Dict;
 }) {
   const { courseId, periodKey, labels, standards, rows, assignments, conversion, scale, checks, d } = props;
@@ -42,7 +50,7 @@ export default function StandardsGradebook(props: {
     try { localStorage.setItem(tickKey, JSON.stringify(next)); } catch { /* private window */ }
   };
   const copy = async () => {
-    const text = rows.map((r) => [r.factsName, r.whole ?? "", r.letter].join("\t")).join("\n");
+    const text = rows.map((r) => { const t = r.final ?? r; return [r.factsName, t.whole ?? "", t.letter].join("\t"); }).join("\n");
     try { await navigator.clipboard.writeText(text); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* not allowed */ }
   };
   const label = (level: number) => labels[top - Math.min(top, Math.max(1, Math.floor(level + 0.5 + 1e-9)))] ?? "";
@@ -73,7 +81,7 @@ export default function StandardsGradebook(props: {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.id} className={r.whole !== null && r.whole < 70 ? "gb-low" : undefined}>
-                      <th scope="row" className="gb-name">{r.name}</th>
+                      <th scope="row" className="gb-name">{r.name}{!props.reopened && r.final?.bySchool && <span className="gb-name-grade">{d.clBySchool}</span>}</th>
                       {standards.map((s) => {
                         const c = r.summaries[s.id];
                         return (
@@ -113,6 +121,7 @@ export default function StandardsGradebook(props: {
         <div className="card">
           <p className="label">{d.factsTitle}</p>
           <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{d.factsHint}</p>
+          {props.reopened && <p style={{ fontSize: 13, margin: "6px 0 0" }}>{d.clFactsSaved}</p>}
           {rows.some((r) => r.guessed) && (
             <p className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
               {d.factsGuessed.replace("{n}", String(rows.filter((r) => r.guessed).length))}
@@ -120,13 +129,14 @@ export default function StandardsGradebook(props: {
           )}
           <ol className="facts">
             {rows.map((r) => (
-              <li key={r.id}>
+              <li key={r.id} style={{ flexWrap: "wrap" }}>
                 <label>
                   <input type="checkbox" checked={!!ticked[r.id]} onChange={(e) => tick(r.id, e.target.checked)} />
                   <span className={ticked[r.id] ? "facts-done" : undefined}>{r.factsName}</span>
                     {r.guessed && <span className="chip" title={d.factsGuessMarkLong} aria-label={d.factsGuessMarkLong} style={{ marginLeft: 6 }}>{d.factsGuessMark}</span>}
                 </label>
-                <b>{r.whole === null ? "—" : `${r.whole} · ${r.letter}${r.gpa === null ? "" : ` · ${d.gpaShort.replace("{n}", gpaText(r.gpa))}`}`}</b>
+                <b>{factsText(r.final ?? r, d)}</b>
+                {r.final?.sinceExport && <span className="chip chip-late chip-wrap" title={d.clChangedSinceHint}>{d.clChangedSince}</span>}
               </li>
             ))}
           </ol>
