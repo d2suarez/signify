@@ -7,6 +7,7 @@ import { flushSync } from "react-dom";
 import { DeskStore, overrideOf, readScore, toGrade, type After, type DeskForm, type SaveAnswer, type SaveError, type SaveJob } from "@/lib/desk-store";
 import { deskKey, levelKeys } from "@/lib/desk-keys";
 import DeskKeys from "./DeskKeys";
+import CommentBank from "./CommentBank";
 import type { Flag } from "@/lib/grades";
 import WritingReplay from "./WritingReplay";
 import RubricView from "./RubricView";
@@ -70,7 +71,7 @@ const errorOf = (out: Record<string, unknown>): SaveError =>
 export default function GradeDesk({ assignment, students: initial, startWith, schoology = false, standards, lateRule = null, concerns: initialConcerns = [], suggestions: initialSuggestions = [], closed = false, d }: {
   /** The work counts in a closed grading period: its grades can be read, not changed. */
   closed?: boolean;
-  assignment: { id: string; points: number; kind: "online" | "offline" | "quiz"; gradesReleased: boolean; rubric: Rubric | null };
+  assignment: { id: string; courseId: string; points: number; kind: "online" | "offline" | "quiz"; gradesReleased: boolean; rubric: Rubric | null };
   students: DeskStudent[]; startWith?: string; schoology?: boolean; standards?: DeskStandards;
   /** The late policy for this assignment (null = late is a mark only). */
   lateRule?: Applied | null;
@@ -108,6 +109,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   const [after, setAfterState] = useState<After>("todo");
   const [keysOn, setKeysState] = useState(true);
   const [showKeys, setShowKeys] = useState(false);
+  const [bankOpen, setBankOpen] = useState(false);
   const keysRef = useRef(true);
   const setAfter = (v: After) => { desk.after = v; setAfterState(v); remember("sl:desk-after", v); };
   const setKeysOn = (on: boolean) => { keysRef.current = on; setKeysState(on); remember("sl:desk-keys", on ? "on" : "off"); };
@@ -160,6 +162,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   // With a rubric and the number keys on, the keys start on its first row instead.
   useLayoutEffect(() => {
     setOther("");
+    setBankOpen(false);
     setHistory(null);
     setShowWriting(false);
     setZoom(null);
@@ -281,6 +284,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
       case "help": setShowKeys(true); break;
       case "score": flushSync(() => setTab("grade")); toScore(); break;
       case "comment": flushSync(() => setTab("feedback")); commentRef.current?.focus(); break;
+      case "bank": if (!closed) { setTab("feedback"); setBankOpen(true); } break;
       case "rubric": {
         flushSync(() => setTab("grade"));
         const rows = rubricRows();
@@ -595,6 +599,16 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
           </div>
           {parts && <p className="muted" style={{ fontSize: 12, margin: "2px 0 4px" }}>{d.prFeedbackHint}</p>}
           <textarea id="g-comment" ref={commentRef} className="field" rows={review ? 12 : 5} maxLength={5000} value={comment} readOnly={closed} onChange={(e) => setComment(e.target.value)} />
+          {!closed && (
+            <CommentBank courseId={assignment.courseId} open={bankOpen} onOpen={setBankOpen} text={comment} d={d}
+              onUse={(body) => {
+                const now = desk.get().form.comment.trimEnd(), next = now ? `${now}\n${body}` : body;
+                if (next.length > 5000) return false;
+                setComment(next);
+                return true;
+              }}
+              onDone={() => commentRef.current?.focus()} />
+          )}
         </div>
         {s.group && (
           <label className="check" style={{ marginTop: 10, whiteSpace: "normal" }}>

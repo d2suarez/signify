@@ -107,7 +107,7 @@ export default async function GradePage({ params, searchParams }: {
           <p className="notice" style={{ margin: 0 }}>{d.clGradeLocked.replace("{period}", closed)}</p>
         )}
         {ok && desk.length > 0 && (
-          <GradeDesk closed={!!closed} assignment={{ id: a.id, points: a.points, kind: a.kind, gradesReleased: a.gradesReleased, rubric: a.rubric }}
+          <GradeDesk closed={!!closed} assignment={{ id: a.id, courseId: course.id, points: a.points, kind: a.kind, gradesReleased: a.gradesReleased, rubric: a.rubric }}
             students={desk} startWith={student} schoology={placed.length > 0} standards={standards} lateRule={late.rule}
             concerns={concerns} suggestions={suggestions} d={d} />
         )}
