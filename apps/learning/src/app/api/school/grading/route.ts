@@ -1,20 +1,20 @@
 import { NextResponse } from "next/server";
 import { readMe } from "@/lib/auth";
-import { ctx, isSchoolAdmin } from "@/lib/access";
+import { ctx, isPolicyManager } from "@/lib/access";
 import { restoreSetting, saveLate, saveScales } from "@/lib/school-grading";
 import { actorOf, audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
 /**
- * The school's grade scales or late policies (school admins only).
+ * The school's grade scales or late policies (school admins, and people with "Manage grading policy").
  * Body: { key: "scales" | "late", baseVersion, value } or { key, baseVersion, restore: versionId }.
  * A save that didn't start from the current version is refused (409) with the current one.
  */
 export async function PUT(req: Request) {
   const me = await readMe();
   if (!me) return NextResponse.json({ error: "Sign in first." }, { status: 401 });
-  if (!isSchoolAdmin(me)) return NextResponse.json({ error: "Only school admins can change these." }, { status: 403 });
+  if (!isPolicyManager(me)) return NextResponse.json({ error: "Only people who manage the school's grading policy can change these." }, { status: 403 });
   let body: Record<string, unknown>;
   try {
     const text = await req.text();

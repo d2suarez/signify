@@ -43,9 +43,18 @@ process.env.LEARNING_LOCKDOWN_SECRET ||= process.env.SIGNIFY_COOKIE_SECRET
   ? crypto.createHmac('sha256', process.env.SIGNIFY_COOKIE_SECRET).update('learning-lockdown-pass').digest('hex')
   : crypto.randomBytes(32).toString('hex');
 
-// Signify Learning declares no permissions yet: who teaches a course and who
-// learns in it come from class membership in Signify ID, not from roles.
-const PERMISSIONS = [];
+// Who teaches a course and who learns in it come from class membership in
+// Signify ID, not from roles. This one is for somebody who sets the school's
+// grading policy without being a school admin (src/lib/roles.ts). It is not
+// marked `admin`: that would let only a Signify super admin ever give it, and
+// make the person's account one their own school can't manage.
+const PERMISSIONS = [
+  {
+    key: 'learning:manage_grading_policy',
+    label: 'Manage grading policy',
+    description: 'Signify Learning: set the school\'s grading policy, such as its letter scales and late-work rules. Needs whole-school reach. Does not close grading periods, change finals or open any other school setting.',
+  },
+];
 
 // ---------- local development ----------
 // Signing in needs the identity service, a Google client and https. This is
@@ -53,7 +62,11 @@ const PERMISSIONS = [];
 // hosted environment.
 const DEV_PEOPLE = {
   teacher: { id: 'dev-teacher-0000', email: 'dev.teacher@example.school', name: 'Dev Teacher', role: 'teacher', roleLabel: 'Teacher' },
-  admin: { id: 'dev-admin-0000', email: 'dev.admin@example.school', name: 'Dev Admin', role: 'admin', roleLabel: 'Admin' },
+  admin: { id: 'dev-admin-0000', email: 'dev.admin@example.school', name: 'Dev Admin', role: 'admin', roleLabel: 'Admin',
+    perms: { 'core:manage_roles': 'tenant', 'core:manage_places': 'tenant' } },
+  // Not an admin, but the school lets them manage its grading policy.
+  registrar: { id: 'dev-registrar-0000', email: 'dev.registrar@example.school', name: 'Dev Registrar', role: 'registrar', roleLabel: 'Registrar',
+    perms: { 'core:view_directory': 'tenant', 'learning:manage_grading_policy': 'tenant' } },
   student: { id: 'dev-student-0000', email: 'dev.student@example.school', name: 'Dev Student', role: 'student', roleLabel: 'Student' },
   guardian: { id: 'dev-guardian-0000', email: 'dev.parent@example.com', name: 'Dev Parent', role: 'guardian', roleLabel: 'Parent or guardian' },
 };
@@ -61,13 +74,13 @@ const DEV_DEFAULT = process.env.LEARNING_DEV_USER || '';
 if (DEV_DEFAULT && PRODUCTION) {
   throw new Error('LEARNING_DEV_USER is set in a hosted environment. Refusing to start.');
 }
-if (DEV_DEFAULT) console.warn(`\n  ⚠  LEARNING_DEV_USER is on: every request is signed in as a made-up ${DEV_DEFAULT}. Switch with /dev/as/<teacher|admin|student|guardian>.\n`);
+if (DEV_DEFAULT) console.warn(`\n  ⚠  LEARNING_DEV_USER is on: every request is signed in as a made-up ${DEV_DEFAULT}. Switch with /dev/as/<teacher|admin|registrar|student|guardian>.\n`);
 
 function devUser(cookieHeader) {
   const m = /(?:^|;\s*)sl_dev_as=(\w+)/.exec(cookieHeader || '');
   const key = (m && DEV_PEOPLE[m[1]]) ? m[1] : (DEV_PEOPLE[DEV_DEFAULT] ? DEV_DEFAULT : 'teacher');
   return {
-    ...DEV_PEOPLE[key], picture: '', isSuper: false, isMinor: false, perms: {},
+    perms: {}, ...DEV_PEOPLE[key], picture: '', isSuper: false, isMinor: false,
     tenant: 'dev-school', tenantId: 'dev-school', tenantName: 'Development School', sessionId: 'dev-session',
     // An NAD school, like Richmond; LEARNING_DEV_AFFILIATIONS= (empty) to try a school that isn't.
     tenantAffiliations: String(process.env.LEARNING_DEV_AFFILIATIONS ?? 'nad').split(',').map((s) => s.trim()).filter(Boolean),

@@ -22,6 +22,8 @@ export type Me = {
   /** What the school belongs to, from Signify ID (['nad'] = an NAD school); set only by ID's platform admins. */
   tenantAffiliations: string[];
   isMinor: boolean;
+  /** Permissions from Signify ID: `core:` and Learning's own, each with its reach (own, class, tenant, global). */
+  perms: Record<string, string>;
   dev: boolean;
   /** In the locked browser (lockdown-pass.js): the one assignment it opens, and the class that is in. */
   lockdown: { assignment: string; class: IdClass } | null;
@@ -48,6 +50,7 @@ export const readMe = cache(async (): Promise<Me | null> => {
       tenantName: c.tenantName || "",
       tenantAffiliations: c.tenantId && Array.isArray(c.tenantAffiliations) ? c.tenantAffiliations.filter((a: unknown) => typeof a === "string") : [],
       isMinor: !!c.isMinor,
+      perms: c.perms && typeof c.perms === "object" ? c.perms : {},
       dev: c.sessionId === "dev-session",
       lockdown: c.lockdown?.assignment && c.lockdown?.class?.id ? c.lockdown : null,
     };

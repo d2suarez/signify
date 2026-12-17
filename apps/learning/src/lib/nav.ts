@@ -12,7 +12,9 @@ import type { Key } from "./i18n";
  *            Grading too when they also teach, then Messages; School settings on the right
  */
 export type NavTab = { href: string; word: Key; match: string[] };
-export type NavPerson = { teaches: boolean; learns: boolean; parent: boolean; admin: boolean };
+export type NavPerson = { teaches: boolean; learns: boolean; parent: boolean; admin: boolean;
+  /** Holds "Manage grading policy" without being an admin: School settings shows the grading page only. */
+  policy?: boolean };
 export type Nav = { tabs: NavTab[]; now: boolean; tools: boolean; settings: boolean };
 
 const HOME: NavTab = { href: "/", word: "navHome", match: ["/"] };
@@ -35,7 +37,12 @@ export function navFor(p: NavPerson): Nav {
   // Messages (Phase 5): everyone, last; the count of new conversations rides on it.
   tabs.push(MESSAGES);
   const onlyParent = p.parent && !p.teaches && !p.learns && !p.admin;
-  return { tabs, now: !onlyParent, tools: !onlyParent, settings: p.admin };
+  return { tabs, now: !onlyParent, tools: !onlyParent, settings: p.admin || !!p.policy };
+}
+
+/** The School settings menu for one person: all of it for an admin, the grading pages for someone who manages grading policy. */
+export function schoolSettingsFor(p: Pick<NavPerson, "admin" | "policy">): typeof SCHOOL_SETTINGS {
+  return p.admin ? SCHOOL_SETTINGS : p.policy ? SCHOOL_SETTINGS.filter((s) => s.href.startsWith("/school/grading")) : [];
 }
 
 /** Whether `path` is this tab's page (or one under it). `*` matches one path part. */
