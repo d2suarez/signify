@@ -296,7 +296,7 @@ export async function openedRecently(v: Viewer, convId: string): Promise<boolean
 
 export async function viewsOf(tenantId: string, convId: string): Promise<View[]> {
   const db = await getDb();
-  return (await db.query("SELECT viewer_name, action, at FROM message_views WHERE tenant_id = $1 AND conversation_id = $2 ORDER BY at DESC LIMIT 100", [tenantId, convId]))
+  return (await db.query("SELECT viewer_name, action, at FROM message_views WHERE tenant_id = $1 AND conversation_id = $2 ORDER BY at DESC, seq DESC LIMIT 100", [tenantId, convId]))
     .map((r) => ({ viewerName: String(r.viewer_name), action: r.action as View["action"], at: iso(r.at)! }));
 }
 

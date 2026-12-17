@@ -172,6 +172,10 @@ test("store: flags, the review list (no words) and the view log; teacher hours",
   await logView(adm, id, "reviewed");
   assert.equal(await flaggedWaiting(SCHOOL), 0);
   assert.deepEqual((await viewsOf(SCHOOL, id)).map((v) => [v.viewerName, v.action]), [["Ada Admin", "reviewed"], ["Ada Admin", "opened"], ["Tia Student", "flagged"]]);
+  // Entries written at the very same time still read newest first.
+  await db.query(`INSERT INTO message_views (tenant_id, conversation_id, viewer_id, viewer_name, action, at)
+    SELECT $1, $2, 'adm', 'Same time ' || n, 'opened', '2030-01-01T00:00:00Z' FROM generate_series(1, 5) AS n ORDER BY n`, [SCHOOL, id]);
+  assert.deepEqual((await viewsOf(SCHOOL, id)).slice(0, 5).map((v) => v.viewerName), [5, 4, 3, 2, 1].map((n) => `Same time ${n}`));
   assert.equal((await hoursFor(SCHOOL, "tch")).replyWithin, "day");
   await saveHours(SCHOOL, "tch", { replyWithin: "same", quietFrom: "17:00", quietTo: "08:00", quietWeekends: false });
   assert.deepEqual(await hoursFor(SCHOOL, "tch"), { replyWithin: "same", quietFrom: "17:00", quietTo: "08:00", quietWeekends: false });
