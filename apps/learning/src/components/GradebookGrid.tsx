@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Dict } from "@/lib/i18n";
-import { cellText, computeGrade, gradeFor, parseCell, wholePercent, type CalcGrade, type Flag } from "@/lib/grade-math";
+import { cellText, computeGrade, gradeFor, parseCell, sideStep, wholePercent, type CalcGrade, type Flag } from "@/lib/grade-math";
 import { gpaText, type ScaleRow } from "@/lib/grade-scale";
 import { finalScore, penaltyFor, type Applied, type LateOverride, type Penalty } from "@/lib/late-policy";
 
@@ -185,6 +185,12 @@ export default function GradebookGrid(props: {
   };
 
   const onKey = (e: React.KeyboardEvent<HTMLInputElement>, ri: number, ai: number) => {
+    // Plain arrows only: Alt/Cmd + ← is the browser's Back, Shift + ← selects.
+    if (!e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const el = e.currentTarget;
+      const to = sideStep(e.key, { start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0, length: el.value.length }, ai, assignments.length);
+      if (to !== null) { e.preventDefault(); focusCell(ri, to); return; }
+    }
     if (e.key === "Enter" || e.key === "ArrowDown") {
       e.preventDefault();
       const to = step(ri, e.key === "Enter" && e.shiftKey ? -1 : 1);

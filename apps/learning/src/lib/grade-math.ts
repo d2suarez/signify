@@ -166,3 +166,18 @@ export function parseCell(text: string): { score: string; flag: Flag | null } | 
   if (!m) return null;
   return { score: m[1], flag: m[2] ? "late" : null };
 }
+
+/**
+ * Where ← or → goes from a gradebook cell: the column to move to, or null to
+ * leave the key to the text box. The caret moves inside what is typed first;
+ * the cell is left only from its edge, or when all of it is selected (as it
+ * is on arriving).
+ */
+export function sideStep(key: string, at: { start: number; end: number; length: number }, col: number, cols: number): number | null {
+  const by = key === "ArrowLeft" ? -1 : key === "ArrowRight" ? 1 : 0;
+  if (!by) return null;
+  const all = at.start === 0 && at.end === at.length;
+  const edge = at.start === at.end && at.start === (by < 0 ? 0 : at.length);
+  const to = col + by;
+  return (all || edge) && to >= 0 && to < cols ? to : null;
+}
