@@ -181,3 +181,15 @@ export function sideStep(key: string, at: { start: number; end: number; length: 
   const to = col + by;
   return (all || edge) && to >= 0 && to < cols ? to : null;
 }
+
+/** A score may go above the points (extra credit), up to this many times them. */
+export const MAX_SCORE_FACTOR = 10;
+
+/** "" / null / undefined = no score; anything else must be a number in range. */
+export function parseScore(v: unknown, points: number): number | null | "bad" {
+  if (v === null || v === undefined || (typeof v === "string" && v.trim() === "")) return null;
+  const n = typeof v === "number" ? v : Number(String(v).trim().replace(",", "."));
+  if (!Number.isFinite(n) || n < 0) return "bad";
+  if (n > Math.max(points, 1) * MAX_SCORE_FACTOR) return "bad";
+  return Math.round(n * 100) / 100;
+}

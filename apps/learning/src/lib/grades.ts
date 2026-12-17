@@ -22,14 +22,13 @@ import type { Assignment } from "./assignments";
 type Ctx = { tenantId: string; userId: string };
 const UUID = /^[0-9a-f-]{36}$/i;
 
-import { FLAGS, MAX_DROP, type Flag } from "./grade-math";
+import { FLAGS, MAX_DROP, parseScore, type Flag } from "./grade-math";
 import { cleanNotes, cleanParts, cleanSelection, isParts, partsScore, type PartMarks, type PartNotes, type RubricSelection } from "./rubric";
 import { alignedStandards, cleanLevels, topLevel } from "./standards-math";
 import { courseGrading } from "./standards";
 import { normalizeOverride, type LateOverride } from "./late-policy";
+export { parseScore };
 export const MAX_COMMENT = 5000;
-/** A score may go above the points (extra credit), up to this many times them. */
-export const MAX_SCORE_FACTOR = 10;
 
 export type Grade = {
   assignmentId: string;
@@ -98,15 +97,6 @@ export type GradeSave =
   | { ok: false; reason: "not-a-student" | "bad-score" }
   /** The work counts in a closed grading period (its name): nothing is written. */
   | { ok: false; reason: "closed"; period: string };
-
-/** "" / null / undefined = no score; anything else must be a number in range. */
-export function parseScore(v: unknown, points: number): number | null | "bad" {
-  if (v === null || v === undefined || (typeof v === "string" && v.trim() === "")) return null;
-  const n = typeof v === "number" ? v : Number(String(v).trim().replace(",", "."));
-  if (!Number.isFinite(n) || n < 0) return "bad";
-  if (n > Math.max(points, 1) * MAX_SCORE_FACTOR) return "bad";
-  return Math.round(n * 100) / 100;
-}
 
 /**
  * Sets one student's grade on one assignment. `students` is the class's

@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import type { Dict } from "@/lib/i18n";
+import { DeskStore, overrideOf, readScore, type DeskForm, type SaveAnswer, type SaveError, type SaveJob } from "@/lib/desk-store";
 import type { Flag } from "@/lib/grades";
 import WritingReplay from "./WritingReplay";
 import RubricView from "./RubricView";
@@ -19,7 +21,7 @@ import IntegrityDrawer from "./IntegrityDrawer";
 import type { Concern } from "@/lib/integrity";
 import type { Suggestion } from "@/lib/suggestions";
 import { levelsFromRubric } from "@/lib/standards-math";
-import { finalScore, normalizeOverride, penaltyFor, ruleText, type Applied, type LateOverride } from "@/lib/late-policy";
+import { finalScore, penaltyFor, ruleText, type Applied, type LateOverride } from "@/lib/late-policy";
 
 type Levels = Record<string, number>;
 /** A standards course: the standards this assignment measures and the scale's labels (top level first). */
@@ -40,16 +42,21 @@ export type DeskStudent = {
   /** Story 01 A7: the files handed in (or so far), in order. */
   files?: WorkFile[] | null;
 };
-type Sort = "name" | "low" | "todo";
-
 type History = { score: number | null; flag: Flag | null; comment: string; lateOverride: LateOverride | null; changedAt: string }[];
-type LateMode = "policy" | "waive" | "percent" | "days";
-const modeOf = (o: LateOverride | null): LateMode => (!o ? "policy" : "waive" in o ? "waive" : "percent" in o ? "percent" : "days");
-const amountOf = (o: LateOverride | null) => (o && "percent" in o ? String(o.percent) : o && "days" in o ? String(o.days) : "");
+
+const putJson = async (url: string, body: unknown): Promise<{ ok: boolean; out: Record<string, unknown> }> => {
+  const res = await fetch(url, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+  return { ok: !!res?.ok, out: res ? await res.json().catch(() => ({})) : {} };
+};
+const errorOf = (out: Record<string, unknown>): SaveError =>
+  (["closed", "bad-score", "roster"] as const).find((e) => e === out.error) ?? "failed";
 
 /**
  * Grading one assignment, a student at a time: their work on the left,
- * score, mark and comment on the right. Save moves to the next student.
+ * score, mark and comment on the right. Save moves to the next student at
+ * once and the save runs behind it; leaving a student any other way saves
+ * them too. Which student is open, what is typed and what is still being
+ * saved live in DeskStore (src/lib/desk-store.ts).
  */
 export default function GradeDesk({ assignment, students: initial, startWith, schoology = false, standards, lateRule = null, concerns: initialConcerns = [], suggestions: initialSuggestions = [], closed = false, d }: {
   /** The work counts in a closed grading period: its grades can be read, not changed. */
@@ -62,100 +69,111 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   concerns?: Concern[]; suggestions?: Suggestion[];
   d: Dict;
 }) {
-  const [saves, setSaves] = useState(0);
-  const [students, setStudents] = useState(initial);
-  const [i, setI] = useState(Math.max(0, initial.findIndex((s) => s.id === startWith)));
-  const s = students[i];
-  const [score, setScore] = useState(s.score === null ? "" : String(s.score));
-  const [flag, setFlag] = useState<Flag | "">(s.flag || "");
-  const [comment, setComment] = useState(s.comment);
-  const [sel, setSel] = useState<RubricSelection | null>(s.rubric);
-  const parts = isParts(assignment.rubric);
-  const [marks, setMarks] = useState<PartMarks | null>(s.parts ?? null);
-  const [notes, setNotes] = useState<PartNotes | null>(s.notes ?? null);
-  const [levels, setLevels] = useState<Levels | null>(s.levels);
-  const [lateMode, setLateMode] = useState<LateMode>(modeOf(s.lateOverride));
-  const [lateAmount, setLateAmount] = useState(amountOf(s.lateOverride));
+  const parts = isParts(assignment.rubric), review = parts;
+  // Suggestions: open ones for everyone; the form's `used` = this student's ones copied into it (settled by the save).
+  const [sugg, setSugg] = useState(initialSuggestions);
+  /** One save, as the store asks for it: the grade, then "reviewed". */
+  const send = async (job: SaveJob): Promise<SaveAnswer> => {
+    const f = job.form;
+    let grades: Record<string, Grade | null> = {};
+    if (job.grade) {
+      const { ok, out } = await putJson("/api/grades", {
+        assignmentId: assignment.id, studentId: job.studentId, group: job.group, score: job.score, flag: job.flag, comment: f.comment,
+        ...(f.used.length ? { suggestions: f.used } : {}), ...(assignment.rubric && !parts ? { rubric: f.sel } : {}),
+        ...(parts ? { parts: f.marks ?? {}, notes: f.notes ?? {} } : {}), ...(standards ? { levels: f.levels ?? {} } : {}), ...(lateRule ? { late: job.late } : {}),
+      });
+      if (!ok) return { ok: false, error: errorOf(out) };
+      // Every member a group grade reached (just this student otherwise).
+      grades = (out.grades ?? { [job.studentId]: out.grade }) as Record<string, Grade | null>;
+      if (f.used.length) setSugg((all) => all.filter((x) => !f.used.includes(x.id)));
+    }
+    if (!job.review) return { ok: true, grades };
+    const { ok, out } = await putJson(`/api/assignments/${assignment.id}/review`, { studentIds: job.grade ? Object.keys(grades) : job.ids, reviewed: true });
+    if (!ok) return job.grade ? { ok: true, grades, reviewError: errorOf(out) } : { ok: false, error: errorOf(out) };
+    return { ok: true, grades, reviewed: (out.reviewed ?? {}) as Record<string, string | null> };
+  };
+  const [desk] = useState(() => new DeskStore<DeskStudent>(initial, startWith ?? initial[0].id, {
+    points: assignment.points, closed, paper: assignment.kind === "offline", review, send, after: "next",
+  }));
+  const { students, id: openId, form, sort, error: saveFailed, saving, failed, said, saves } = useSyncExternalStore(desk.subscribe, desk.get, desk.get);
+  const s = desk.current();
+  const { score, flag, comment, sel, marks, notes, levels, lateMode, lateAmount, used, whole } = form;
+  const edit = (patch: Partial<DeskForm>) => desk.edit(patch);
+  const setScore = (v: string) => edit({ score: v });
+  const setFlag = (v: Flag | "") => edit({ flag: v });
+  const setComment = (v: string) => edit({ comment: v });
+  const setNotes = (v: PartNotes | null) => edit({ notes: v });
   const top = standards?.labels.length ?? 0;
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  const why = (e: SaveError) => (e === "closed" ? d.clNotSaved : e === "bad-score" ? d.badScore : e === "roster" ? d.rosterFailed : d.saveError);
+  // Anything that isn't a save: a suggestion that couldn't be made, "reviewed" not taken off.
+  const [other, setOther] = useState("");
+  const error = saveFailed ? why(saveFailed) : other;
   const [history, setHistory] = useState<History | null>(null);
   const [showWriting, setShowWriting] = useState(false);
-  // A group assignment: one grade for the whole group, unless the teacher changes just this member.
-  const [whole, setWhole] = useState(true);
   const scoreRef = useRef<HTMLInputElement>(null);
-  // The review screen (a sections-and-parts rubric): sort, the enlarged part, the Grade / Student feedback tabs.
-  const [sort, setSort] = useState<Sort>("name");
+  // The review screen (a sections-and-parts rubric): the enlarged part, the Grade / Student feedback tabs.
   const [zoom, setZoom] = useState<string | null>(null);
   const [tab, setTab] = useState<"grade" | "feedback">("grade");
-  const review = parts;
-  const view = useMemo(() => {
-    const at = new Map(students.map((x, k) => [x.id, k]));
-    const base = students.map((x) => x);
-    if (sort === "low") return base.sort((a, b) => (a.score ?? Infinity) - (b.score ?? Infinity) || at.get(a.id)! - at.get(b.id)!);
-    if (sort === "todo") {
-      const done = (x: DeskStudent) => (review ? !!x.reviewedAt : x.score !== null || !!x.flag);
-      return base.sort((a, b) => Number(done(a)) - Number(done(b)) || at.get(a.id)! - at.get(b.id)!);
-    }
-    return base;
-  }, [students, sort, review]);
+  const view = desk.view();
   const pos = view.findIndex((x) => x.id === s.id);
-  const go = (id: string | undefined) => { const k = students.findIndex((x) => x.id === id); if (k >= 0) setI(k); };
+  const go = (id: string | undefined) => { desk.go(id); };
   const reviewedCount = students.filter((x) => x.reviewedAt).length;
   const [concerns, setConcerns] = useState(initialConcerns);
   const flagged = useMemo(() => new Set(concerns.flatMap((c) => c.studentIds)), [concerns]);
-  // Suggestions: open ones for everyone; `used` = this student's ones copied into the form (settled by the save).
-  const [sugg, setSugg] = useState(initialSuggestions);
-  const [used, setUsed] = useState<string[]>([]);
   const [copyFrom, setCopyFrom] = useState("");
   const mySugg = sugg.filter((x) => x.studentId === s.id && x.partId !== null);
   const nameOf = (id: unknown) => students.find((x) => x.id === id)?.name ?? "?";
 
-  // Load the chosen student's grade into the form.
-  useEffect(() => {
-    const cur = students[i];
-    setScore(cur.score === null ? "" : String(cur.score));
-    setFlag(cur.flag || "");
-    setComment(cur.comment);
-    setSel(cur.rubric);
-    setMarks(cur.parts ?? null);
-    setNotes(cur.notes ?? null);
-    setLevels(cur.levels);
-    setLateMode(modeOf(cur.lateOverride));
-    setLateAmount(amountOf(cur.lateOverride));
-    setError("");
+  // Another student is open: before the next key, the score box holds THEIR score, chosen, so typing replaces it.
+  useLayoutEffect(() => {
+    setOther("");
     setHistory(null);
     setShowWriting(false);
-    setWhole(true);
     setZoom(null);
     setTab("grade");
-    setUsed([]);
     scoreRef.current?.focus({ preventScroll: true });
-    // Only when moving to another student, not after each save.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i]);
+    scoreRef.current?.select();
+  }, [openId]);
 
-  // The penalty as the form stands now, worked out like the gradebook does.
-  const override: LateOverride | null = lateMode === "policy" ? null
-    : lateMode === "waive" ? { waive: true }
-    : normalizeOverride(lateMode === "percent" ? { percent: lateAmount } : { days: lateAmount });
-  const typed = score.trim() === "" ? null : Number(score.replace(",", "."));
-  const penalty = lateRule && typed !== null && Number.isFinite(typed)
-    ? penaltyFor(lateRule, assignment.points, { score: typed, flag: flag || null, autoDays: s.autoDays, override })
+  // Leaving the page. Closing it can only be warned about; a link waits for the saves; anything else (Back) sends them.
+  const router = useRouter();
+  const leaveWords = d.gdLeave;
+  useEffect(() => {
+    const onUnload = (e: BeforeUnloadEvent) => { if (desk.unsaved()) e.preventDefault(); };
+    const onLink = (e: MouseEvent) => {
+      const a = e.target instanceof Element ? e.target.closest("a") : null;
+      if (!a?.href || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      if (a.hasAttribute("download") || (a.target && a.target !== "_self")) return;
+      const to = new URL(a.href);
+      if (to.origin !== location.origin || (to.pathname === location.pathname && to.search === location.search) || !desk.unsaved()) return;
+      e.preventDefault();
+      e.stopPropagation();
+      void desk.leave().then((ok) => { if (ok || confirm(leaveWords)) router.push(to.pathname + to.search + to.hash); });
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onLink, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onLink, true);
+      void desk.leave();
+    };
+  }, [desk, router, leaveWords]);
+
+  // The penalty as the form stands now, worked out like the gradebook does. "18 L" is a score and a mark, as in the gradebook.
+  const override = overrideOf(form);
+  const read = readScore(form, assignment.points);
+  const typed = read?.score ?? null;
+  const penalty = lateRule && typed !== null
+    ? penaltyFor(lateRule, assignment.points, { score: typed, flag: read!.flag, autoDays: s.autoDays, override })
     : null;
-  const dirty = (score === "" ? null : Number(score)) !== s.score || (flag || null) !== s.flag || comment.trim() !== s.comment
-    || JSON.stringify(override) !== JSON.stringify(s.lateOverride ?? null)
-    || JSON.stringify(sel ?? null) !== JSON.stringify(s.rubric ?? null)
-    || JSON.stringify(marks ?? null) !== JSON.stringify(s.parts ?? null) || JSON.stringify(notes ?? null) !== JSON.stringify(s.notes ?? null)
-    || JSON.stringify(levels ?? null) !== JSON.stringify(s.levels ?? null);
+  const dirty = desk.dirty();
 
-  const setLevel = (standardId: string, level: number | null) => {
-    setLevels((cur) => {
-      const next = { ...(cur ?? {}) };
-      if (level === null) delete next[standardId]; else next[standardId] = level;
-      return Object.keys(next).length ? next : null;
-    });
+  const levelsWith = (cur: Levels | null, standardId: string, level: number | null): Levels | null => {
+    const next = { ...(cur ?? {}) };
+    if (level === null) delete next[standardId]; else next[standardId] = level;
+    return Object.keys(next).length ? next : null;
   };
+  const setLevel = (standardId: string, level: number | null) => edit({ levels: levelsWith(levels, standardId, level) });
 
   // Choosing a level fills in the score from the rubric (the teacher can still change it).
   const pick = (criterionId: string, levelId: string | null) => {
@@ -163,25 +181,22 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
     const next = { ...(sel ?? {}) };
     if (levelId) next[criterionId] = levelId; else delete next[criterionId];
     const clean = Object.keys(next).length ? next : null;
-    setSel(clean);
     const { score: total } = rubricScore(assignment.rubric, clean);
-    setScore(total === null ? "" : String(total));
+    const patch: Partial<DeskForm> = { sel: clean, score: total === null ? "" : String(total) };
     // A row aligned to a standard fills in that standard's level too.
-    if (standards) {
-      const c = assignment.rubric.criteria.find((x) => x.id === criterionId);
-      if (c?.standardId && standards.list.some((x) => x.id === c.standardId)) {
-        setLevel(c.standardId, levelsFromRubric(assignment.rubric, clean, top)[c.standardId] ?? null);
-      }
+    const c = assignment.rubric.criteria.find((x) => x.id === criterionId);
+    if (c?.standardId && standards?.list.some((x) => x.id === c.standardId)) {
+      patch.levels = levelsWith(levels, c.standardId, levelsFromRubric(assignment.rubric, clean, top)[c.standardId] ?? null);
     }
+    edit(patch);
   };
 
   // Scoring parts fills in the total once EVERY part is scored; until then there is no score
   // (the server works it out from the parts the same way, so a half-marked paper never saves a total).
   const mark = (next: PartMarks | null) => {
-    setMarks(next);
     if (!assignment.rubric) return;
     const { score: total, complete } = partsScore(assignment.rubric, next);
-    setScore(total === null || !complete ? "" : String(total));
+    edit({ marks: next, score: total === null || !complete ? "" : String(total) });
   };
   const fromParts = parts ? partsScore(assignment.rubric!, marks) : null;
   // Parts scored: the score is theirs (read-only here); with none scored the teacher may type one.
@@ -194,57 +209,14 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
     setComment(built);
   };
 
-  /** Save (when anything changed), optionally mark reviewed, then optionally move on. */
-  const save = async (thenNext: boolean, markReviewed = false) => {
-    setSaving(true);
-    setError("");
-    // Where "next" goes, worked out before this save re-sorts the list.
-    const skip = new Set(s.group && whole ? s.group.ids : [s.id]);
-    const nextId = view.slice(pos + 1).find((x) => !skip.has(x.id))?.id;
-    try {
-      if (!dirty && markReviewed) {
-        if (await setReviewed([...skip].filter((id) => !s.group || whole || id === s.id), true) && thenNext && nextId) go(nextId);
-        return;
-      }
-      const res = await fetch("/api/grades", {
-        method: "PUT", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ assignmentId: assignment.id, studentId: s.id, group: !!s.group && whole, score, flag: flag || null, comment, ...(used.length ? { suggestions: used } : {}), ...(assignment.rubric && !parts ? { rubric: sel } : {}), ...(parts ? { parts: marks ?? {}, notes: notes ?? {} } : {}), ...(standards ? { levels: levels ?? {} } : {}), ...(lateRule ? { late: override } : {}) }),
-      });
-      const out = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(out.error === "closed" ? d.clNotSaved : out.error === "bad-score" ? d.badScore : out.error === "roster" ? d.rosterFailed : d.saveError);
-        return;
-      }
-      // Every member a group grade reached (just this student otherwise).
-      const reached: Record<string, Grade | null> = out.grades ?? { [s.id]: out.grade };
-      setSaves((n) => n + 1);
-      setStudents((all) => all.map((x) => {
-        if (!(x.id in reached)) return x;
-        const g = reached[x.id];
-        return { ...x, score: g ? g.score : null, flag: g ? g.flag : null, comment: g ? g.comment : "", rubric: g ? g.rubric : null, levels: g ? g.levels : null, lateOverride: g ? g.lateOverride : null,
-          parts: g ? g.parts : null, notes: g && parts ? notes : null };
-      }));
-      if (used.length) { setSugg((all) => all.filter((x) => !used.includes(x.id))); setUsed([]); }
-      if (markReviewed && !(await setReviewed(Object.keys(reached), true))) return;
-      // Save · Next on a group grade moves past the group's other members.
-      if (thenNext && nextId) go(nextId);
-    } catch {
-      setError(d.saveError);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  /** Mark (or unmark) students reviewed; false when it didn't work (the error is shown). */
-  const setReviewed = async (ids: string[], on: boolean): Promise<boolean> => {
-    const res = await fetch(`/api/assignments/${assignment.id}/review`, {
-      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ studentIds: ids, reviewed: on }),
-    }).catch(() => null);
-    const out = res ? await res.json().catch(() => ({})) : {};
-    if (!res?.ok) { setError(out.error === "roster" ? d.rosterFailed : d.saveError); return false; }
-    const got: Record<string, string | null> = out.reviewed ?? {};
-    setStudents((all) => all.map((x) => (x.id in got ? { ...x, reviewedAt: got[x.id] } : x)));
-    return true;
+  /** Takes "reviewed" off again, once any save on its way has landed. */
+  const unreview = async (ids: string[]) => {
+    setOther("");
+    await desk.settled();
+    const { ok, out } = await putJson(`/api/assignments/${assignment.id}/review`, { studentIds: ids, reviewed: false });
+    if (!ok) { setOther(why(errorOf(out))); return; }
+    const got = (out.reviewed ?? {}) as Record<string, string | null>;
+    desk.patchStudents((x) => (x.id in got ? { ...x, reviewedAt: got[x.id] } : x));
   };
 
   /** "Use it": the suggestion goes into the form (not the grade); Save makes it the grade. */
@@ -256,21 +228,20 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
       if (x.note) n = { ...(n ?? {}), [x.partId]: x.note };
     }
     mark(m);
-    setNotes(n);
-    setUsed((u) => [...new Set([...u, ...list.map((x) => x.id)])]);
+    edit({ notes: n, used: [...new Set([...used, ...list.map((x) => x.id)])] });
   };
   const skipSuggestion = async (x: Suggestion) => {
     const res = await fetch(`/api/assignments/${assignment.id}/suggestions`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: x.id, action: "skip" }) }).catch(() => null);
-    if (res?.ok) { setSugg((all) => all.filter((y) => y.id !== x.id)); setUsed((u) => u.filter((id) => id !== x.id)); }
+    if (res?.ok) { setSugg((all) => all.filter((y) => y.id !== x.id)); edit({ used: desk.get().form.used.filter((id) => id !== x.id) }); }
   };
   const suggestFrom = async () => {
     if (!copyFrom) return;
-    setError("");
+    setOther("");
     const res = await fetch(`/api/assignments/${assignment.id}/suggestions`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ studentId: s.id, from: copyFrom }) }).catch(() => null);
     const out = res ? await res.json().catch(() => ({})) : {};
-    if (!res?.ok) { setError(out.error === "roster" ? d.rosterFailed : d.saveError); return; }
+    if (!res?.ok) { setOther(out.error === "roster" ? d.rosterFailed : d.saveError); return; }
     const got: Suggestion[] = out.suggestions ?? [];
-    if (!got.length) { setError(d.sgNothing.replace("{name}", nameOf(copyFrom))); return; }
+    if (!got.length) { setOther(d.sgNothing.replace("{name}", nameOf(copyFrom))); return; }
     const parts = new Set(got.map((x) => x.partId));
     setSugg((all) => [...all.filter((x) => !(x.studentId === s.id && parts.has(x.partId))), ...got]);
   };
@@ -307,11 +278,9 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   // A quiz question scored on the left: the grade the quiz wrote comes back here.
   const quizGrade = (g: Grade | null) => {
     if (!g) return;
-    setStudents((all) => all.map((x, j) => j === i ? { ...x, score: g.score, flag: g.flag, comment: g.comment, levels: g.levels } : x));
-    setScore(g.score === null ? "" : String(g.score));
-    setFlag(g.flag || "");
-    setLevels(g.levels);
-    setSaves((n) => n + 1);
+    desk.patchStudents((x) => (x.id === s.id ? { ...x, score: g.score, flag: g.flag, comment: g.comment, levels: g.levels } : x));
+    // Only while that student is still the one open.
+    if (desk.get().id === s.id) edit({ score: g.score === null ? "" : String(g.score), flag: g.flag || "", levels: g.levels });
   };
 
   const lateWords = (o: LateOverride) => ("waive" in o ? d.lateWaived : "percent" in o ? `${o.percent}%` : `${d.schoolDaysLate}: ${o.days}`);
@@ -322,7 +291,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
       <nav className="card desk-list" aria-label={d.students}>
         <div className="seg desk-sort" role="group" aria-label={d.rvSort}>
           {(["name", "low", "todo"] as const).map((k) => (
-            <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)}>
+            <button key={k} type="button" aria-pressed={sort === k} onClick={() => desk.setSort(k)}>
               {k === "name" ? d.rvSortName : k === "low" ? d.rvSortLow : d.rvSortTodo}
             </button>
           ))}
@@ -391,7 +360,9 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
         )}
       </section>
 
-      <form className="card desk-form" onSubmit={(e) => { e.preventDefault(); if (!closed || review) save(true, review); }}>
+      <form className="card desk-form" onSubmit={(e) => { e.preventDefault(); if (!closed || review) desk.save({ move: true, review }); }}
+        // Enter held down must not run through the class.
+        onKeyDown={(e) => { if (e.key === "Enter" && e.repeat && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault(); }}>
         {review && (
           <div className="seg desk-tabs" role="tablist" aria-label={d.rvTabs}>
             <button type="button" role="tab" id="tab-grade" aria-controls="panel-grade" aria-selected={tab === "grade"} onClick={() => setTab("grade")}>{d.rvTabGrade}</button>
@@ -495,9 +466,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
             <div className="seg seg-wrap">
               {(["policy", "waive", "percent", "days"] as const).map((m) => (
                 <button key={m} type="button" aria-pressed={lateMode === m} onClick={() => {
-                  setLateMode(m);
-                  if (m === "percent") setLateAmount(String(penalty.percent));
-                  if (m === "days") setLateAmount(String(penalty.days));
+                  edit({ lateMode: m, ...(m === "percent" ? { lateAmount: String(penalty.percent) } : m === "days" ? { lateAmount: String(penalty.days) } : {}) });
                 }}>
                   {m === "policy" ? d.useThePolicy : m === "waive" ? d.waivePenalty : m === "percent" ? d.setPenaltyPct : d.setDaysLate}
                 </button>
@@ -507,7 +476,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
               <div style={{ marginTop: 6 }}>
                 <label htmlFor="g-late" className="sr-only">{lateMode === "percent" ? d.setPenaltyPct : d.setDaysLate}</label>
                 <input id="g-late" className="field" style={{ width: 110 }} inputMode="decimal" value={lateAmount}
-                  onChange={(e) => setLateAmount(e.target.value)} autoComplete="off" />
+                  onChange={(e) => edit({ lateAmount: e.target.value })} autoComplete="off" />
               </div>
             )}
           </fieldset>
@@ -525,29 +494,41 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
         </div>
         {s.group && (
           <label className="check" style={{ marginTop: 10, whiteSpace: "normal" }}>
-            <input type="checkbox" checked={whole} onChange={(e) => setWhole(e.target.checked)} />
+            <input type="checkbox" checked={whole} onChange={(e) => edit({ whole: e.target.checked })} />
             {d.gaWholeGroup.replace("{group}", s.group.name)}
           </label>
         )}
         <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>{assignment.gradesReleased ? d.gradesReleasedNote : d.gradesHiddenNote}</p>
         {schoology && <SchoologyScores assignmentId={assignment.id} studentId={s.id} refresh={saves} d={d} />}
         {error && <p className="notice notice-bad" role="alert" style={{ marginTop: 10 }}>{error}</p>}
+        {/* Saves that came back refused after the teacher had moved on: what was typed is kept with the student. */}
+        {failed.map((f) => (
+          <div key={f.id} className="notice notice-bad stack" role="alert" style={{ marginTop: 10, gap: 6 }}>
+            <span>{d.gdFailed.replace("{name}", f.name).replace("{why}", why(f.error))}</span>
+            <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go(f.id)}>{d.gdBackTo.replace("{name}", f.name)}</button>
+          </div>
+        ))}
+        <p role="status" className="muted desk-said">
+          {saving.length > 0 ? d.gdSaving
+            : said?.kind === "saved" ? d.gdSaved.replace("{name}", said.name).replace("{grade}", [said.score, flagLabel(said.flag)].filter((x) => x !== null && x !== "").join(" · ") || d.gdCleared)
+            : ""}
+        </p>
         {review && (
           <p className="muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
             {s.reviewedAt
-              ? <>✓ {d.rvReviewedAt} <time suppressHydrationWarning>{new Date(s.reviewedAt).toLocaleString()}</time> · <button type="button" className="link-btn" onClick={() => setReviewed(s.group && whole ? s.group.ids : [s.id], false)}>{d.rvUnmark}</button></>
+              ? <>✓ {d.rvReviewedAt} <time suppressHydrationWarning>{new Date(s.reviewedAt).toLocaleString()}</time> · <button type="button" className="link-btn" onClick={() => unreview(s.group && whole ? s.group.ids : [s.id])}>{d.rvUnmark}</button></>
               : d.rvNotReviewed}
           </p>
         )}
         <div className="row" style={{ marginTop: 12, flexWrap: "wrap" }}>
           <button type="button" className="btn" disabled={pos <= 0} onClick={() => go(view[pos - 1]?.id)}>← {d.previous}</button>
           <span className="spacer" style={{ flex: 1 }} />
-          {!closed && <button type="button" className="btn" disabled={saving || !dirty} onClick={() => save(false)}>{d.save}</button>}
+          {!closed && <button type="button" className="btn" disabled={!dirty} onClick={() => desk.save({ move: false })}>{d.save}</button>}
           {closed && !review
             ? <button type="button" className="btn btn-primary" disabled={pos >= view.length - 1} onClick={() => go(view[pos + 1]?.id)}>{d.nextStudent} →</button>
             : review
-            ? <button type="submit" className="btn btn-primary" disabled={saving}>{pos < view.length - 1 ? `${d.rvMarkNext} →` : d.rvMark}</button>
-            : <button type="submit" className="btn btn-primary" disabled={saving}>{pos < view.length - 1 ? `${d.save} · ${d.nextStudent} →` : d.save}</button>}
+            ? <button type="submit" className="btn btn-primary">{pos < view.length - 1 ? `${d.rvMarkNext} →` : d.rvMark}</button>
+            : <button type="submit" className="btn btn-primary">{pos < view.length - 1 ? `${d.save} · ${d.nextStudent} →` : d.save}</button>}
         </div>
         <div style={{ marginTop: 14 }}>
           {history === null
