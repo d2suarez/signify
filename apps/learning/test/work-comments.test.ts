@@ -1,15 +1,21 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { openPglite, migrate, useDb, type Db } from "../src/lib/db";
 import { myCourses, type MyCourse } from "../src/lib/courses";
-import { createAssignment, saveAssignment, saveDraft, getAssignment, type Assignment } from "../src/lib/assignments";
+import { createAssignment, saveAssignment, saveDraft, setHandedIn, getAssignment, type Assignment } from "../src/lib/assignments";
 import { createGroupSet } from "../src/lib/group-sets";
-import { saveGroupDraft } from "../src/lib/group-work";
+import { claimSubmitter, saveGroupDraft } from "../src/lib/group-work";
+import { memoryStore, useFileStore } from "../src/lib/files";
+import { addWorkFile } from "../src/lib/work-files";
+import type { WorkFile } from "../src/lib/hand-in-files";
+import { dict } from "../src/lib/i18n";
+import { pinWhere, placePins, readPin } from "../src/lib/work-pins";
 import { setGrade } from "../src/lib/grades";
 import { courseWork } from "../src/lib/family";
-import { addWorkComment, changeWorkComment, listWorkComments, releasedComments, COMMENT_LIMITS } from "../src/lib/work-comments";
+import { addFileComment, addWorkComment, changeWorkComment, filesOf, listWorkComments, releasedComments, COMMENT_LIMITS } from "../src/lib/work-comments";
 import { cutText, makeAnchor, placeAll, placeAnchor, trimSpan } from "../src/lib/work-anchor";
 
 /** Comments on part of a student's written work (gradebook plan step 2). */
@@ -109,7 +115,7 @@ test("comments: a student and their parent read them only with a released grade,
 
   // The parent's and student's grade pages.
   const item = async (s: string) => (await courseWork(as(s), course, s)).items.find((i) => i.id === a.id)!;
-  assert.deepEqual((await item("s1")).notes, [{ id: (await listWorkComments(T, a.id))[0].id, quote: "shortages", body: "For Ana" }]);
+  assert.deepEqual((await item("s1")).notes, [{ id: (await listWorkComments(T, a.id))[0].id, quote: "shortages", on: null, body: "For Ana" }]);
   assert.deepEqual((await item("s2")).notes, []);
   await release(a, false);
   assert.deepEqual((await item("s1")).notes, []);
@@ -124,6 +130,72 @@ test("comments: on a group's shared text, every member's, and no other group's",
   for (const s of roster) assert.ok((await setGrade(T, a, s, roster, { score: 8, flag: null, comment: "" })).ok);
   await release(a);
   assert.deepEqual([await read(a, "s1"), await read(a, "s2"), await read(a, "s3"), await read(a, "s4")], [["For group A"], ["For group A"], [], []]);
+});
+
+const JPEG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]), Buffer.from("JFIF".padEnd(80, "x"))]);
+const PDF = Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF");
+
+test("pins: only a place on one of these files; numbered by file, page and place, with earlier files last", () => {
+  const files = [{ id: "a", name: "a.jpg", kind: "image" }, { id: "b", name: "b.pdf", kind: "pdf" }, { id: "c", name: "c.docx", kind: "doc" }] as WorkFile[];
+  assert.deepEqual(readPin({ fileId: "a", x: 0.123456, y: 1 }, files), { fileId: "a", fileName: "a.jpg", page: null, x: 0.1235, y: 1 });
+  assert.equal(readPin({ fileId: "b", page: 2, x: 0, y: 0 }, files)?.page, 2);
+  for (const bad of [null, "a", { fileId: "z", x: 0, y: 0 }, { fileId: "c", x: 0, y: 0 }, { fileId: "a", x: 1.1, y: 0 }, { fileId: "a", x: NaN, y: 0 }, { fileId: "a", x: "0", y: 0 },
+    { fileId: "a", page: 1, x: 0, y: 0 }, { fileId: "b", x: 0, y: 0 }, { fileId: "b", page: 0, x: 0, y: 0 }, { fileId: "b", page: 1.5, x: 0, y: 0 }]) assert.equal(readPin(bad, files), null, JSON.stringify(bad));
+  const at = (fileId: string, page: number | null, y: number) => ({ pin: { fileId, fileName: fileId, page, x: 0.5, y } });
+  const placed = placePins(files, [at("gone", null, 0), at("b", 2, 0.1), at("b", 1, 0.9), { pin: null }, at("a", null, 0.8), at("a", null, 0.2)], 3);
+  assert.deepEqual(placed.map((p) => [p.n, p.pin.fileId, p.pin.page, p.pin.y, p.here]),
+    [[3, "a", null, 0.2, true], [4, "a", null, 0.8, true], [5, "b", 1, 0.9, true], [6, "b", 2, 0.1, true], [7, "gone", null, 0, false]]);
+  assert.equal(pinWhere({ fileName: "$& b.pdf", page: 2 }, dict("en")), "On page 2 of $& b.pdf");
+});
+
+test("comments on files: only the student's own files as handed in, read like any other, kept when the files change", async () => {
+  useFileStore(memoryStore());
+  process.env.BACKUP_ENCRYPTION_KEY = crypto.randomBytes(32).toString("hex");
+  try {
+    const a = await make({ handIn: "files" }), b = await make({ handIn: "files" });
+    const photo = await addWorkFile(as("s1"), a, "graph.jpg", JPEG), pdf = await addWorkFile(as("s1"), a, "work.pdf", PDF);
+    const bens = await addWorkFile(as("s2"), a, "ben.jpg", JPEG), elsewhere = await addWorkFile(as("s1"), b, "other.jpg", JPEG);
+    const first = await saveDraft(as("s1"), a, { baseVersion: 0, body: "" });
+    assert.ok(first.ok && (await setHandedIn(as("s1"), a, true, first.submission.version)).ok);
+    const pin = (fileId: string, page: number | null = null) => ({ fileId, page, x: 0.25, y: 0.5 });
+    const r = await addFileComment(T, a, "s1", { pin: pin(photo.id), body: " Label this line. " });
+    assert.ok(r.ok);
+    assert.deepEqual([r.comment.owner, r.comment.body, r.comment.quote, r.comment.pin], ["s:s1", "Label this line.", "", { ...pin(photo.id), fileName: "graph.jpg" }]);
+    assert.ok((await addFileComment(T, a, "s1", { pin: pin(pdf.id, 2), body: "Page two" })).ok);
+    for (const [who, p] of [["s1", pin(bens.id)], ["s2", pin(photo.id)], ["s1", pin(elsewhere.id)], ["s1", pin(photo.id, 1)], ["s1", pin(pdf.id)]] as const) {
+      assert.deepEqual(await addFileComment(T, a, who, { pin: p, body: "x" }), { ok: false, reason: "changed" });
+    }
+    assert.deepEqual(await addFileComment({ tenantId: "school-b", userId: "t1" }, a, "s1", { pin: pin(photo.id), body: "x" }), { ok: false, reason: "changed" });
+    assert.deepEqual(await addFileComment(T, a, "s1", { pin: pin(photo.id), body: " " }), { ok: false, reason: "empty" });
+
+    assert.deepEqual(await read(a, "s1"), []);
+    for (const s of ["s1", "s2"]) assert.ok((await setGrade(T, a, s, roster, { score: 8, flag: null, comment: "" })).ok);
+    await release(a);
+    assert.deepEqual(await read(a, "s1"), ["Label this line.", "Page two"]);
+    assert.deepEqual(await read(a, "s2"), []);
+    const item = (await courseWork(as("s1"), course, "s1")).items.find((i) => i.id === a.id)!;
+    assert.deepEqual(item.notes!.map((n) => [n.on, n.body]), [[{ fileName: "graph.jpg", page: null }, "Label this line."], [{ fileName: "work.pdf", page: 2 }, "Page two"]], "the file's name, never its id");
+
+    // Another hand-in without the photo: its comment stays, as one on an earlier file.
+    await db.query("UPDATE submissions SET files = $2::jsonb WHERE assignment_id = $1 AND student_id = 's1'", [a.id, JSON.stringify([pdf])]);
+    const now = placePins(await filesOf(T, a, "s1"), (await releasedComments(as("s1"), course.id, "s1", a.id)).get(a.id)!);
+    assert.deepEqual(now.map((p) => [p.body, p.here]), [["Page two", true], ["Label this line.", false]]);
+  } finally { delete process.env.BACKUP_ENCRYPTION_KEY; useFileStore(undefined as never); }
+});
+
+test("comments on files: a group's one hand-in is every member's", async () => {
+  useFileStore(memoryStore());
+  process.env.BACKUP_ENCRYPTION_KEY = crypto.randomBytes(32).toString("hex");
+  try {
+    const a = await make({ handIn: "files", groupSetId: setId, groupHandIn: "one" });
+    assert.ok((await claimSubmitter(as("s1"), a)).ok);
+    const photo = await addWorkFile(as("s1"), a, "poster.jpg", JPEG);
+    const r = await addFileComment(T, a, "s2", { pin: { fileId: photo.id, x: 0, y: 0 }, body: "Good poster" });
+    assert.ok(r.ok && r.comment.owner === "g:gA");
+    for (const s of roster) assert.ok((await setGrade(T, a, s, roster, { score: 8, flag: null, comment: "" })).ok);
+    await release(a);
+    assert.deepEqual([await read(a, "s1"), await read(a, "s2"), await read(a, "s3")], [["Good poster"], ["Good poster"], []]);
+  } finally { delete process.env.BACKUP_ENCRYPTION_KEY; useFileStore(undefined as never); }
 });
 
 test("comments: only the teacher's screen reads the unreleased list, and no student page reads the table itself", () => {

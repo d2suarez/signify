@@ -9,7 +9,7 @@ import { deskKey, levelKeys } from "@/lib/desk-keys";
 import DeskKeys from "./DeskKeys";
 import CommentBank from "./CommentBank";
 import WorkNotes, { type WorkNotesHandle } from "./WorkNotes";
-import { useWorkNotes } from "./useWorkNotes";
+import { useWorkNotes, type NoteDraft } from "./useWorkNotes";
 import type { WorkComment } from "@/lib/work-comments";
 import type { Flag } from "@/lib/grades";
 import WritingReplay from "./WritingReplay";
@@ -20,7 +20,7 @@ import type { Grade } from "@/lib/grades";
 import { feedbackFromParts, isParts, partsScore, rubricScore, type PartMarks, type PartNotes, type Rubric, type RubricSelection } from "@/lib/rubric";
 import PartsGrader from "./PartsGrader";
 import ReviewWork from "./ReviewWork";
-import DeskFiles from "./DeskFiles";
+import DeskFiles, { type DeskFilesHandle } from "./DeskFiles";
 import type { WorkFile } from "@/lib/hand-in-files";
 import PartZoom from "./PartZoom";
 import { atlasLinksIn } from "@/lib/map-detective";
@@ -148,6 +148,15 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   const notesNow = useRef(workNotes);
   notesNow.current = workNotes;
   const workRef = useRef<WorkNotesHandle>(null);
+  const filesRef = useRef<DeskFilesHandle>(null);
+  const draft = workNotes.drafts[s.id] ?? null;
+  // A group's text is the group's; its files may be each member's own.
+  const textNotes = workNotes.comments.filter((x) => !x.pin && x.owner === s.workOwner);
+  const fileNotes = workNotes.comments.filter((x) => x.pin && (x.owner === s.workOwner || x.owner === `s:${s.id}`));
+  const noteDoes = {
+    busy: workNotes.busy.includes(s.id), onDraft: (n: NoteDraft | null) => workNotes.setDraft(s.id, n), onOpen: (n: NoteDraft) => void workNotes.open(s.id, n),
+    onSave: () => workNotes.save(s.id), onRemove: workNotes.remove, onDone: () => formRef.current?.focus({ preventScroll: true }),
+  };
   const opened = useRef(false);
   const toScore = (preventScroll = false) => { scoreRef.current?.focus({ preventScroll }); scoreRef.current?.select(); };
   /** The rubric's rows on screen (levels to choose), and the button to stand on in one: the chosen level, else the first. */
@@ -301,7 +310,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
       case "score": flushSync(() => setTab("grade")); toScore(); break;
       case "comment": flushSync(() => setTab("feedback")); commentRef.current?.focus(); break;
       case "bank": if (!closed) { setTab("feedback"); setBankOpen(true); } break;
-      case "work": workRef.current?.open(); break;
+      case "work": (workRef.current ?? filesRef.current)?.open(); break;
       case "rubric": {
         flushSync(() => setTab("grade"));
         const rows = rubricRows();
@@ -459,10 +468,8 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
           ? (s.body
             ? (
               // Its own key: the writing record below already uses the id, and two the same keep the last student's on screen.
-              <WorkNotes key={`w-${s.id}`} ref={workRef} courseId={assignment.courseId} text={s.body} comments={workNotes.comments.filter((x) => x.owner === s.workOwner)}
-                draft={workNotes.drafts[s.id] ?? null} error={workNotes.errors[s.id] ?? null} busy={workNotes.busy.includes(s.id)}
-                onDraft={(n) => workNotes.setDraft(s.id, n)} onSave={() => workNotes.save(s.id)} onRemove={workNotes.remove}
-                onDone={() => formRef.current?.focus({ preventScroll: true })} d={d}>
+              <WorkNotes key={`w-${s.id}`} ref={workRef} courseId={assignment.courseId} text={s.body} comments={textNotes}
+                draft={draft?.pin ? null : draft} error={draft?.pin ? null : workNotes.errors[s.id] ?? null} {...noteDoes} d={d}>
                 {(mark) => (review
                   ? <ReviewWork rubric={assignment.rubric!} body={s.body!} marks={marks} current={zoom} onOpen={setZoom} mark={mark} d={d} />
                   : <div className="work-text">{mark(s.body!, 0)}</div>)}
@@ -479,8 +486,9 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
             ))}
           </div>
         )}
-        {assignment.kind === "online" && !!s.files?.length && (
-          <DeskFiles key={`f-${s.id}`} assignmentId={assignment.id} studentId={s.id} files={s.files} handed={!!s.submittedAt} d={d} />
+        {assignment.kind === "online" && (!!s.files?.length || fileNotes.length > 0) && (
+          <DeskFiles key={`f-${s.id}`} ref={filesRef} assignmentId={assignment.id} studentId={s.id} files={s.files ?? []} handed={!!s.submittedAt} d={d}
+            notes={{ courseId: assignment.courseId, comments: fileNotes, first: textNotes.length + 1, draft: draft?.pin ? draft : null, error: draft?.pin ? workNotes.errors[s.id] ?? null : null, ...noteDoes }} />
         )}
         {assignment.kind === "online" && (s.body || !!s.files?.length) && (
           <p style={{ margin: "8px 0 0" }}><a href={`/api/assignments/${assignment.id}/download?student=${encodeURIComponent(s.id)}`} download className="btn btn-sm">⬇ {d.zipOne}</a></p>

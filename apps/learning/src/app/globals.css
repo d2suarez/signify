@@ -402,6 +402,13 @@ button.wc-n { cursor: pointer; }
 .wc-do { flex-wrap: wrap; gap: 4px 14px; }
 .wc-do .link-btn { padding: 0; min-height: 44px; }
 .wc-body { margin: 4px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wc-where { color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }
+/* A photo or PDF page with comment numbers on it: the box is exactly the picture, so a pin's % is the picture's. */
+.pin-board { position: relative; width: fit-content; max-width: 100%; margin-top: 4px; }
+.pin-board.is-open { cursor: crosshair; }
+.wc-pin { position: absolute; transform: translate(-50%, -50%); min-width: 30px; height: 30px; margin: 0; border: 2px solid #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .5); z-index: 1; }
+.wc-pin::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; } /* a 44px target */
+.wc-pin.is-current { background: var(--ink); color: var(--bg); outline: 3px solid var(--p3); z-index: 2; }
 .wc-fold > summary { cursor: pointer; min-height: 44px; padding: 11px 0; font-weight: 700; font-size: 14px; } /* not flex: it would lose its arrow */
 .desk-after { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .desk-after .field { width: auto; max-width: 100%; min-height: 44px; }

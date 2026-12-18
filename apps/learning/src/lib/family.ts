@@ -45,7 +45,7 @@ export type WorkItem = {
   /** The teacher's comment on a released grade ("" when none). */
   comment?: string;
   /** The teacher's comments on the writing, released with the grade: the words and the comment, never the work. */
-  notes?: { id: string; quote: string; body: string }[];
+  notes?: { id: string; quote: string; on: { fileName: string; page: number | null } | null; body: string }[];
 };
 
 export type CourseWork = {
@@ -126,7 +126,7 @@ export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, 
       lateTaken: p && p.points > 0 && g?.score != null ? { raw: g.score, percent: p.percent } : null,
       gradedAt: g ? g.gradedAt : null,
       comment: g?.comment || "",
-      notes: (g && notes.get(a.id) || []).map((n) => ({ id: n.id, quote: n.quote, body: n.body })),
+      notes: (g && notes.get(a.id) || []).map((n) => ({ id: n.id, quote: n.quote, on: n.pin && { fileName: n.pin.fileName, page: n.pin.page }, body: n.body })),
     };
   });
   return {
