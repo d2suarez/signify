@@ -2,7 +2,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
-import { courseAccess, ctx, lang } from "@/lib/access";
+import { courseAccess, ctx, lang, otherClasses } from "@/lib/access";
+import { DuplicatePanel } from "@/components/Duplicate";
+import { CourseMenu } from "@/components/CourseMenu";
+import { dupWords } from "@/lib/dup-words";
 import { dict } from "@/lib/i18n";
 import { actorOf, audit, titleOf } from "@/lib/audit";
 import { getResource, updateResource, archiveResource, studentCanSee, type Who } from "@/lib/resources";
@@ -74,6 +77,9 @@ export default async function MaterialPage({ params, searchParams }: { params: P
                   <button className="btn" name="op" value={r.visible ? "hide" : "show"}>{r.visible ? d.resHide : d.resShow}</button>
                 </form>
               )}
+              <CourseMenu label={d.dupTitle} title={d.dupTitle}>
+                <DuplicatePanel courseId={course.id} item={`resource:${r.id}`} classes={await otherClasses(me, course.id)} w={dupWords(d)} />
+              </CourseMenu>
             </div>
           )}
         </div>

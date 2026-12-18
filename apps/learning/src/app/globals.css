@@ -1296,6 +1296,10 @@ html[data-class-small="1"] .class-head-actions .btn { min-height: 40px; }
 .folder .folder .folder-body { padding: 0 0 6px 34px; }
 .folder .folder .folder .folder-name { font-family: inherit; font-weight: 700; font-size: 16px; letter-spacing: 0; }
 .folder-body > .list > li { padding: 10px 0; }
+.dup-btn { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.dup-said { flex: 1 1 100%; font-size: 14px; }
+.dup-said:empty { position: absolute; } /* takes no room, but stays there for screen readers */
+.dup-panel .btn { min-height: 44px; max-width: 100%; white-space: normal; text-align: left; }
 .folder-body > .list > li:first-child { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
 .folder-body > .list .grow { min-width: min(200px, 100%); }
 .folder-body > .list h3 { font-size: 16px; }

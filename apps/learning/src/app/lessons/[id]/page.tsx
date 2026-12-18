@@ -2,7 +2,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
-import { lessonAccess, lang, updatesViewer } from "@/lib/access";
+import { lessonAccess, lang, otherClasses, updatesViewer } from "@/lib/access";
+import { DuplicatePanel } from "@/components/Duplicate";
+import { CourseMenu } from "@/components/CourseMenu";
+import { dupWords } from "@/lib/dup-words";
 import { dict } from "@/lib/i18n";
 import { asView, setStudentView } from "@/lib/organize";
 import { TopBar } from "@/components/TopBar";
@@ -53,6 +56,9 @@ export default async function ReadLesson({ params }: { params: Promise<{ id: str
             <div className="row" style={{ gap: 8 }}>
               <Link className="btn" href={`/lessons/${lesson.id}/edit`}>{d.edit}</Link>
               <Link className="btn btn-primary" href={`/lessons/${lesson.id}/present`}>{d.present}</Link>
+              <CourseMenu label={d.dupTitle} title={d.dupTitle}>
+                <DuplicatePanel courseId={course.id} item={`lesson:${lesson.id}`} classes={await otherClasses(access.me, course.id)} w={dupWords(d)} />
+              </CourseMenu>
             </div>
           )}
         </div>

@@ -2,6 +2,7 @@ import { getDb, type Queryable, type Row } from "./db";
 import { syncSection } from "./course-standards";
 import { orderTree, subtreeIds } from "./units";
 import { type Block, assignmentIdsIn, normalizeBlocks, remapAssignments } from "./blocks";
+import { orderLike, parseKey, placeAfter, type ItemKey } from "./organize";
 
 /**
  * Courses that last and their yearly sections (migration 017).
@@ -22,6 +23,9 @@ import { type Block, assignmentIdsIn, normalizeBlocks, remapAssignments } from "
  * class resources (hidden from students until the teacher shows them), rubrics, the standards and grade categories they use, outside-tool
  * placements). Never students, submissions, grades or dates: copies are
  * drafts, lessons unscheduled, assignments unpublished with no due date.
+ *
+ * The same copying makes a DUPLICATE in the same class (`duplicateHere`):
+ * right after the original, its name marked as a copy.
  */
 
 export type Ctx = { tenantId: string; userId: string };
@@ -294,7 +298,50 @@ function uuidsIn(value: unknown): string[] {
  * teaches `targetId` now; this checks they may copy from `sourceId`.
  */
 export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, picks: CopyPicks): Promise<CopyResult> {
-  if (!isId(sourceId) || !isId(targetId) || sourceId === targetId) throw new CopyError("bad");
+  if (sourceId === targetId) throw new CopyError("bad");
+  return (await copyIn(ctx, sourceId, targetId, picks, "")).result;
+}
+
+/** What a duplicate button may name: an item of the class page, or a whole folder. */
+export type DuplicateKey = ItemKey | `folder:${string}`;
+export type Made = { key: DuplicateKey; title: string };
+
+/** Item and folder keys as the copy's picks; anything else is dropped. */
+export function picksOf(keys: unknown[]): Required<{ [K in keyof CopyPicks]: string[] }> {
+  const out = { units: [] as string[], lessons: [] as string[], assignments: [] as string[], resources: [] as string[] };
+  for (const raw of keys) {
+    const folder = /^folder:(.+)$/.exec(String(raw ?? ""));
+    if (folder) { if (isId(folder[1])) out.units.push(folder[1].toLowerCase()); continue; }
+    const k = parseKey(raw);
+    if (k) out[k.kind === "lesson" ? "lessons" : k.kind === "assignment" ? "assignments" : "resources"].push(k.id);
+  }
+  return out;
+}
+
+/**
+ * Duplicates items and whole folders inside their own class. Each copy is a
+ * draft right after its original, called "<title> (copy)"; what is inside a
+ * folder keeps its name. `word` is "copy" in the teacher's language.
+ */
+export async function duplicateHere(ctx: Ctx, courseId: string, keys: unknown[], word: string): Promise<Made[]> {
+  return (await copyIn(ctx, courseId, courseId, picksOf(keys), word || "copy")).made;
+}
+
+/** "Essay" -> "Essay (copy)", then "Essay (copy 2)": never a copy of a copy of a copy, and never a name in use. */
+export function copyName(title: string, word: string, taken: Iterable<string>): string {
+  const used = new Set([...taken].map((t) => t.toLowerCase()));
+  const base = title.replace(/ \((?:copy|copia)(?: \d+)?\)$/i, "");
+  for (let n = 1; ; n++) {
+    const end = n === 1 ? ` (${word})` : ` (${word} ${n})`;
+    const name = base.slice(0, SECTION_LIMITS.name - end.length).trimEnd() + end;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}
+
+/** The one copier. `word` is set only for a duplicate in the same class. */
+async function copyIn(ctx: Ctx, sourceId: string, targetId: string, picks: CopyPicks, word: string): Promise<{ result: CopyResult; made: Made[] }> {
+  const same = sourceId === targetId;
+  if (!isId(sourceId) || !isId(targetId) || same !== !!word) throw new CopyError("bad");
   const pickUnits = ids(picks.units), pickAssignments = ids(picks.assignments), pickResources = ids(picks.resources);
   let pickLessons = ids(picks.lessons);
   if (!pickUnits.length && !pickLessons.length && !pickAssignments.length && !pickResources.length) throw new CopyError("nothing");
@@ -312,7 +359,8 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
       ? await q.query("SELECT * FROM class_resources WHERE tenant_id = $1 AND course_id = $2 AND archived = false AND id = ANY($3::uuid[]) ORDER BY position, created_at",
         [T, sourceId, pickResources])
       : [];
-    pickLessons = [...new Set([...pickLessons, ...resources.filter((r) => r.lesson_id).map((r) => String(r.lesson_id))])];
+    // (A duplicate in the same class goes on pointing at the same lesson.)
+    if (!same) pickLessons = [...new Set([...pickLessons, ...resources.filter((r) => r.lesson_id).map((r) => String(r.lesson_id))])];
 
     // A picked folder brings every folder inside it; parents come before their folders (tree order).
     const tree = pickUnits.length
@@ -329,7 +377,7 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
         "SELECT * FROM class_resources WHERE tenant_id = $1 AND course_id = $2 AND archived = false AND unit_id = ANY($3::uuid[]) ORDER BY position, created_at",
         [T, sourceId, unitIds]);
       for (const r of inFolders) if (!have.has(String(r.id))) resources.push(r);
-      pickLessons = [...new Set([...pickLessons, ...inFolders.filter((r) => r.lesson_id).map((r) => String(r.lesson_id))])];
+      if (!same) pickLessons = [...new Set([...pickLessons, ...inFolders.filter((r) => r.lesson_id).map((r) => String(r.lesson_id))])];
     }
     const lessons = await q.query(
       `SELECT * FROM lessons WHERE tenant_id = $1 AND course_id = $2 AND archived = false
@@ -339,9 +387,23 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
     const assignments = club ? [] : await q.query(
       `SELECT * FROM assignments WHERE tenant_id = $1 AND course_id = $2 AND archived = false
          AND (id = ANY($3::uuid[]) OR unit_id = ANY($4::uuid[])) ORDER BY due_on NULLS LAST, created_at`,
-      // A lesson's assignment slides bring their assignments with it.
-      [T, sourceId, [...new Set([...pickAssignments, ...lessons.flatMap((l) => assignmentIdsIn(blocksOf(l.blocks)))])], unitIds],
+      // A lesson's assignment slides bring their assignments with it (into another class; here the slides go on showing the same ones).
+      [T, sourceId, [...new Set([...pickAssignments, ...(same ? [] : lessons.flatMap((l) => assignmentIdsIn(blocksOf(l.blocks))))])], unitIds],
     );
+
+    // A duplicate's own name, given to what was asked for; what came inside a folder keeps its name.
+    const made: Made[] = [];
+    const taken = new Map<string, string[]>();
+    const nameOf = async (table: "units" | "lessons" | "assignments" | "class_resources", r: { title?: unknown; unit_id?: unknown }, inFolder: boolean): Promise<string> => {
+      const title = String(r.title ?? "");
+      if (!same || inFolder || !title) return title;
+      if (!taken.has(table)) taken.set(table, (await q.query(`SELECT title FROM ${table} WHERE tenant_id = $1 AND course_id = $2`, [T, targetId])).map((x) => String(x.title)));
+      const name = copyName(title, word, taken.get(table)!);
+      taken.get(table)!.push(name);
+      return name;
+    };
+    const inCopied = (r: Row) => !!r.unit_id && picked.has(String(r.unit_id));
+    const copies = new Map<string, string>();
 
     // Units: picked ones are copied after the target's own. A single item
     // from a unit that isn't copied goes into the target's unit of the same
@@ -351,13 +413,24 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
     let top = Number(next);
     for (const u of units) {
       // Inside a folder that is copied too: same place in it. Otherwise a new unit after the target's own.
-      const parent = u.parentId ? unitMap.get(u.parentId) ?? null : null;
+      // A duplicate's own folder goes beside the original, right after it.
+      const inside = u.parentId ? unitMap.get(u.parentId) ?? null : null;
+      const parent = inside ?? (same ? u.parentId : null);
+      const title = await nameOf("units", { title: u.title }, !!inside);
       const [n] = await q.query("INSERT INTO units (tenant_id, course_id, title, position, parent_id) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-        [T, targetId, u.title, parent ? u.position : top++, parent]);
+        [T, targetId, title, inside ? u.position : top++, parent]);
       unitMap.set(u.id, String(n.id));
+      if (same && !inside) {
+        made.push({ key: `folder:${n.id}`, title });
+        const beside = (await q.query(
+          "SELECT id FROM units WHERE tenant_id = $1 AND course_id = $2 AND parent_id IS NOT DISTINCT FROM $3::uuid AND id <> $4 ORDER BY position, created_at",
+          [T, targetId, parent, n.id])).map((x) => String(x.id));
+        beside.splice(beside.indexOf(u.id) + 1, 0, String(n.id));
+        for (const [i, id] of beside.entries()) await q.query("UPDATE units SET position = $3 WHERE tenant_id = $1 AND id = $2", [T, id, i]);
+      }
     }
     const strays = [...new Set([...lessons, ...assignments].map((r) => r.unit_id).filter((u) => u && !unitMap.has(String(u))).map(String))];
-    if (strays.length) {
+    if (strays.length && !same) {
       const rows = await q.query(
         `SELECT s.id AS from_id, t.id AS to_id FROM units s
            JOIN LATERAL (SELECT id FROM units t WHERE t.tenant_id = $1 AND t.course_id = $2 AND lower(t.title) = lower(s.title)
@@ -367,7 +440,7 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
       );
       for (const r of rows) unitMap.set(String(r.from_id), String(r.to_id));
     }
-    const unitFor = (u: unknown) => (u ? unitMap.get(String(u)) ?? null : null);
+    const unitFor = (u: unknown) => (u ? unitMap.get(String(u)) ?? (same ? String(u) : null) : null);
 
     // Standards the copied work names, matched to the target's by library
     // item, else by code; a missing one is added to the target.
@@ -379,7 +452,7 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
     ]);
     const stdMap = new Map<string, string>();
     let standardsAdded = 0;
-    if (named.size) {
+    if (named.size && !same) {
       const targetStandards = await q.query("SELECT * FROM standards WHERE tenant_id = $1 AND course_id = $2 AND archived = false", [T, targetId]);
       const [{ pos }] = await q.query("SELECT COALESCE(max(position) + 1, 0)::int AS pos FROM standards WHERE tenant_id = $1 AND course_id = $2", [T, targetId]);
       let p = Number(pos);
@@ -402,7 +475,7 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
     // Grade categories by name; a missing one is added with its weight.
     const catMap = new Map<string, string>();
     let categoriesAdded = 0;
-    const usedCats = [...new Set(assignments.map((a) => a.category_id).filter(Boolean).map(String))];
+    const usedCats = same ? [] : [...new Set(assignments.map((a) => a.category_id).filter(Boolean).map(String))];
     if (usedCats.length) {
       const src = await q.query("SELECT * FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 AND id = ANY($3::uuid[])", [T, sourceId, usedCats]);
       const tgt = await q.query("SELECT * FROM grade_categories WHERE tenant_id = $1 AND course_id = $2", [T, targetId]);
@@ -437,18 +510,21 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
     // Assignments before lessons, so a lesson's assignment slides can point at the copies.
     const assignmentMap = new Map<string, string>();
     for (const a of assignments) {
+      const title = await nameOf("assignments", a, inCopied(a));
       const [n] = await q.query(
         `INSERT INTO assignments (tenant_id, course_id, unit_id, category_id, title, instructions, kind, points,
                                   rubric, quiz, standards, published, grades_released, created_by, updated_by, instructions_doc, hand_in, lockdown)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10::jsonb, $11::jsonb, false, false, $12, $12, $13::jsonb, $14, $15) RETURNING id`,
-        [T, targetId, unitFor(a.unit_id), a.category_id ? catMap.get(String(a.category_id)) ?? null : null,
-          a.title, a.instructions, a.kind, a.points,
+        [T, targetId, unitFor(a.unit_id), a.category_id ? (same ? a.category_id : catMap.get(String(a.category_id)) ?? null) : null,
+          title, a.instructions, a.kind, a.points,
           a.rubric == null ? null : JSON.stringify(remap(a.rubric, stdMap)),
           a.quiz == null ? null : JSON.stringify(remap(a.quiz, stdMap)),
           a.standards == null ? null : JSON.stringify(remap(a.standards, stdMap)), ctx.userId,
           a.instructions_doc == null ? null : typeof a.instructions_doc === "string" ? a.instructions_doc : JSON.stringify(a.instructions_doc), a.hand_in ?? "text", !!a.lockdown],
       );
       assignmentMap.set(String(a.id), String(n.id));
+      copies.set(`assignment:${a.id}`, `assignment:${n.id}`);
+      if (same && !inCopied(a)) made.push({ key: `assignment:${n.id}`, title });
       // Answer keys and grading materials (migration 035) come along, still teacher-only.
       await q.query(
         `INSERT INTO grading_materials (tenant_id, assignment_id, role, title, file_id, url, position, created_by)
@@ -459,25 +535,33 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
 
     const lessonMap = new Map<string, string>();
     for (const l of lessons) {
+      const title = await nameOf("lessons", l, inCopied(l));
       const [n] = await q.query(
         `INSERT INTO lessons (tenant_id, course_id, title, duration_min, blocks, unit_id, standards, created_by, updated_by)
          VALUES ($1, $2, $3, $4, '[]'::jsonb, $5, $6::jsonb, $7, $7) RETURNING id`,
-        [T, targetId, l.title, l.duration_min, unitFor(l.unit_id),
+        [T, targetId, title, l.duration_min, unitFor(l.unit_id),
           l.standards == null ? null : JSON.stringify(remap(l.standards, stdMap)), ctx.userId],
       );
       const newId = String(n.id);
       lessonMap.set(String(l.id), newId);
+      copies.set(`lesson:${l.id}`, `lesson:${newId}`);
+      if (same && !inCopied(l)) made.push({ key: `lesson:${newId}`, title });
       const linkMap = new Map<string, string>();
       for (const linkId of uuidsIn(l.blocks)) {
         const link = links.find((k) => String(k.id) === linkId);
         if (link) linkMap.set(linkId, await copyLink(link, newId, null));
       }
-      await q.query("UPDATE lessons SET blocks = $3::jsonb WHERE tenant_id = $1 AND id = $2",
-        [T, newId, JSON.stringify(remapAssignments(remap(blocksOf(l.blocks), linkMap), assignmentMap))]);
+      const blocks = remap(blocksOf(l.blocks), linkMap);
+      // In the same class a slide goes on showing its assignment or groups, unless the assignment was copied with it.
+      const shown = same
+        ? blocks.map((b) => (b.type === "assignment" && assignmentMap.has(b.assignmentId) ? { ...b, assignmentId: assignmentMap.get(b.assignmentId)! } : b))
+        : remapAssignments(blocks, assignmentMap);
+      await q.query("UPDATE lessons SET blocks = $3::jsonb WHERE tenant_id = $1 AND id = $2", [T, newId, JSON.stringify(shown)]);
     }
 
     const [{ rpos }] = await q.query("SELECT COALESCE(max(position) + 1, 0)::int AS rpos FROM class_resources WHERE tenant_id = $1 AND course_id = $2", [T, targetId]);
     for (const [i, r] of resources.entries()) {
+      const title = await nameOf("class_resources", r, inCopied(r));
       let block = r.block;
       if (block != null) {
         const linkMap = new Map<string, string>();
@@ -487,14 +571,20 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
         }
         block = remap(remap(block, linkMap), stdMap);
       }
-      await q.query(
+      const [n] = await q.query(
         `INSERT INTO class_resources (tenant_id, course_id, kind, title, note, block, lesson_id, visible, position, created_by, updated_by, unit_id, unit_position)
-         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, false, $8, $9, $9, $10, $11)`,
-        [T, targetId, r.kind, r.title, r.note, block == null ? null : JSON.stringify(block),
-          r.lesson_id ? lessonMap.get(String(r.lesson_id)) ?? null : null, Number(rpos) + i, ctx.userId,
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, false, $8, $9, $9, $10, $11) RETURNING id`,
+        [T, targetId, r.kind, title, r.note, block == null ? null : JSON.stringify(block),
+          r.lesson_id ? lessonMap.get(String(r.lesson_id)) ?? (same ? r.lesson_id : null) : null, Number(rpos) + i, ctx.userId,
           unitFor(r.unit_id), unitFor(r.unit_id) ? r.unit_position ?? null : null],
       );
+      copies.set(`resource:${r.id}`, `resource:${n.id}`);
+      if (same && !inCopied(r)) made.push({ key: `resource:${n.id}`, title });
     }
+
+    // A copied folder's items keep the order their originals have; a duplicate goes right after its original.
+    for (const u of units) await orderLike(q, ctx, { courseId: sourceId, unitId: u.id }, targetId, copies);
+    if (same) for (const [from, to] of copies) if (made.some((m) => m.key === to)) await placeAfter(q, ctx, targetId, from as ItemKey, to as ItemKey);
 
     const result: CopyResult = {
       units: units.length, lessons: lessons.length, assignments: assignments.length, resources: resources.length,
@@ -502,7 +592,7 @@ export async function copyContent(ctx: Ctx, sourceId: string, targetId: string, 
     };
     await q.query("INSERT INTO content_copies (tenant_id, from_course, to_course, copied_by, counts) VALUES ($1, $2, $3, $4, $5::jsonb)",
       [T, sourceId, targetId, ctx.userId, JSON.stringify(result)]);
-    return result;
+    return { result, made };
   });
 }
 

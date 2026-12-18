@@ -2,7 +2,9 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { courseAccess, ctx, lang, studentsOf, updatesViewer } from "@/lib/access";
+import { courseAccess, ctx, lang, otherClasses, studentsOf, updatesViewer } from "@/lib/access";
+import { DuplicateButton, DuplicatePanel } from "@/components/Duplicate";
+import { dupWords, type DupWords } from "@/lib/dup-words";
 import { isPracticeCourse, fillPractice, clearPractice } from "@/lib/practice";
 import { actorOf, audit, courseGradesSnapshot, titleOf } from "@/lib/audit";
 import { requireMe } from "@/lib/auth";
@@ -239,6 +241,7 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
   const fillName = (s: string, name: string) => s.replace("{name}", name);
   const today = new Date().toLocaleDateString(L === "es" ? "es" : "en-US", { month: "short", day: "numeric" });
   const choices = unitChoices(units);
+  const dup = dupWords(d), others = await otherClasses(me, course.id);
   // Folders inside folders (units.ts): a unit is a card; its folders sit inside it, after its own items.
   const kidsOf = (id: string | null) => units.filter((u) => u.parentId === id);
   const heightOf = (u: Unit) => {
@@ -296,6 +299,10 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                   </select>
                   <button className="btn btn-sm" name="op" value="parent">{d.orgMove}</button>
                 </form>
+                <div className="stack" style={{ gap: 6, marginTop: 14 }}>
+                  <span className="label">{d.dupTitle}</span>
+                  <DuplicatePanel courseId={course.id} item={`folder:${unit.id}`} classes={others} w={dup} />
+                </div>
                 <form action={unitAction} className="stack" style={{ gap: 6, marginTop: 14 }}>
                   <input type="hidden" name="courseId" value={course.id} />
                   <input type="hidden" name="unitId" value={unit.id} />
@@ -312,10 +319,10 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
             {items.map((i, ii) => {
               const org = organizing ? { group: unit?.id || "loose", first: ii === 0, last: ii === items.length - 1 } : null;
               return i.kind === "lesson"
-                ? <LessonRow key={i.lesson.id} l={i.lesson} live={live === i.lesson.id} d={d} place={placeOf(i)} org={org} day={dayLabel} />
+                ? <LessonRow key={i.lesson.id} courseId={course.id} dup={dup} l={i.lesson} live={live === i.lesson.id} d={d} place={placeOf(i)} org={org} day={dayLabel} />
                 : i.kind === "assignment"
-                  ? <AssignmentRow key={i.assignment.id} a={i.assignment} d={d} L={L} place={placeOf(i)} org={org} toGrade={toGrade.get(i.assignment.id) ?? 0} />
-                  : <MaterialRow key={i.resource.id} r={i.resource} courseId={course.id} d={d} org={org} />;
+                  ? <AssignmentRow key={i.assignment.id} courseId={course.id} dup={dup} a={i.assignment} d={d} L={L} place={placeOf(i)} org={org} toGrade={toGrade.get(i.assignment.id) ?? 0} />
+                  : <MaterialRow key={i.resource.id} dup={dup} r={i.resource} courseId={course.id} d={d} org={org} />;
             })}
           </ul>
         )}
@@ -453,6 +460,9 @@ export default async function CoursePage({ params, searchParams }: { params: Pro
                   <button className="btn btn-sm" name="op" value="view">{d.orgApply}</button>
                 </div>
                 <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.orgAssignNote}</p>
+                <div style={{ borderTop: "1px solid var(--line)", paddingTop: 8 }}>
+                  <DuplicatePanel courseId={course.id} classes={others} w={dup} />
+                </div>
                 <div className="row" style={{ gap: 8, flexWrap: "wrap", borderTop: "1px solid var(--line)", paddingTop: 8 }}>
                   <label className="label" htmlFor="org-ptitle" style={{ margin: 0 }}>{d.resPresentTitle}</label>
                   <input id="org-ptitle" name="title" className="field" style={{ flex: "1 1 200px", width: "auto" }} maxLength={200} placeholder={`${d.resPresentation} · ${today}`} />
@@ -543,7 +553,7 @@ function ViewPill({ view, d }: { view: Place["studentView"]; d: Dict }) {
   return <span className="pill" style={{ marginLeft: 6 }}>{view === "thread" ? d.svPillThread : d.svPillList}</span>;
 }
 
-function LessonRow({ l, live, d, place, org, day }: { l: LessonSummary; live: boolean; d: Dict; place: Place; org: Org; day: (d: string | null) => string }) {
+function LessonRow({ l, live, d, place, org, day, courseId, dup }: { courseId: string; dup: DupWords; l: LessonSummary; live: boolean; d: Dict; place: Place; org: Org; day: (d: string | null) => string }) {
   return (
     <li>
       {org ? <OrgControls k={`lesson:${l.id}`} title={l.title} org={org} d={d} /> : <span className="shape s-arch" aria-hidden="true" />}
@@ -557,11 +567,12 @@ function LessonRow({ l, live, d, place, org, day }: { l: LessonSummary; live: bo
       </div>
       {!org && <Link className="btn" href={`/lessons/${l.id}/edit`}>{d.edit}</Link>}
       {!org && <Link className="btn btn-primary" href={`/lessons/${l.id}/present`}>{d.present}</Link>}
+      {!org && <DuplicateButton courseId={courseId} item={`lesson:${l.id}`} title={l.title} w={dup} />}
     </li>
   );
 }
 
-function AssignmentRow({ a, d, L, place, org, toGrade }: { a: Assignment; d: Dict; L: Lang; place: Place; org: Org; toGrade: number }) {
+function AssignmentRow({ a, d, L, place, org, toGrade, courseId, dup }: { courseId: string; dup: DupWords; a: Assignment; d: Dict; L: Lang; place: Place; org: Org; toGrade: number }) {
   return (
     <li>
       {org ? <OrgControls k={`assignment:${a.id}`} title={a.title} org={org} d={d} /> : <span className="shape s-tri" aria-hidden="true" />}
@@ -578,12 +589,13 @@ function AssignmentRow({ a, d, L, place, org, toGrade }: { a: Assignment; d: Dic
       {!org && (toGrade > 0
         ? <Link className="btn btn-grade" href={`/assignments/${a.id}/grade`}>{d.ctToGrade.replace("{n}", String(toGrade))}<span className="sr-only">: {a.title}</span></Link>
         : <Link className="btn btn-primary" href={`/assignments/${a.id}/grade`}>{d.openGrading}</Link>)}
+      {!org && <DuplicateButton courseId={courseId} item={`assignment:${a.id}`} title={a.title} w={dup} />}
     </li>
   );
 }
 
 /** A class material (migration 027): opens its own page, where the teacher edits, shows/hides or archives it. */
-function MaterialRow({ r, courseId, d, org }: { r: Resource; courseId: string; d: Dict; org: Org }) {
+function MaterialRow({ r, courseId, d, org, dup }: { dup: DupWords; r: Resource; courseId: string; d: Dict; org: Org }) {
   const kind = r.kind === "lesson" ? d.lesson : r.block ? materialKind(r.block, d) : d.matMaterial;
   const shape = r.kind === "lesson" ? "s-arch" : r.block ? BLOCK_SHAPE[r.block.type] : "s-circle";
   return (
@@ -598,6 +610,7 @@ function MaterialRow({ r, courseId, d, org }: { r: Resource; courseId: string; d
       </div>
       {!org && r.kind === "block" && <Link className="btn" href={`/courses/${courseId}/materials/${r.id}?edit=1`}>{d.edit}</Link>}
       {!org && <Link className="btn btn-primary" href={`/courses/${courseId}/materials/${r.id}`}>{d.matOpen}</Link>}
+      {!org && <DuplicateButton courseId={courseId} item={`resource:${r.id}`} title={r.title} w={dup} />}
     </li>
   );
 }

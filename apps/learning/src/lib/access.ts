@@ -112,6 +112,15 @@ export async function standardsViewer(me: Me): Promise<Viewer | null> {
   return teaches.length || admin ? { ...ctx(me), admin, teaches } : null;
 }
 
+/** The other classes this person teaches now, for "copy to" buttons. Clubs last: they take no assignments. */
+export async function otherClasses(me: Me, courseId: string): Promise<{ id: string; name: string; club: boolean }[]> {
+  const { classes } = await myClasses();
+  return (await myCourses(me.tenantId, classes, me.id))
+    .filter((c) => c.role === "teacher" && c.id !== courseId)
+    .map((c) => ({ id: c.id, name: c.name, club: c.kind === "club" }))
+    .sort((a, b) => Number(a.club) - Number(b.club));
+}
+
 /** `audiences`: what the school belongs to ('NAD'), for the standards library's NAD-only sets. */
 export function ctx(me: Me) {
   return { tenantId: me.tenantId, userId: me.id, audiences: audiencesOf(me.tenantAffiliations) };

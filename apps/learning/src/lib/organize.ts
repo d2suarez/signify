@@ -64,17 +64,23 @@ export async function itemPlaces(ctx: Ctx, courseId: string): Promise<Map<string
   }]));
 }
 
-/** A unit's items in the order the course page shows them. */
+/**
+ * A unit's items in the order the course page shows them: placed by hand
+ * first, then by date; where those are the same, pages, then work, then
+ * materials, each in its own list's order (listLessons, listAssignments,
+ * listResources). Moving or duplicating numbers the whole folder from this,
+ * so any difference from the page would make other items change place.
+ */
 async function unitItems(q: Queryable, ctx: Ctx, courseId: string, unitId: string | null): Promise<string[]> {
   const rows = await q.query(
     `SELECT kind, id FROM (
-       SELECT 'lesson' AS kind, id, unit_id, position, planned_for AS day, created_at FROM lessons WHERE tenant_id = $1 AND course_id = $2 AND archived = false
+       SELECT 'lesson' AS kind, 1 AS rank, id, unit_id, position, planned_for AS day, NULL::timestamptz AS due_at, 0 AS listed, created_at FROM lessons WHERE tenant_id = $1 AND course_id = $2 AND archived = false
        UNION ALL
-       SELECT 'assignment', id, unit_id, position, due_on, created_at FROM assignments WHERE tenant_id = $1 AND course_id = $2 AND archived = false
+       SELECT 'assignment', 2, id, unit_id, position, due_on, due_at, 0, created_at FROM assignments WHERE tenant_id = $1 AND course_id = $2 AND archived = false
        UNION ALL
-       SELECT 'resource', id, unit_id, unit_position, NULL::date, created_at FROM class_resources WHERE tenant_id = $1 AND course_id = $2 AND archived = false AND unit_id IS NOT NULL
+       SELECT 'resource', 3, id, unit_id, unit_position, NULL::date, NULL::timestamptz, position, created_at FROM class_resources WHERE tenant_id = $1 AND course_id = $2 AND archived = false
      ) x WHERE unit_id IS NOT DISTINCT FROM $3::uuid
-     ORDER BY position NULLS LAST, coalesce(day::text, '9999'), created_at, kind DESC, id`,
+     ORDER BY position NULLS LAST, CASE WHEN position IS NULL THEN coalesce(day::text, '9999') END, rank, day NULLS LAST, due_at NULLS LAST, listed, created_at, id`,
     [ctx.tenantId, courseId, unitId],
   );
   return rows.map((r) => `${r.kind}:${r.id}`);
@@ -137,6 +143,24 @@ export async function moveItemsToUnit(ctx: Ctx, courseId: string, keys: unknown[
     await numberUnit(q, ctx, courseId, order);
     return n;
   });
+}
+
+/** Puts `key`, an item already in the same folder as `after`, right after it (a duplicate beside its original). */
+export async function placeAfter(q: Queryable, ctx: Ctx, courseId: string, after: ItemKey, key: ItemKey): Promise<void> {
+  const k = parseKey(after)!;
+  const at = await unitOf(q, ctx, courseId, k.kind, k.id);
+  if (!at) return;
+  const order = (await unitItems(q, ctx, courseId, at.unitId)).filter((x) => x !== key);
+  const i = order.indexOf(after);
+  if (i < 0) return;
+  order.splice(i + 1, 0, key);
+  await numberUnit(q, ctx, courseId, order);
+}
+
+/** Gives a copied folder's items the order their originals have (`copies`: original key -> copy's key). */
+export async function orderLike(q: Queryable, ctx: Ctx, from: { courseId: string; unitId: string }, toCourseId: string, copies: Map<string, string>): Promise<void> {
+  const order = (await unitItems(q, ctx, from.courseId, from.unitId)).flatMap((k) => copies.get(k) ?? []);
+  await numberUnit(q, ctx, toCourseId, order);
 }
 
 // ---------- what students see, and the class's Updates ----------

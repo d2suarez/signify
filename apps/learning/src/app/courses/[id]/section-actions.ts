@@ -2,10 +2,11 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { courseAccess, ctx, isSchoolAdmin } from "@/lib/access";
+import { courseAccess, ctx, isSchoolAdmin, lang } from "@/lib/access";
+import { dict } from "@/lib/i18n";
 import { requireMe } from "@/lib/auth";
 import {
-  moveSection, copyContent, requestShare, answerShare, renameCatalog, CopyError, type CopyResult,
+  moveSection, copyContent, duplicateHere, picksOf, noteTeacher, requestShare, answerShare, renameCatalog, CopyError, type CopyResult, type DuplicateKey,
 } from "@/lib/sections";
 
 /** Only a teacher of the class now (live from Signify ID) changes it. */
@@ -37,6 +38,40 @@ export async function copyInto(_prev: CopyState, formData: FormData): Promise<Co
     return { ok: true, result };
   } catch (e) {
     if (e instanceof CopyError) return { ok: false, error: e.message === "nothing" ? "nothing" : e.message === "bad" ? "bad" : "forbidden" };
+    throw e;
+  }
+}
+
+export type Duplicated =
+  | { ok: true; made: { title: string; href: string }[]; sent: { name: string; href: string; count: number } | null }
+  | { ok: false; error: "nothing" | "failed" };
+
+const openAt = (courseId: string, key: DuplicateKey) => {
+  const [kind, id] = key.split(":");
+  return kind === "assignment" ? `/assignments/${id}` : kind === "lesson" ? `/lessons/${id}/edit`
+    : kind === "folder" ? `/courses/${courseId}#unit-${id}` : `/courses/${courseId}/materials/${id}?edit=1`;
+};
+
+/** The Duplicate buttons: items or whole folders of a class, copied in place or into another class the person teaches now. */
+export async function duplicateItems(courseId: string, keys: string[], toCourseId: string | null): Promise<Duplicated> {
+  const access = await teaching(courseId);
+  if (!access || !Array.isArray(keys)) return { ok: false, error: "failed" };
+  const c = ctx(access.me);
+  try {
+    await noteTeacher(c, access.course.id);
+    if (!toCourseId || toCourseId === access.course.id) {
+      const made = await duplicateHere(c, access.course.id, keys, dict(await lang()).dupWord);
+      revalidatePath(`/courses/${access.course.id}`);
+      return made.length ? { ok: true, made: made.map((m) => ({ title: m.title, href: openAt(access.course.id, m.key) })), sent: null } : { ok: false, error: "nothing" };
+    }
+    const to = await teaching(toCourseId);
+    if (!to) return { ok: false, error: "failed" };
+    const r = await copyContent(c, access.course.id, to.course.id, picksOf(keys));
+    revalidatePath(`/courses/${to.course.id}`);
+    const count = r.units + r.lessons + r.assignments + r.resources;
+    return count ? { ok: true, made: [], sent: { name: to.course.name, href: `/courses/${to.course.id}`, count } } : { ok: false, error: "nothing" };
+  } catch (e) {
+    if (e instanceof CopyError) return { ok: false, error: e.message === "nothing" ? "nothing" : "failed" };
     throw e;
   }
 }

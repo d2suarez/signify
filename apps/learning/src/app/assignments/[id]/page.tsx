@@ -6,7 +6,9 @@ import { finalScore } from "@/lib/late-policy";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { requireMe } from "@/lib/auth";
-import { assignmentAccess, ctx, lang, studentsOf } from "@/lib/access";
+import { assignmentAccess, ctx, lang, otherClasses, studentsOf } from "@/lib/access";
+import { DuplicatePanel } from "@/components/Duplicate";
+import { dupWords } from "@/lib/dup-words";
 import { getSubmission, isClosed, isLate, listSubmissions } from "@/lib/assignments";
 import { workStatus, type WorkItem } from "@/lib/family";
 import { handInStep } from "@/lib/hand-in-view";
@@ -81,6 +83,7 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
       gradesFor(c, a.id).then((g) => g.some((x) => x.score !== null || !!x.parts)),
     ]);
     const [lock, roster, closed] = await Promise.all([lockdownState(c, a.id), studentsOf(access), lockedBy(me.tenantId, a)]);
+    const others = await otherClasses(me, course.id);
     const handed = new Set(subs.filter((s) => s.submittedAt).map((s) => s.studentId));
     return (
       <>
@@ -92,6 +95,11 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
             standards={options}
             attempted={new Set(attempts.filter((x) => x.submittedAt).map((x) => x.studentId)).size}
             groupSets={sets.map((g) => ({ id: g.id, name: g.name }))} graded={graded} closed={closed ?? ""} />
+          <section className="card stack" style={{ marginTop: 24, gap: 8 }} aria-labelledby="dup-title">
+            <h2 id="dup-title" className="label">{d.dupTitle}</h2>
+            <DuplicatePanel courseId={course.id} item={`assignment:${a.id}`} classes={others} w={dupWords(d)} hint={false} />
+            <span className="muted" style={{ fontSize: 13 }}>{d.dupHintSaved}</span>
+          </section>
           {a.kind !== "offline" && <AssignmentLock assignmentId={a.id} closesAt={a.closesAt} quiz={a.kind === "quiz"} d={d} lang={L} schoolZone={SCHOOL_TZ} />}
           {a.kind !== "offline" && (
             <LockdownCard assignmentId={a.id} on={a.lockdown} quitCode={lock.quitCode} exceptions={lock.exceptions}
