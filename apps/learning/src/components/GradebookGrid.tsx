@@ -34,7 +34,7 @@ export default function GradebookGrid(props: {
   courseId: string; periodKey: string; periodLabel: string; weighted: boolean; categories: Cat[];
   assignments: A[]; rows: R[]; noDueDate: number; uncategorized: number; d: Dict;
   /** The school's scale for this course's band, and each assignment's late policy (null = a mark only). */
-  scale: ScaleRow[]; bandName: string; lateRules: Record<string, Applied | null>;
+  scale: ScaleRow[]; bandName: string; bandPicked: boolean; lateRules: Record<string, Applied | null>;
   /** The period is closed (its grades are the saved finals), or closed and open again for this class (worked out live). */
   closed?: "closed" | "reopened" | null;
   /** Assignments whose scores can't change: they count in a closed period. */
@@ -317,7 +317,7 @@ export default function GradebookGrid(props: {
       <aside className="gb-side">
         <div className="card">
           <p className="label">{d.gbScale}</p>
-          <p className="muted" style={{ fontSize: 13, margin: "4px 0 8px" }}>{d.gbScaleBy.replace("{band}", props.bandName)}</p>
+          <p className="muted" style={{ fontSize: 13, margin: "4px 0 8px" }}>{(props.bandPicked ? d.gbScalePicked : d.gbScaleBy).replace("{band}", props.bandName)}</p>
           <div className="gb-scale">
             {scale.map((s, i) => (
               <span key={s.letter}><b>{s.letter}</b> <span className="muted">{i === 0 ? `${s.min}+` : `${s.min}–${scale[i - 1].min - 1}`}</span></span>
@@ -353,7 +353,7 @@ export default function GradebookGrid(props: {
             <button type="button" className="btn btn-primary" onClick={copy}>{copied ? d.copied : d.copyGrades}</button>
             <a className="btn" href={`/api/courses/${courseId}/facts?period=${periodKey}`} download>{d.downloadFile}</a>
           </div>
-          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>{d.scaleNote.replace("{band}", props.bandName)}</p>
+          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>{(props.bandPicked ? d.scaleNotePicked : d.scaleNote).replace("{band}", props.bandName)}</p>
         </div>
 
         <div className="card">

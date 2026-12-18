@@ -1,0 +1,18 @@
+Points Quarter 1: ana 90.000000 A− 3.667 d0 | ben 40.000000 F 0 d0 | cara 0.000000 F 0 d0
+Points Quarter 1 (student): ana 90.000000 A− 3.667 d0 | ben 40.000000 F 0 d0 | cara 0.000000 F 0 d0
+Points Quarter 2: ana 86.428571 B 3 d1 | ben 67.500000 D+ 1.333 d0 | cara 98.000000 A 4 d1
+Points Quarter 2 (student): ana 86.428571 B 3 d1 | ben 67.500000 D+ 1.333 d0 | cara 98.000000 A 4 d1
+Points Year: ana 87.222222 B 3 d1 | ben 58.333333 F 0 d0 | cara 70.000000 C− 1.667 d1
+Points Year (student): ana 87.222222 B 3 d1 | ben 58.333333 F 0 d0 | cara 70.000000 C− 1.667 d1
+Weighted Quarter 1: ana 74.705882 C 2 d0 | ben 75.294118 C 2 d0 | cara 91.176471 A− 3.67 d0
+Weighted Quarter 1 (student): ana 74.705882 C 2 d0 | ben 75.294118 C 2 d0 | cara 91.176471 A− 3.67 d0
+Weighted Quarter 2: ana 72.500000 C− 1.67 d1 | ben 87.045455 B+ 3.33 d1 | cara 72.272727 C− 1.67 d1
+Weighted Quarter 2 (student): ana 72.500000 C− 1.67 d1 | ben 87.045455 B+ 3.33 d1 | cara 72.272727 C− 1.67 d1
+Weighted Year: ana 76.477273 C 2 d1 | ben 81.136364 B− 2.67 d1 | cara 81.590909 B− 2.67 d1
+Weighted Year (student): ana 76.477273 C 2 d1 | ben 81.136364 B− 2.67 d1 | cara 81.590909 B− 2.67 d1
+Standards Quarter 1: ana 75.000000 C 2 d0 | ben 95.000000 A 4 d0 | cara 55.000000 F 0 d0
+Standards Quarter 1 (student): ana 75.000000 C 2 d0 | ben 95.000000 A 4 d0 | cara 55.000000 F 0 d0
+Standards Quarter 2: ana 95.000000 A 4 d0 | ben 65.000000 D 1 d0 | cara 55.000000 F 0 d0
+Standards Quarter 2 (student): ana 95.000000 A 4 d0 | ben 65.000000 D 1 d0 | cara 55.000000 F 0 d0
+Standards Year: ana 95.000000 A 4 d0 | ben 65.000000 D 1 d0 | cara 55.000000 F 0 d0
+Standards Year (student): ana 95.000000 A 4 d0 | ben 65.000000 D 1 d0 | cara 55.000000 F 0 d0

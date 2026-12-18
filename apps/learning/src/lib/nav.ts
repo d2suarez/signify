@@ -58,6 +58,7 @@ export function tabIsCurrent(tab: NavTab, path: string): boolean {
 export const SCHOOL_SETTINGS: { href: string; word: Key }[] = [
   { href: "/school/periods", word: "periods" },
   { href: "/school/bell", word: "bellTitle" },
+  { href: "/school/grading/plans", word: "gpTitle" },
   { href: "/school/grading", word: "gradingSetupLink" },
   { href: "/school/widgets", word: "wgSchoolLink" },
   { href: "/school/tools", word: "toolsTitle" },

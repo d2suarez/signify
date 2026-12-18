@@ -1,5 +1,6 @@
 import { getDb, type Queryable } from "./db";
 import { bandFor, normalizeScales, readScales, type GradeBand, type SchoolScales, type ScaleProblem } from "./grade-scale";
+import { normalizePolicy, readPolicy, readScaleChoice, resolvePolicy, type Effective, type GradingPolicy, type PolicyProblem, type ScaleChoice } from "./grading-policy";
 import {
   normalizeCoursePolicy, normalizePolicies, readPolicies, ruleFor,
   type Applied, type CoursePolicy, type LatePolicies, type WorkKind,
@@ -21,14 +22,14 @@ import { todayIn } from "./planner";
 
 type Ctx = { tenantId: string; userId: string };
 const UUID = /^[0-9a-f-]{36}$/i;
-export type SettingKey = "scales" | "late" | "widgets" | "closing";
+export type SettingKey = "scales" | "late" | "widgets" | "closing" | "plans";
 /** Where the school's grading periods, scales and late policies live. Teachers' and students' courses use "America/New_York" for now. */
 export const SCHOOL_TZ = "America/New_York";
 
 export type Setting<T> = { value: T; version: number; updatedBy: string | null; updatedAt: string | null };
 export type SettingVersion<T> = { id: string; version: number; value: T; changedBy: string; changedAt: string };
 
-const read = { scales: readScales, late: readPolicies, widgets: normalizeSchoolWidgets, closing: normalizeClosing } as const;
+const read = { scales: readScales, late: readPolicies, widgets: normalizeSchoolWidgets, closing: normalizeClosing, plans: readPolicy } as const;
 const iso = (v: unknown) => (v instanceof Date ? v.toISOString() : v == null ? null : String(v));
 
 async function getSetting<K extends SettingKey>(tenantId: string, key: K, q?: Queryable): Promise<Setting<ReturnType<typeof read[K]>>> {
@@ -49,9 +50,23 @@ export const schoolWidgets = (tenantId: string, q?: Queryable) => getSetting(ten
 /** The grace window after a grading period, and whether periods close by themselves (closing-rules.ts). */
 export const schoolClosing = (tenantId: string, q?: Queryable) => getSetting(tenantId, "closing", q);
 
+/** The school's grading plans and who decides what (grading-policy.ts); value null = never set up. */
+export const schoolPlans = (tenantId: string, q?: Queryable) => getSetting(tenantId, "plans", q);
+
+/** The policy over a class, top level first. A district's would go before the school's: nothing else needs to know. */
+export function policyFrom(school: GradingPolicy | null): Effective {
+  return resolvePolicy([{ from: "school", policy: school }]);
+}
+export async function effectivePolicy(tenantId: string, q?: Queryable): Promise<Effective> {
+  return policyFrom((await schoolPlans(tenantId, q)).value);
+}
+
 export type SaveResult<T> = { ok: true; setting: Setting<T> } | { ok: false; reason: "stale"; current: Setting<T> } | { ok: false; reason: "bad"; problem: ScaleProblem; band?: number };
 
-async function saveSetting<T>(ctx: Ctx, key: SettingKey, value: T, baseVersion: unknown): Promise<SaveResult<T>> {
+/** Runs in the save's own transaction, once the new value is in (the record of which classes it changed). */
+export type Also = (t: Queryable, version: number) => Promise<void>;
+
+async function saveSetting<T>(ctx: Ctx, key: SettingKey, value: T, baseVersion: unknown, also?: Also): Promise<SaveResult<T>> {
   const db = await getDb();
   return db.tx(async (t) => {
     const [cur] = await t.query("SELECT * FROM school_settings WHERE tenant_id = $1 AND key = $2 FOR UPDATE", [ctx.tenantId, key]);
@@ -69,18 +84,27 @@ async function saveSetting<T>(ctx: Ctx, key: SettingKey, value: T, baseVersion: 
        ON CONFLICT (tenant_id, key) DO UPDATE SET value = EXCLUDED.value, version = EXCLUDED.version,
          updated_by = EXCLUDED.updated_by, updated_at = now()`,
       [ctx.tenantId, key, JSON.stringify(value), version + 1, ctx.userId]);
+    await also?.(t, version + 1);
     return { ok: true, setting: await getSetting(ctx.tenantId, key, t) as Setting<T> } as const;
   });
 }
 
-export async function saveScales(ctx: Ctx, input: unknown, baseVersion: unknown): Promise<SaveResult<SchoolScales>> {
+export async function saveScales(ctx: Ctx, input: unknown, baseVersion: unknown, also?: Also): Promise<SaveResult<SchoolScales>> {
   const r = normalizeScales(input);
   if (!r.ok) return { ok: false, reason: "bad", problem: r.problem, band: r.band };
-  return saveSetting(ctx, "scales", r.scales, baseVersion);
+  return saveSetting(ctx, "scales", r.scales, baseVersion, also);
 }
 
-export async function saveLate(ctx: Ctx, input: unknown, baseVersion: unknown): Promise<SaveResult<LatePolicies>> {
-  return saveSetting(ctx, "late", normalizePolicies(input), baseVersion);
+export async function saveLate(ctx: Ctx, input: unknown, baseVersion: unknown, also?: Also): Promise<SaveResult<LatePolicies>> {
+  return saveSetting(ctx, "late", normalizePolicies(input), baseVersion, also);
+}
+
+export type PlansResult = Exclude<SaveResult<GradingPolicy | null>, { reason: "bad" }> | { ok: false; reason: "badPlan"; problem: PolicyProblem; plan?: number };
+/** The school's grading plans. No class changes: each keeps its own settings (class-grading.ts). */
+export async function savePlans(ctx: Ctx, input: unknown, baseVersion: unknown, also?: Also): Promise<PlansResult> {
+  const r = normalizePolicy(input);
+  if (!r.ok) return { ok: false, reason: "badPlan", problem: r.problem, plan: r.plan };
+  return await saveSetting<GradingPolicy | null>(ctx, "plans", r.policy, baseVersion, also) as PlansResult;
 }
 
 export async function saveWidgets(ctx: Ctx, input: unknown, baseVersion: unknown): Promise<SaveResult<SchoolWidgets>> {
@@ -103,6 +127,14 @@ export async function settingHistory<K extends SettingKey>(tenantId: string, key
   }));
 }
 
+/** What an earlier version held (null when there is no such version). */
+export async function versionValue<K extends SettingKey>(tenantId: string, key: K, versionId: string): Promise<ReturnType<typeof read[K]> | null> {
+  if (!/^\d{1,18}$/.test(versionId)) return null;
+  const db = await getDb();
+  const [r] = await db.query("SELECT value FROM school_setting_versions WHERE tenant_id = $1 AND key = $2 AND id = $3", [tenantId, key, versionId]);
+  return r ? read[key](r.value) as ReturnType<typeof read[K]> : null;
+}
+
 /** Puts an old version back, as a new save (so it can be undone too). */
 export async function restoreSetting(ctx: Ctx, key: SettingKey, versionId: string, baseVersion: unknown): Promise<boolean> {
   if (!/^\d+$/.test(versionId)) return false;
@@ -112,6 +144,7 @@ export async function restoreSetting(ctx: Ctx, key: SettingKey, versionId: strin
   const res = key === "scales" ? await saveScales(ctx, read.scales(r.value), baseVersion)
     : key === "widgets" ? await saveWidgets(ctx, read.widgets(r.value), baseVersion)
     : key === "closing" ? await saveClosing(ctx, read.closing(r.value), baseVersion)
+    : key === "plans" ? await savePlans(ctx, read.plans(r.value), baseVersion)
     : await saveLate(ctx, read.late(r.value), baseVersion);
   return res.ok;
 }
@@ -120,12 +153,17 @@ export async function restoreSetting(ctx: Ctx, key: SettingKey, versionId: strin
 
 export type CourseSetup = {
   scales: SchoolScales;
+  /** The letter scale. */
   band: GradeBand;
-  /** Where the band came from: the class's grade levels in Signify ID, else the school's first band. */
+  /** "teacher": picked for this class, where the school allows it. Else the class's grade levels in Signify ID, else the school's first band. */
   bandFrom: "teacher" | "grades" | "first";
   gradeLevels: string[];
+  /** The band late rules go by: always the class's grade levels, whatever scale it picks. */
+  lateBand: string;
+  scaleChoice: ScaleChoice | null;
   late: LatePolicies;
   coursePolicy: CoursePolicy | null;
+  policy: Effective;
   /** The late policy for an assignment of this course. */
   ruleFor(work: { category: string | null; kind: WorkKind }): Applied | null;
 };
@@ -135,35 +173,69 @@ function json<T>(v: unknown): T | null {
   return (typeof v === "string" ? JSON.parse(v) : v) as T;
 }
 
-export async function courseSetup(ctx: Ctx, courseId: string, q?: Queryable): Promise<CourseSetup> {
-  const db = q ?? await getDb();
-  const [[r], scales, late] = await Promise.all([
-    UUID.test(courseId)
-      ? db.query("SELECT grade_levels, late_policy FROM courses WHERE tenant_id = $1 AND id = $2", [ctx.tenantId, courseId])
-      : Promise.resolve([] as Record<string, unknown>[]),
-    schoolScales(ctx.tenantId, q),
-    schoolLate(ctx.tenantId, q),
-  ]);
-  const gradeLevels = (json<unknown[]>(r?.grade_levels) ?? []).map(String);
-  // The school owns the scales (Desmond, 2026-11-23): the band comes only from
-  // the school's bands and the class's grade levels. courses.grade_band (a
-  // teacher's pick before then) stays in the table but is no longer read.
-  const { band, from } = bandFor(scales.value, { gradeBand: null, gradeLevels });
-  const own = json<Record<string, unknown>>(r?.late_policy);
-  const checked = own ? normalizeCoursePolicy(own, { ...late.value, teachers: "yes" }) : null;
+/** The school's settings a class's grades depend on, all of them at once. */
+export type SchoolRules = { scales: SchoolScales; late: LatePolicies; policy: Effective };
+/** What the class's own row adds. */
+export type ClassRow = { gradeLevels: string[]; latePolicy: unknown; scaleChoice: unknown };
+
+/** Pure, so a change can be tried out before it is saved (policy-impact.ts). */
+export function setupFrom({ scales, late, policy }: SchoolRules, c: ClassRow): CourseSetup {
+  // The school owns the scales (Desmond, 2026-11-23): by default the band comes
+  // only from its bands and the class's grade levels. A class's own choice
+  // counts only while the school lets teachers pick (settings.scale).
+  // courses.grade_band (a pick from before) is still never read.
+  const { band: byGrades, from } = bandFor(scales, { gradeBand: null, gradeLevels: c.gradeLevels });
+  const scaleChoice = readScaleChoice(c.scaleChoice);
+  const picked = pickedScale(scales, policy, scaleChoice);
+  const own = json<Record<string, unknown>>(c.latePolicy);
+  const checked = own ? normalizeCoursePolicy(own, { ...late, teachers: "yes" }) : null;
   const coursePolicy = checked && checked.ok ? checked.policy : null;
   return {
-    scales: scales.value, band, bandFrom: from, gradeLevels, late: late.value, coursePolicy,
-    ruleFor: (work) => ruleFor(late.value, coursePolicy, { band: band.id, ...work }),
+    scales, band: picked ?? byGrades, bandFrom: picked ? "teacher" : from, gradeLevels: c.gradeLevels, lateBand: byGrades.id, scaleChoice,
+    late, coursePolicy, policy,
+    ruleFor: (work) => ruleFor(late, coursePolicy, { band: byGrades.id, ...work }),
   };
 }
 
+/** The scale a class chose, where the school allows that choice now; null = by its grade levels. */
+function pickedScale(scales: SchoolScales, policy: Effective, choice: ScaleChoice | null): GradeBand | null {
+  const mode = policy.settings.scale.mode;
+  if (!choice || mode === "no") return null;
+  if ("band" in choice) return scales.bands.find((b) => b.id === choice.band) ?? null;
+  return mode === "yes" ? ownScale(choice.rows) : null;
+}
+/** A class's own cut-offs, checked like a school's; null when they can't be used. */
+export function ownScale(rows: unknown): GradeBand | null {
+  const r = normalizeScales({ bands: [{ id: "own", name: "Own", grades: [], rows }] });
+  return r.ok ? r.scales.bands[0] : null;
+}
+
+export async function schoolRules(tenantId: string, q?: Queryable): Promise<SchoolRules> {
+  const [scales, late, policy] = await Promise.all([schoolScales(tenantId, q), schoolLate(tenantId, q), effectivePolicy(tenantId, q)]);
+  return { scales: scales.value, late: late.value, policy };
+}
+
+export const classRow = (r: Record<string, unknown> | undefined): ClassRow => ({
+  gradeLevels: (json<unknown[]>(r?.grade_levels) ?? []).map(String), latePolicy: r?.late_policy, scaleChoice: r?.scale_choice,
+});
+
+export async function courseSetup(ctx: Ctx, courseId: string, q?: Queryable): Promise<CourseSetup> {
+  const db = q ?? await getDb();
+  const [[r], rules] = await Promise.all([
+    UUID.test(courseId)
+      ? db.query("SELECT grade_levels, late_policy, scale_choice FROM courses WHERE tenant_id = $1 AND id = $2", [ctx.tenantId, courseId])
+      : Promise.resolve([] as Record<string, unknown>[]),
+    schoolRules(ctx.tenantId, q),
+  ]);
+  return setupFrom(rules, classRow(r));
+}
+
 /** The teacher's own late policy, when the school allows it. */
-export async function setCoursePolicy(ctx: Ctx, courseId: string, input: unknown): Promise<{ ok: true } | { ok: false; reason: "notAllowed" | "outsideLimits" }> {
-  const late = (await schoolLate(ctx.tenantId)).value;
+export async function setCoursePolicy(ctx: Ctx, courseId: string, input: unknown, q?: Queryable): Promise<{ ok: true } | { ok: false; reason: "notAllowed" | "outsideLimits" }> {
+  const late = (await schoolLate(ctx.tenantId, q)).value;
   const r = normalizeCoursePolicy(input, late);
   if (!r.ok) return r;
-  const db = await getDb();
+  const db = q ?? await getDb();
   await db.query("UPDATE courses SET late_policy = $3::jsonb WHERE tenant_id = $1 AND id = $2",
     [ctx.tenantId, courseId, r.policy ? JSON.stringify(r.policy) : null]);
   return { ok: true };

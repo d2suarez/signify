@@ -224,7 +224,7 @@ export function lateRulesFor(
 function savedSetup(setup: CourseSetup, s: CloseSettings): CourseSetup {
   return {
     ...setup, band: s.band, bandFrom: s.bandFrom, late: s.late, coursePolicy: s.coursePolicy,
-    ruleFor: (work) => ruleFor(s.late, s.coursePolicy, { band: s.band.id, ...work }),
+    ruleFor: (work) => ruleFor(s.late, s.coursePolicy, { band: s.lateBand ?? s.band.id, ...work }),
   };
 }
 
@@ -252,7 +252,7 @@ export async function loadBook(ctx: Ctx, courseId: string, studentId?: string, q
 export function settingsOf(d: BookData): CloseSettings {
   return {
     mode: d.grading.mode, weighted: d.weighted, categories: d.categories, band: d.setup.band, bandFrom: d.setup.bandFrom,
-    late: d.setup.late, coursePolicy: d.setup.coursePolicy, standardsSettings: d.grading.settings, standards: d.standards,
+    late: d.setup.late, lateBand: d.setup.lateBand, coursePolicy: d.setup.coursePolicy, standardsSettings: d.grading.settings, standards: d.standards,
   };
 }
 

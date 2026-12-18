@@ -205,8 +205,8 @@ export async function setGradingMode(ctx: Ctx, courseId: string, mode: GradingMo
 }
 
 /** The course's own settings; null = follow the school's. Refused (null) when the school doesn't allow course settings. */
-export async function saveStandardsSettings(ctx: Ctx, courseId: string, input: unknown): Promise<StandardsSettings | null> {
-  const db = await getDb();
+export async function saveStandardsSettings(ctx: Ctx, courseId: string, input: unknown, q?: Queryable): Promise<StandardsSettings | null> {
+  const db = q ?? await getDb();
   if (input !== null && !(await courseGrading(ctx, courseId, db)).courseSettingsAllowed) return null;
   const s = input === null ? null : normalizeSettings(input);
   await db.query("UPDATE courses SET standards_settings = $3::jsonb WHERE tenant_id = $1 AND id = $2", [ctx.tenantId, courseId, s ? JSON.stringify(s) : null]);

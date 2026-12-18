@@ -205,6 +205,8 @@ export async function gradeHistory(ctx: Ctx, assignmentId: string, studentId: st
 // ---------- categories ----------
 
 export type Category = { id: string; name: string; weight: number; dropLowest: number };
+/** A category and the plan category it stands for (null = the class's own). */
+export type PlanLinked = Category & { planCategory: string | null };
 
 export async function listCategories(ctx: Ctx, courseId: string, q?: Queryable): Promise<Category[]> {
   const db = q ?? await getDb();
@@ -213,6 +215,13 @@ export async function listCategories(ctx: Ctx, courseId: string, q?: Queryable):
     [ctx.tenantId, courseId],
   );
   return rows.map(toCategory);
+}
+
+/** The categories with their link to the class's grading plan (class-grading.ts). */
+export async function linkedCategories(ctx: Ctx, courseId: string, q?: Queryable): Promise<PlanLinked[]> {
+  const db = q ?? await getDb();
+  const rows = await db.query("SELECT * FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 ORDER BY position, name", [ctx.tenantId, courseId]);
+  return rows.map((r) => ({ ...toCategory(r), planCategory: r.plan_category == null ? null : String(r.plan_category) }));
 }
 
 function toCategory(r: Record<string, unknown>): Category {
@@ -225,7 +234,7 @@ export function cleanDrop(v: unknown): number {
   return Number.isFinite(n) ? Math.min(MAX_DROP, Math.max(0, n)) : 0;
 }
 
-function cleanWeight(v: unknown): number {
+export function cleanWeight(v: unknown): number {
   const n = Number(v);
   return Number.isFinite(n) ? Math.min(1000, Math.max(0, Math.round(n * 100) / 100)) : 0;
 }
@@ -256,26 +265,27 @@ export async function updateCategory(ctx: Ctx, courseId: string, id: string, nam
  * while it holds work that counts in a closed grading period.
  */
 export async function deleteCategory(ctx: Ctx, courseId: string, id: string): Promise<boolean> {
+  return (await getDb()).tx((q) => deleteCategoryIn(q, ctx, courseId, id));
+}
+/** The same, inside a transaction. */
+export async function deleteCategoryIn(q: Queryable, ctx: Ctx, courseId: string, id: string): Promise<boolean> {
   if (!UUID.test(id)) return false;
-  const db = await getDb();
-  return db.tx(async (q) => {
-    await writeLock(q, ctx.tenantId);
-    const closedOn = await lockCheck(ctx.tenantId, courseId, q);
-    const used = await q.query(
-      `SELECT DISTINCT due_on::text AS due_on FROM assignments
-        WHERE tenant_id = $1 AND course_id = $2 AND category_id = $3 AND archived = false AND due_on IS NOT NULL`,
-      [ctx.tenantId, courseId, id],
-    );
-    for (const r of used) {
-      const period = closedOn(String(r.due_on));
-      if (period) throw new PeriodClosedError(period);
-    }
-    const rows = await q.query(
-      "DELETE FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 AND id = $3 RETURNING id",
-      [ctx.tenantId, courseId, id],
-    );
-    return rows.length > 0;
-  });
+  await writeLock(q, ctx.tenantId);
+  const closedOn = await lockCheck(ctx.tenantId, courseId, q);
+  const used = await q.query(
+    `SELECT DISTINCT due_on::text AS due_on FROM assignments
+      WHERE tenant_id = $1 AND course_id = $2 AND category_id = $3 AND archived = false AND due_on IS NOT NULL`,
+    [ctx.tenantId, courseId, id],
+  );
+  for (const r of used) {
+    const period = closedOn(String(r.due_on));
+    if (period) throw new PeriodClosedError(period);
+  }
+  const rows = await q.query(
+    "DELETE FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 AND id = $3 RETURNING id",
+    [ctx.tenantId, courseId, id],
+  );
+  return rows.length > 0;
 }
 
 export async function setWeighted(ctx: Ctx, courseId: string, weighted: boolean): Promise<void> {

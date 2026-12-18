@@ -1,5 +1,8 @@
 import { getDb, type Queryable, type Row } from "./db";
 import { syncSection } from "./course-standards";
+import { readForPolicy } from "./class-grading";
+import { canChange, dropMax, planOf } from "./grading-policy";
+import { effectivePolicy } from "./school-grading";
 import { orderTree, subtreeIds } from "./units";
 import { type Block, assignmentIdsIn, normalizeBlocks, remapAssignments } from "./blocks";
 import { orderLike, parseKey, placeAfter, type ItemKey } from "./organize";
@@ -472,20 +475,25 @@ async function copyIn(ctx: Ctx, sourceId: string, targetId: string, picks: CopyP
       }
     }
 
-    // Grade categories by name; a missing one is added with its weight.
+    // Grade categories by name; a missing one is added with its weight, unless the
+    // school doesn't let this class have its own: then the work comes without one.
     const catMap = new Map<string, string>();
     let categoriesAdded = 0;
     const usedCats = same ? [] : [...new Set(assignments.map((a) => a.category_id).filter(Boolean).map(String))];
     if (usedCats.length) {
       const src = await q.query("SELECT * FROM grade_categories WHERE tenant_id = $1 AND course_id = $2 AND id = ANY($3::uuid[])", [T, sourceId, usedCats]);
       const tgt = await q.query("SELECT * FROM grade_categories WHERE tenant_id = $1 AND course_id = $2", [T, targetId]);
+      const policy = await effectivePolicy(T, q);
+      const now = await readForPolicy(q, ctx, targetId, policy);
+      const mayAdd = !!now && canChange(policy, now).own, most = now ? dropMax(policy, planOf(policy, now.planId)) : 0;
       let p = tgt.reduce((m, r) => Math.max(m, Number(r.position) + 1), 0);
       for (const c of src) {
         const same = tgt.find((t) => String(t.name).toLowerCase() === String(c.name).toLowerCase());
         if (same) { catMap.set(String(c.id), String(same.id)); continue; }
+        if (!mayAdd) continue;
         const [n] = await q.query(
           "INSERT INTO grade_categories (tenant_id, course_id, name, weight, position, drop_lowest) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
-          [T, targetId, c.name, c.weight, p++, c.drop_lowest ?? 0],
+          [T, targetId, c.name, c.weight, p++, Math.min(most, Number(c.drop_lowest ?? 0))],
         );
         catMap.set(String(c.id), String(n.id));
         categoriesAdded++;

@@ -1,26 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import type { Dict } from "@/lib/i18n";
 import { SCALE_LIMITS, YEAR_GROUPS, gpaText, type SchoolScales } from "@/lib/grade-scale";
 import { LATE_KINDS, LATE_LIMITS, WORK_KINDS, type LateKind, type LatePolicies, type TeacherChoice, type WorkKind } from "@/lib/late-policy";
-
-type Status = { kind: "ok" | "bad"; text: string } | null;
-
-/** Sends one setting; the server cleans it, checks the version and keeps the old one. */
-async function put(key: "scales" | "late", value: unknown, baseVersion: number): Promise<{ ok: true; version: number } | { ok: false; error: string; problem?: string; band?: number }> {
-  try {
-    const res = await fetch("/api/school/grading", {
-      method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key, value, baseVersion }),
-    });
-    const out = await res.json().catch(() => ({}));
-    if (res.ok) return { ok: true, version: out.setting.version };
-    return { ok: false, error: out.error || "error", problem: out.problem, band: out.band };
-  } catch {
-    return { ok: false, error: "error" };
-  }
-}
+import { usePolicySave } from "./PolicySave";
 
 // ---------- scales ----------
 
@@ -37,25 +21,20 @@ const toText = (s: SchoolScales): BandText[] => s.bands.map((b) => ({
  * holds, and each letter's cut-off and GPA points.
  */
 export function ScalesEditor({ initial, version: v0, canEdit, d }: { initial: SchoolScales; version: number; canEdit: boolean; d: Dict }) {
-  const router = useRouter();
   const [bands, setBands] = useState<BandText[]>(toText(initial));
-  const [version, setVersion] = useState(v0);
-  const [status, setStatus] = useState<Status>(null);
-  const [saving, setSaving] = useState(false);
+  const s = usePolicySave("scales", v0, d, {
+    words: (r) => {
+      const words = (d as Record<string, string>)[`scaleErr_${r.problem}`] ?? d.gpFailed;
+      return r.band !== undefined && bands[r.band] ? `${words} (${bands[r.band].name || `#${r.band + 1}`})` : words;
+    },
+    // A new band keeps the id it was saved with: late rules and classes point at it.
+    onSaved: (v) => setBands(toText(v as SchoolScales)),
+  });
 
-  const change = (bi: number, fn: (b: BandText) => BandText) => { setBands((all) => all.map((b, i) => (i === bi ? fn(b) : b))); setStatus(null); };
+  const change = (bi: number, fn: (b: BandText) => BandText) => { setBands((all) => all.map((b, i) => (i === bi ? fn(b) : b))); s.clear(); };
   const setRow = (bi: number, ri: number, patch: Partial<RowText>) => change(bi, (b) => ({ ...b, rows: b.rows.map((r, i) => (i === ri ? { ...r, ...patch } : r)) }));
 
-  const save = async () => {
-    setSaving(true);
-    const value = { bands: bands.map((b) => ({ id: b.id, name: b.name, grades: b.grades, rows: b.rows.map((r) => ({ letter: r.letter, min: r.min.trim() === "" ? NaN : Number(r.min), gpa: r.gpa })) })) };
-    const r = await put("scales", value, version);
-    setSaving(false);
-    if (r.ok) { setVersion(r.version); setStatus({ kind: "ok", text: d.savedOk }); router.refresh(); return; }
-    if (r.error === "stale") { setStatus({ kind: "bad", text: d.staleSetting }); return; }
-    const words = r.problem ? (d as Record<string, string>)[`scaleErr_${r.problem}`] ?? d.saveError : d.saveError;
-    setStatus({ kind: "bad", text: r.band !== undefined && bands[r.band] ? `${words} (${bands[r.band].name || `#${r.band + 1}`})` : words });
-  };
+  const save = () => s.save({ bands: bands.map((b) => ({ id: b.id, name: b.name, grades: b.grades, rows: b.rows.map((r) => ({ letter: r.letter, min: r.min.trim() === "" ? NaN : Number(r.min), gpa: r.gpa })) })) });
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -71,7 +50,7 @@ export function ScalesEditor({ initial, version: v0, canEdit, d }: { initial: Sc
                   onChange={(e) => change(bi, (x) => ({ ...x, name: e.target.value }))} />
               </div>
               {canEdit && bands.length > 1 && (
-                <button type="button" className="btn btn-sm" onClick={() => { setBands((all) => all.filter((_, i) => i !== bi)); setStatus(null); }}>{d.removeBand}</button>
+                <button type="button" className="btn btn-sm" onClick={() => { setBands((all) => all.filter((_, i) => i !== bi)); s.clear(); }}>{d.removeBand}</button>
               )}
             </div>
             <fieldset style={{ border: 0, padding: 0, margin: "10px 0 0" }}>
@@ -113,15 +92,15 @@ export function ScalesEditor({ initial, version: v0, canEdit, d }: { initial: Sc
       {canEdit && (
         <div className="row">
           {bands.length < SCALE_LIMITS.bands && (
-            <button type="button" className="btn" onClick={() => { setBands((all) => [...all, { id: "", name: d.newBandName, grades: [], rows: (toText(initial)[0]?.rows ?? []) }]); setStatus(null); }}>
+            <button type="button" className="btn" onClick={() => { setBands((all) => [...all, { id: "", name: d.newBandName, grades: [], rows: (toText(initial)[0]?.rows ?? []) }]); s.clear(); }}>
               {d.addBand}
             </button>
           )}
           <span className="spacer" style={{ flex: 1 }} />
-          <button type="button" className="btn btn-primary" disabled={saving} onClick={save}>{d.saveScales}</button>
+          <button type="button" className="btn btn-primary" disabled={s.saving} onClick={save}>{d.saveScales}</button>
         </div>
       )}
-      {status && <p className={`notice ${status.kind === "bad" ? "notice-bad" : ""}`} role={status.kind === "bad" ? "alert" : "status"} style={{ margin: 0 }}>{status.text}</p>}
+      {s.notice}
     </div>
   );
 }
@@ -137,30 +116,20 @@ type RuleText = { id: string; name: string; kind: LateKind; percent: string; max
 export function LateEditor({ initial, version: v0, bands, canEdit, d }: {
   initial: LatePolicies; version: number; bands: { id: string; name: string }[]; canEdit: boolean; d: Dict;
 }) {
-  const router = useRouter();
   const [rules, setRules] = useState<RuleText[]>(initial.rules.map((r) => ({
     id: r.id, name: r.name, kind: r.kind, percent: String(r.percent), max: String(r.max || 100), bands: r.bands, categories: r.categories.join(", "), kinds: r.kinds,
   })));
   const [teachers, setTeachers] = useState<TeacherChoice>(initial.teachers);
   const [limits, setLimits] = useState({ minPercent: String(initial.limits.minPercent), maxPercent: String(initial.limits.maxPercent), maxCap: String(initial.limits.maxCap) });
-  const [version, setVersion] = useState(v0);
-  const [status, setStatus] = useState<Status>(null);
-  const [saving, setSaving] = useState(false);
+  const s = usePolicySave("late", v0, d);
 
-  const change = (i: number, patch: Partial<RuleText>) => { setRules((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r))); setStatus(null); };
+  const change = (i: number, patch: Partial<RuleText>) => { setRules((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r))); s.clear(); };
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v));
 
-  const save = async () => {
-    setSaving(true);
-    const value = {
-      rules: rules.map((r) => ({ ...r, categories: r.categories.split(",").map((c) => c.trim()).filter(Boolean) })),
-      teachers, limits,
-    };
-    const r = await put("late", value, version);
-    setSaving(false);
-    if (r.ok) { setVersion(r.version); setStatus({ kind: "ok", text: d.savedOk }); router.refresh(); return; }
-    setStatus({ kind: "bad", text: r.error === "stale" ? d.staleSetting : d.saveError });
-  };
+  const save = () => s.save({
+    rules: rules.map((r) => ({ ...r, categories: r.categories.split(",").map((c) => c.trim()).filter(Boolean) })),
+    teachers, limits,
+  });
 
   return (
     <div className="stack" style={{ gap: 16 }}>
@@ -218,15 +187,15 @@ export function LateEditor({ initial, version: v0, bands, canEdit, d }: {
           {canEdit && (
             <div className="row" style={{ marginTop: 8 }}>
               <button type="button" className="btn btn-sm" disabled={i === 0}
-                onClick={() => { setRules((all) => { const n = [...all]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; }); setStatus(null); }}>↑ {d.moveUp}</button>
-              <button type="button" className="btn btn-sm" onClick={() => { setRules((all) => all.filter((_, j) => j !== i)); setStatus(null); }}>{d.removeLateRule}</button>
+                onClick={() => { setRules((all) => { const n = [...all]; [n[i - 1], n[i]] = [n[i], n[i - 1]]; return n; }); s.clear(); }}>↑ {d.moveUp}</button>
+              <button type="button" className="btn btn-sm" onClick={() => { setRules((all) => all.filter((_, j) => j !== i)); s.clear(); }}>{d.removeLateRule}</button>
             </div>
           )}
         </fieldset>
       ))}
       {canEdit && rules.length < LATE_LIMITS.rules && (
         <button type="button" className="btn" style={{ alignSelf: "flex-start" }}
-          onClick={() => { setRules((all) => [...all, { id: "", name: "", kind: "perDay", percent: "10", max: "50", bands: [], categories: "", kinds: [] }]); setStatus(null); }}>
+          onClick={() => { setRules((all) => [...all, { id: "", name: "", kind: "perDay", percent: "10", max: "50", bands: [], categories: "", kinds: [] }]); s.clear(); }}>
           {d.addLateRule}
         </button>
       )}
@@ -235,7 +204,7 @@ export function LateEditor({ initial, version: v0, bands, canEdit, d }: {
         <legend className="flabel" style={{ fontWeight: 700, fontSize: 14 }}>{d.teachersOwnLate}</legend>
         {(["no", "yes", "within"] as const).map((t) => (
           <label key={t} className="row" style={{ gap: 8, minHeight: 44 }}>
-            <input type="radio" name="teachers-late" checked={teachers === t} onChange={() => { setTeachers(t); setStatus(null); }} /> {d[`teachersLate_${t}`]}
+            <input type="radio" name="teachers-late" checked={teachers === t} onChange={() => { setTeachers(t); s.clear(); }} /> {d[`teachersLate_${t}`]}
           </label>
         ))}
         {teachers === "within" && (
@@ -244,31 +213,15 @@ export function LateEditor({ initial, version: v0, bands, canEdit, d }: {
               <div key={k} className="fieldset" style={{ margin: 0 }}>
                 <label htmlFor={`lim-${k}`}>{k === "minPercent" ? d.limitMin : k === "maxPercent" ? d.limitMax : d.limitCap}</label>
                 <input id={`lim-${k}`} className="field" style={{ width: 110 }} inputMode="decimal" value={limits[k]}
-                  onChange={(e) => { setLimits((l) => ({ ...l, [k]: e.target.value })); setStatus(null); }} />
+                  onChange={(e) => { setLimits((l) => ({ ...l, [k]: e.target.value })); s.clear(); }} />
               </div>
             ))}
           </div>
         )}
       </fieldset>
 
-      {canEdit && <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-end" }} disabled={saving} onClick={save}>{d.saveLate}</button>}
-      {status && <p className={`notice ${status.kind === "bad" ? "notice-bad" : ""}`} role={status.kind === "bad" ? "alert" : "status"} style={{ margin: 0 }}>{status.text}</p>}
+      {canEdit && <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-end" }} disabled={s.saving} onClick={save}>{d.saveLate}</button>}
+      {s.notice}
     </div>
-  );
-}
-
-/** "Put this version back": a new save of an old version. */
-export function RestoreButton({ settingKey, versionId, baseVersion, d }: { settingKey: "scales" | "late"; versionId: string; baseVersion: number; d: Dict }) {
-  const [bad, setBad] = useState(false);
-  return (
-    <>
-      <button type="button" className="btn btn-sm" onClick={async () => {
-        const res = await fetch("/api/school/grading", {
-          method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ key: settingKey, restore: versionId, baseVersion }),
-        }).catch(() => null);
-        if (res?.ok) location.reload(); else setBad(true);
-      }}>{d.restoreVersion}</button>
-      {bad && <span role="alert" className="muted" style={{ fontSize: 12 }}>{d.staleSetting}</span>}
-    </>
   );
 }

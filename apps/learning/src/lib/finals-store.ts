@@ -23,6 +23,8 @@ export type CloseSettings = {
   band: GradeBand;
   bandFrom: "teacher" | "grades" | "first";
   late: LatePolicies;
+  /** The band late rules went by, when not `band` (closed before 2026-12-17: always the same one). */
+  lateBand?: string;
   coursePolicy: CoursePolicy | null;
   standardsSettings: StandardsSettings;
   standards: Standard[];

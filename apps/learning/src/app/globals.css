@@ -1727,3 +1727,32 @@ html[data-contrast] .account-btn { background: var(--bg); color: var(--ink); box
 .gb-cell.is-locked {background: var(--desk); color: var(--ink); cursor: default; }
 .gb-cell.is-locked.is-missing { color: #9c1f08; background: #fde2dc; }
 @media (prefers-color-scheme: dark) { .gb-cell.is-locked.is-missing { background: #5a1c12; color: #ffd2c8; } }
+
+/* Grading plans (/school/grading/plans and a class's grading settings). */
+.gp-small { font-size: 14px; margin: 0; }
+.gp-wrong { color: var(--ink); font-weight: 700; }
+.gp-wrong::before { content: "! "; }
+.gp-full { flex: 1 1 100%; }
+.gp-full:empty { display: none; }
+.gp-plain { margin: 4px 0 0; padding-left: 20px; }
+.gp-preview { border-top: 1px solid var(--line); padding-top: 10px; }
+.gp-table .gp-name { width: 190px; }
+.gp-table .gp-num, .gp-num { width: 76px; min-height: 44px; padding-right: 4px; }
+.gp-pm { white-space: nowrap; }
+.gp-range { display: block; font-size: 13px; white-space: nowrap; }
+.gp-table th { vertical-align: bottom; max-width: 130px; }
+.gp-table td { vertical-align: top; padding-right: 10px; }
+.gp-set { display: inline-flex; min-height: 44px; align-items: center; }
+/* On a phone each category is its own block, with the column's words over each box. */
+@media (max-width: 700px) {
+  .gp-table, .gp-table tbody { display: block; }
+  .gp-table thead { display: none; }
+  .gp-table tr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 14px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .gp-table td { display: block; padding: 0; }
+  .gp-table td[data-label]::before { content: attr(data-label); display: block; font-size: 13px; font-weight: 600; }
+  .gp-table td:first-child { flex: 1 1 100%; }
+  .gp-table td:not([data-label]):not(:first-child) { align-self: center; }
+  .gp-table .gp-name { width: 100%; }
+}
+.gc-sum { font-size: 18px; line-height: 1.45; margin: 0; }
+.choice:disabled .choice-opts input, .choice:disabled .choice-opts span { cursor: default; }
