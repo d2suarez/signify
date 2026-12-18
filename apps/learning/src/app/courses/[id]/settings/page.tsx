@@ -3,14 +3,17 @@ import { notFound, redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireMe } from "@/lib/auth";
 import { academicAccess as courseAccess, ctx, lang } from "@/lib/access";
-import { PeriodClosedError } from "@/lib/period-lock";
-import { addCategory,deleteCategory, isWeighted, listCategories, setWeighted, updateCategory, MAX_DROP } from "@/lib/grades";
-import { courseGrading, saveStandardsSettings, setGradingMode } from "@/lib/standards";
+import { classChanges, classGrading, setLate, setMethod, setStandards } from "@/lib/class-grading";
+import { canChange, dropMax, planOf } from "@/lib/grading-policy";
+import { differenceText, summaryText } from "@/lib/grading-words";
+import { courseGrading } from "@/lib/standards";
 import { levelLabel, levelWords } from "@/lib/standards-math";
 import { letterFor } from "@/lib/grade-math";
 import { dict } from "@/lib/i18n";
 import StandardsSettingsForm from "@/components/StandardsSettingsForm";
-import { courseSetup, setCoursePolicy } from "@/lib/school-grading";
+import { courseSetup } from "@/lib/school-grading";
+import { CategoriesEditor, PlanPicker, ScalePicker, SetBySchool } from "@/components/ClassGrading";
+import { GradingHistory } from "@/components/GradingHistory";
 import { gpaText } from "@/lib/grade-scale";
 import { LATE_KINDS, ruleText, type LateKind } from "@/lib/late-policy";
 import { TopBar } from "@/components/TopBar";
@@ -36,33 +39,19 @@ async function act(formData: FormData) {
   "use server";
   const access = await courseAccess(String(formData.get("courseId") || ""));
   if (!access || access.course.role !== "teacher") return;
-  const c = ctx(access.me), courseId = access.course.id;
+  const who = { ...ctx(access.me), name: access.me.name }, courseId = access.course.id;
   const op = String(formData.get("op") || "");
-  if (op === "method") {
-    const m = formData.get("method");
-    // Standards keep the points method's own setting, so switching back restores it.
-    await setGradingMode(c, courseId, m === "standards" ? "standards" : "points");
-    if (m !== "standards") await setWeighted(c, courseId, m === "weighted");
-  }
+  // Each is checked against the school's policy, and recorded, in class-grading.ts.
+  if (op === "method" && formData.get("method")) await setMethod(who, courseId, formData.get("method"));
   if (op === "sbg-settings") {
     let raw: unknown = null;
     try { raw = JSON.parse(String(formData.get("settings") || "null")); } catch { /* cleaned to the defaults */ }
-    await saveStandardsSettings(c, courseId, raw ?? {});
+    await setStandards(who, courseId, raw ?? {});
   }
-  if (op === "sbg-follow-school") await saveStandardsSettings(c, courseId, null);
-  if (op === "add") await addCategory(c, courseId, formData.get("name"), formData.get("weight"), formData.get("drop"));
-  if (op === "update") await updateCategory(c, courseId, String(formData.get("categoryId")), formData.get("name"), formData.get("weight"), formData.get("drop"));
-  if (op === "delete") {
-    let closed = "";
-    try { await deleteCategory(c, courseId, String(formData.get("categoryId"))); } catch (e) {
-      if (!(e instanceof PeriodClosedError)) throw e;
-      closed = e.period;
-    }
-    if (closed) redirect(`/courses/${courseId}/settings?closed=${encodeURIComponent(closed)}#cats`);
-  }
+  if (op === "sbg-follow-school") await setStandards(who, courseId, null);
   if (op === "late") {
     const own = formData.get("lateMode") === "own";
-    const r = await setCoursePolicy(c, courseId, own
+    const r = await setLate(who, courseId, own
       ? { kind: formData.get("kind"), percent: formData.get("percent"), max: formData.get("max") }
       : null);
     if (!r.ok) redirect(`/courses/${courseId}/settings?late=${r.reason}#late`);
@@ -71,26 +60,34 @@ async function act(formData: FormData) {
 }
 
 export default async function SettingsPage({ params, searchParams }: {
-  params: Promise<{ id: string }>; searchParams: Promise<{ late?: string; closed?: string }>;
+  params: Promise<{ id: string }>; searchParams: Promise<{ late?: string }>;
 }) {
   await requireMe();
   const { id } = await params;
-  const { late: lateError, closed: catClosed } = await searchParams;
-  const d = dict(await lang());
+  const { late: lateError } = await searchParams;
+  const L = await lang();
+  const d = dict(L);
   const access = await courseAccess(id);
   if (!access || access.course.role !== "teacher") notFound();
   const { me, course } = access;
-  const [weighted, categories, grading, setup, bell, mine] = await Promise.all([
-    isWeighted(ctx(me), course.id), listCategories(ctx(me), course.id), courseGrading(ctx(me), course.id), courseSetup(ctx(me), course.id),
-    listBell(me.tenantId), periodsOf(me.tenantId, [course.id]),
+  const [g, grading, setup, bell, mine, changes] = await Promise.all([
+    classGrading(ctx(me), course.id), courseGrading(ctx(me), course.id), courseSetup(ctx(me), course.id),
+    listBell(me.tenantId), periodsOf(me.tenantId, [course.id]), classChanges(ctx(me), course.id),
   ]);
+  if (!g) notFound();
+  const can = canChange(g.policy, g), plan = planOf(g.policy, g.planId), plans = g.policy.plans;
   const myPeriod = mine.get(course.id) ?? null;
   const own = setup.coursePolicy;
   const limits = setup.late.limits;
+  // Kept, but not used, once the school's rules no longer allow it.
+  const ownCounts = !!own && setup.ruleFor({ category: null, kind: "offline" })?.from === "course";
   // The school's policies that can apply in this band, in words.
-  const schoolRules = setup.late.rules.filter((r) => !r.bands.length || r.bands.includes(setup.band.id));
+  const schoolRules = setup.late.rules.filter((r) => !r.bands.length || r.bands.includes(setup.lateBand));
   const sbg = grading.mode === "standards";
-  const total = categories.reduce((n, c) => n + c.weight, 0);
+  const gradesBand = setup.scales.bands.find((b) => b.id === setup.lateBand) ?? setup.scales.bands[0];
+  const ownScale = setup.bandFrom === "teacher" && !!setup.scaleChoice && "rows" in setup.scaleChoice;
+  const scaleName = ownScale ? d.gcOwnScale : setup.band.name;
+  const summary = summaryText({ method: g.method, categories: g.categories.filter((c) => !c.closedOnly), scaleName: setup.band.name, ownScale, late: { own: ownCounts ? own : null, school: schoolRules } }, d);
 
   return (
     <>
@@ -127,20 +124,41 @@ export default async function SettingsPage({ params, searchParams }: {
         </section>
 
         <h2 className="set-h">{d.setGrading}</h2>
-        <form action={act} className="card stack" style={{ gap: 10 }}>
-          <input type="hidden" name="courseId" value={course.id} />
-          <input type="hidden" name="op" value="method" />
-          <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
-            <legend className="label" style={{ marginBottom: 10 }}>{d.gradingMethod}</legend>
-            <label className="check" style={{ fontSize: 15 }}><input type="radio" name="method" value="points" defaultChecked={!sbg && !weighted} /> {d.byPoints}</label>
-            <br />
-            <label className="check" style={{ fontSize: 15, marginTop: 6 }}><input type="radio" name="method" value="weighted" defaultChecked={!sbg && weighted} /> {d.byWeight}</label>
-            <br />
-            <label className="check" style={{ fontSize: 15, marginTop: 6 }}><input type="radio" name="method" value="standards" defaultChecked={sbg} aria-describedby="sbg-hint" /> {d.byStandards}</label>
-            <p id="sbg-hint" className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{d.byStandardsHint}</p>
-          </fieldset>
-          <button className="btn btn-primary" style={{ alignSelf: "flex-start" }}>{d.save}</button>
-        </form>
+        <section className="card stack" style={{ gap: 14 }} aria-labelledby="how-title" id="how">
+          <h3 id="how-title" className="label">{d.gradingMethod}</h3>
+          <p className="gc-sum">{summary}</p>
+          {g.differences.length > 0 && (
+            <div className="notice">
+              <p style={{ margin: 0 }}>{d.gcDiff}</p>
+              <ul className="gp-plain">{g.differences.map((x, i) => <li key={i}>{differenceText(x, d)}</li>)}</ul>
+            </div>
+          )}
+          {plans.length > 0 && (
+            <div className="stack" style={{ gap: 8 }}>
+              <div className="row"><h4 style={{ margin: 0, fontSize: 16 }}>{d.gcYourPlan}</h4>{!can.plan && <SetBySchool d={d} />}</div>
+              {can.plan ? <PlanPicker key={g.planId ?? ""} courseId={course.id} plans={plans} planId={g.planId} fits={g.differences.length === 0} d={d} /> : (
+                <p style={{ margin: 0 }}><b>{plan?.name ?? d.gcNone}</b> <span className="muted">· {d.gcSchoolPicks}</span></p>
+              )}
+            </div>
+          )}
+          {can.method && (
+            <form action={act} className="stack" style={{ gap: 10 }} key={`${g.planId}-${g.method}`}>
+              <input type="hidden" name="courseId" value={course.id} />
+              <input type="hidden" name="op" value="method" />
+              <fieldset style={{ border: 0, padding: 0, margin: 0 }}>
+                <legend className={plans.length ? "" : "sr-only"} style={{ fontWeight: 700, fontSize: 16, marginBottom: 6 }}>{plans.length ? d.gcWithout : d.gradingMethod}</legend>
+                {(["points", "weighted", "standards"] as const).map((m) => (
+                  <label key={m} className="check-row">
+                    <input type="radio" name="method" value={m} required defaultChecked={!g.planId && g.method === m} aria-describedby={m === "standards" ? "sbg-hint" : undefined} />
+                    {{ points: d.byPoints, weighted: d.byWeight, standards: d.byStandards }[m]}
+                  </label>
+                ))}
+                <p id="sbg-hint" className="muted" style={{ fontSize: 13, margin: "6px 0 0" }}>{d.byStandardsHint}</p>
+              </fieldset>
+              <button className={plans.length ? "btn" : "btn btn-primary"} style={{ alignSelf: "flex-start" }}>{d.save}</button>
+            </form>
+          )}
+        </section>
 
         <section className="card" aria-labelledby="stds">
           <div className="row">
@@ -178,53 +196,27 @@ export default async function SettingsPage({ params, searchParams }: {
           </section>
         )}
 
-        {!sbg && <section className="card" aria-labelledby="cats">
-          <p className="label" id="cats">{d.categories}</p>
-          {catClosed && <p className="notice notice-bad" role="alert">{d.clCatLocked.replace("{period}", catClosed.slice(0, 60))}</p>}
-          <ul className="list" style={{ marginTop: 8 }}>
-            {categories.map((c) => (
-              <li key={c.id}>
-                <form action={act} className="row grow">
-                  <input type="hidden" name="courseId" value={course.id} />
-                  <input type="hidden" name="categoryId" value={c.id} />
-                  <input name="name" className="field" style={{ flex: "1 1 200px", width: "auto" }} defaultValue={c.name} maxLength={60} aria-label={d.name} required />
-                  <input name="weight" type="number" min={0} max={1000} step="any" className="field" style={{ width: 110 }} defaultValue={c.weight} aria-label={d.weight} />
-                  <label className="row" style={{ gap: 6, fontSize: 14 }}>{d.dropLowest}
-                    <input name="drop" type="number" min={0} max={MAX_DROP} step={1} className="field" style={{ width: 76 }} defaultValue={c.dropLowest} />
-                  </label>
-                  <button className="btn btn-sm" name="op" value="update">{d.save}</button>
-                  <button className="btn btn-sm" name="op" value="delete">{d.delete}</button>
-                </form>
-              </li>
-            ))}
-            <li>
-              <form action={act} className="row grow">
-                <input type="hidden" name="courseId" value={course.id} />
-                <input name="name" className="field" style={{ flex: "1 1 200px", width: "auto" }} placeholder={d.name} maxLength={60} aria-label={d.name} required />
-                <input name="weight" type="number" min={0} max={1000} step="any" className="field" style={{ width: 110 }} placeholder={d.weight} aria-label={d.weight} />
-                <label className="row" style={{ gap: 6, fontSize: 14 }}>{d.dropLowest}
-                  <input name="drop" type="number" min={0} max={MAX_DROP} step={1} className="field" style={{ width: 76 }} defaultValue={0} />
-                </label>
-                <button className="btn btn-primary btn-sm" name="op" value="add">{d.addCategory}</button>
-              </form>
-            </li>
-          </ul>
-          {weighted && categories.length > 0 && (
-            <p className="muted" style={{ fontSize: 13 }}>{d.weightsTotal} {total}%. {total !== 100 ? d.weightsScaled : ""}</p>
-          )}
-          <p className="muted" style={{ fontSize: 13 }}>{d.dropLowestHint}</p>
+        {!sbg && <section className="card stack" style={{ gap: 10 }} aria-labelledby="cats">
+          <div className="row">
+            <h3 className="label" id="cats">{d.categories}</h3>
+            {(can.weights === "no" || can.drop === "no") && <SetBySchool d={d} />}
+          </div>
+          {g.policy.set && !plan && !can.method && can.plan && <p className="muted gp-small">{d.gcPickFirst}</p>}
+          <CategoriesEditor key={JSON.stringify(g.categories)} courseId={course.id} categories={g.categories} plan={plan} method={g.method} can={can} maxDrop={dropMax(g.policy, plan)} d={d} />
+          <p className="muted" style={{ fontSize: 13, margin: 0 }}>{d.dropLowestHint}</p>
         </section>}
 
         <section className="card stack" style={{ gap: 8 }} aria-labelledby="scale-title">
-          <h3 className="label" id="scale-title">{d.gradeScaleTitle}</h3>
-          {/* The school's scale for this class, read-only: only school admins change scales (/school/grading). */}
-          <p style={{ margin: 0, fontSize: 14 }}>{d.usingScale}: <b>{setup.band.name}</b></p>
+          <div className="row"><h3 className="label" id="scale-title">{d.gradeScaleTitle}</h3>{can.scale === "no" && <SetBySchool d={d} />}</div>
+          {can.scale !== "no" && <ScalePicker key={JSON.stringify(setup.scaleChoice)} courseId={course.id} bands={setup.scales.bands} gradesBand={gradesBand} choice={setup.scaleChoice} own={can.scale === "yes"} d={d} />}
+          {/* The scale that counts for this class. The school's own are changed only at /school/grading. */}
+          <p style={{ margin: 0, fontSize: 14 }}>{d.usingScale}: <b>{scaleName}</b></p>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            {setup.bandFrom === "grades" ? <>{d.idGradeLevels} {setup.gradeLevels.join(", ")}. {d.scaleFromGrades}</> : d.noIdGradeLevels}
+            {setup.bandFrom === "teacher" ? null : setup.bandFrom === "grades" ? <>{d.idGradeLevels} {setup.gradeLevels.join(", ")}. {d.scaleFromGrades}</> : d.noIdGradeLevels}
           </p>
           <div className="gb-scroll" style={{ position: "relative" }}>
             <table className="gb-table scale-table" style={{ width: "auto" }}>
-              <caption className="sr-only">{d.scaleTableCaption.replace("{band}", setup.band.name)}</caption>
+              <caption className="sr-only">{d.scaleTableCaption.replace("{band}", scaleName)}</caption>
               <thead><tr><th scope="col" style={{ textAlign: "left" }}>{d.scaleLetter}</th><th scope="col">{d.scaleFrom}</th><th scope="col">{d.scaleGpa}</th></tr></thead>
               <tbody>
                 {setup.band.rows.map((r, i) => (
@@ -238,12 +230,13 @@ export default async function SettingsPage({ params, searchParams }: {
             </table>
           </div>
           <p className="muted" style={{ margin: 0, fontSize: 13 }}>
-            {d.scaleSchoolSets} <Link href="/school/grading">{d.gradingSetupLink}</Link> · <Link href="/school/periods">{d.periods}</Link>
+            {can.scale === "no" ? d.scaleSchoolSets : null} <Link href="/school/grading">{d.gradingSetupLink}</Link> · <Link href="/school/periods">{d.periods}</Link>
           </p>
         </section>
 
         {!sbg && <section className="card stack" style={{ gap: 8 }} aria-labelledby="late-title" id="late">
-          <h3 className="label" id="late-title">{d.lateCourseTitle}</h3>
+          <div className="row"><h3 className="label" id="late-title">{d.lateCourseTitle}</h3>{setup.late.teachers === "no" && <SetBySchool d={d} />}</div>
+          {own && !ownCounts && <p className="notice" style={{ margin: 0 }}>{d.gcLateOff}</p>}
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.schoolLateHere}:</p>
           {schoolRules.length === 0 ? <p style={{ margin: 0, fontSize: 14 }}>{d.noLateRules}</p> : (
             <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14 }}>
@@ -288,10 +281,15 @@ export default async function SettingsPage({ params, searchParams }: {
                 </div>
                 <button className="btn" name="op" value="late">{d.save}</button>
               </div>
-              {own && <p style={{ margin: 0, fontSize: 14 }}>{d.usingScale}: <b>{ruleText(own, d)}</b></p>}
+              {ownCounts && own && <p style={{ margin: 0, fontSize: 14 }}>{d.usingScale}: <b>{ruleText(own, d)}</b></p>}
             </form>
           )}
         </section>}
+
+        <details className="card" id="history">
+          <summary>{d.gcHistory}</summary>
+          <GradingHistory changes={changes} bands={setup.scales.bands} lang={L} d={d} />
+        </details>
 
         <h2 className="set-h">{d.setCourse}</h2>
         <section className="card stack" style={{ gap: 6 }} aria-labelledby="import-title">

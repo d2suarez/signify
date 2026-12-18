@@ -19,6 +19,7 @@ import { lastExport, lastRequest, markFinalsSeen } from "@/lib/closing";
 import { autoCloses, changedSince, lastGraceDay } from "@/lib/closing-rules";
 import { schoolClosing, SCHOOL_TZ } from "@/lib/school-grading";
 import { addDays, todayIn } from "@/lib/planner";
+import { classChanges, classGrading } from "@/lib/class-grading";
 import { ClosedNote, put, schoolDate } from "@/components/Closing";
 
 export const dynamic = "force-dynamic";
@@ -51,12 +52,14 @@ export default async function GradebookPage({ params, searchParams }: {
   const gb = await buildGradebook(ctx(me), course.id, students, period, { live: true });
   // A closed period (closing.ts): its FACTS list is always the saved finals, also while the class is open again.
   const finals = gb.closed ? (gb.closed.saved ? gb : await buildGradebook(ctx(me), course.id, students, period)) : null;
-  const [lock, sent, request, closing, setOn] = await Promise.all([
+  const [lock, sent, request, closing, setOn, policy, changes] = await Promise.all([
     lockCheck(me.tenantId, course.id),
     period && finals ? lastExport(me.tenantId, course.id, period.id) : Promise.resolve(null),
     period && gb.closed ? lastRequest(me.tenantId, course.id, period.id) : Promise.resolve(null),
-    schoolClosing(me.tenantId), datesSetOn(me.tenantId),
+    schoolClosing(me.tenantId), datesSetOn(me.tenantId), classGrading(ctx(me), course.id), classChanges(ctx(me), course.id, 5),
   ]);
+  // A school setting that moved this class's grades in the last two weeks.
+  const bySchool = changes.find((c) => c.what === "school" && Date.parse(c.at) > Date.now() - 14 * 86_400_000);
   const finalOf = new Map((finals?.rows ?? []).map((r) => [r.student.id, {
     percent: r.grade.percent, whole: r.whole, letter: r.letter, gpa: r.gpa, dropped: r.grade.dropped,
     bySchool: r.saved?.kind === "override", sinceExport: !!sent && changedSince(sent.grades, r.student.id, { whole: r.whole, letter: r.letter }),
@@ -109,6 +112,10 @@ export default async function GradebookPage({ params, searchParams }: {
         )}
         {finishBy && <p className="notice" style={{ margin: 0 }}>{finishBy}</p>}
         {lockNames.length > 0 && <p className="notice" style={{ margin: 0 }}>{put(d.clGbSomeClosed, { list: lockNames.join(", ") })}</p>}
+        {!!policy?.differences.length && <p className="notice" style={{ margin: 0 }}>{d.gcDiff} <Link href={`/courses/${course.id}/settings#how`}>{d.gcSee}</Link></p>}
+        {bySchool?.what === "school" && (
+          <p className="notice" style={{ margin: 0 }}>{d[`gcSchool_${bySchool.became.setting}`].replace("{n}", String(bySchool.became.students ?? 0))} <Link href={`/courses/${course.id}/settings#history`}>{d.gcHistory}</Link></p>
+        )}
         {!ok && <div className="notice notice-bad" role="alert">{d.rosterFailed}</div>}
         {ok && students.length === 0 && <p className="empty">{d.noStudents}</p>}
         {ok && students.length > 0 && gb.standards && (() => {
@@ -130,7 +137,7 @@ export default async function GradebookPage({ params, searchParams }: {
               assignments={gb.assignments.map((a) => ({ id: a.id, title: a.title, aligned: sb.aligned[a.id].length, published: a.published }))}
               conversion={sb.settings.conversion}
               scale={gb.scale}
-              bandName={gb.band.name}
+              bandName={gb.band.id === "own" ? d.gcOwnScale : gb.band.name} bandPicked={gb.band.from === "teacher"}
               checks={{
                 missing: gb.checks.missing.map((m) => `${m.student}, ${m.assignment}`),
                 noLevels: sb.checks.noLevels, unaligned: sb.checks.unaligned, noEvidence: sb.checks.noEvidence,
@@ -155,7 +162,7 @@ export default async function GradebookPage({ params, searchParams }: {
             noDueDate={gb.checks.noDueDate}
             uncategorized={gb.checks.uncategorized}
             scale={gb.scale}
-            bandName={gb.band.name}
+            bandName={gb.band.id === "own" ? d.gcOwnScale : gb.band.name} bandPicked={gb.band.from === "teacher"}
             lateRules={gb.lateRules}
             d={d}
           />

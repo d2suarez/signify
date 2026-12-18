@@ -10,12 +10,13 @@ import type { PlanDay } from "./week-plan";
 
 // ---------- School settings: one page with its sections down the left ----------
 
-export type SettingsId = "periods" | "bell" | "scales" | "desk" | "tools" | "lti" | "standards" | "activity";
+export type SettingsId = "periods" | "bell" | "plans" | "scales" | "desk" | "tools" | "lti" | "standards" | "activity";
 export type SettingsSection = { id: SettingsId; href: string; word: Key; sub: Key; shape: "s-circle" | "s-square" | "s-tri" | "s-arch" };
 
 const SECTIONS: SettingsSection[] = [
   { id: "periods", href: "/school/periods", word: "periods", sub: "ssPeriodsSub", shape: "s-circle" },
   { id: "bell", href: "/school/bell", word: "bellTitle", sub: "ssBellSub", shape: "s-circle" },
+  { id: "plans", href: "/school/grading/plans", word: "gpTitle", sub: "gpSub", shape: "s-tri" },
   { id: "scales", href: "/school/grading", word: "gradingSetupLink", sub: "ssScalesSub", shape: "s-tri" },
   { id: "desk", href: "/school/widgets", word: "wgSchoolLink", sub: "ssDeskSub", shape: "s-arch" },
   { id: "tools", href: "/school/tools", word: "toolsTitle", sub: "ssToolsSub", shape: "s-arch" },

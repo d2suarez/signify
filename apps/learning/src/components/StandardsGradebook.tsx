@@ -29,7 +29,7 @@ const factsText = (t: { whole: number | null; letter: string; gpa: number | null
  */
 export default function StandardsGradebook(props: {
   courseId: string; periodKey: string; summaryText: string; labels: string[];
-  standards: Std[]; rows: R[]; assignments: A[]; conversion: ConversionRow[]; scale: ScaleRow[]; bandName: string;
+  standards: Std[]; rows: R[]; assignments: A[]; conversion: ConversionRow[]; scale: ScaleRow[]; bandName: string; bandPicked: boolean;
   checks: { missing: string[]; noLevels: number; unaligned: number; noEvidence: number; below70: number; noDueDate: number };
   /** Closed, and open again for this class: the table is worked out live, the FACTS list is still the saved finals. */
   reopened?: boolean;
@@ -144,7 +144,7 @@ export default function StandardsGradebook(props: {
             <button type="button" className="btn btn-primary" onClick={copy}>{copied ? d.copied : d.copyGrades}</button>
             <a className="btn" href={`/api/courses/${courseId}/facts?period=${periodKey}`} download>{d.downloadFile}</a>
           </div>
-          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>{d.scaleNote.replace("{band}", props.bandName)}</p>
+          <p className="muted" style={{ fontSize: 12, margin: "10px 0 0" }}>{(props.bandPicked ? d.scaleNotePicked : d.scaleNote).replace("{band}", props.bandName)}</p>
         </div>
 
         <div className="card">

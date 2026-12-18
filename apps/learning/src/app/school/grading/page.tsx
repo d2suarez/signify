@@ -7,7 +7,8 @@ import { ruleText } from "@/lib/late-policy";
 import { TopBar } from "@/components/TopBar";
 import { SchoolSettingsMain } from "@/components/SchoolSettings";
 import { When } from "@/components/When";
-import { LateEditor, RestoreButton, ScalesEditor } from "@/components/SchoolGrading";
+import { LateEditor, ScalesEditor } from "@/components/SchoolGrading";
+import { RestoreButton } from "@/components/PolicySave";
 
 export const dynamic = "force-dynamic";
 
