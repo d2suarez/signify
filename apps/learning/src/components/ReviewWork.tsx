@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import type { Dict } from "@/lib/i18n";
 import type { PartMarks, Rubric, RubricSection } from "@/lib/rubric";
 import { locate, segments } from "@/lib/review";
@@ -21,8 +21,10 @@ export function partIndex(rubric: Rubric): Map<string, { si: number; section: Ru
  * drawn in a box with its coloured tag and points (green when full, red
  * when points are lost). Clicking a box opens that part enlarged.
  */
-export default function ReviewWork({ rubric, body, marks, current, onOpen, d }: {
+export default function ReviewWork({ rubric, body, marks, current, onOpen, mark, d }: {
   rubric: Rubric; body: string; marks: PartMarks | null; current: string | null;
+  /** Draws a stretch of the work (starting `from` characters in) with the comments on it. */
+  mark: (text: string, from: number) => ReactNode;
   onOpen: (partId: string) => void; d: Dict;
 }) {
   const loc = useMemo(() => locate(rubric, body), [rubric, body]);
@@ -68,7 +70,7 @@ export default function ReviewWork({ rubric, body, marks, current, onOpen, d }: 
           at += sg.text.length;
           const sec = sectionAt.get(start);
           if (!sg.partId) {
-            return <span key={k} data-at={start} data-section={sec} tabIndex={sec ? -1 : undefined}>{sg.text}</span>;
+            return <span key={k} data-at={start} data-section={sec} tabIndex={sec ? -1 : undefined}>{mark(sg.text, start)}</span>;
           }
           const p = parts.get(sg.partId)!;
           const v = marks?.[sg.partId]?.score ?? null;
@@ -81,7 +83,7 @@ export default function ReviewWork({ rubric, body, marks, current, onOpen, d }: 
                 aria-label={`${d.rvOpen} ${name}: ${v === null ? d.notScored : `${v} / ${p.points}`}`}>
                 {name} · {v === null ? "—" : v}/{p.points}
               </button>
-              {sg.text}
+              {mark(sg.text, start)}
             </span>
           );
         })}

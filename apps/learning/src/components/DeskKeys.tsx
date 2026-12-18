@@ -18,7 +18,8 @@ export default function DeskKeys({ open, on, rubric, onOn, onClose, d }: {
   ];
   const letters: [string[], string][] = [
     ...(rubric ? [[["0–9"], d.kbLevel], [["R"], d.kbRubric]] as [string[], string][] : []),
-    [["G"], d.kbScore], [["C"], d.kbComment], [["B"], d.kbBank],[["M"], d.missing], [["L"], d.late], [["X"], d.exempt],
+    [["G"], d.kbScore], [["C"], d.kbComment], [["B"], d.kbBank], [["W"], d.kbWork],
+    [["M"], d.missing], [["L"], d.late], [["X"], d.exempt],
     [["N"], d.kbNext], [["P"], d.kbPrevious], [["U"], d.kbTodo], [["S"], d.kbSave], [["?"], d.kbHelp],
   ];
   const list = (rows: [string[], string][]) => (

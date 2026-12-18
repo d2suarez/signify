@@ -12,6 +12,7 @@ import { levelLabel, levelWords, roundLevel, topLevel } from "@/lib/standards-ma
 import { dict, type Dict, type Lang } from "@/lib/i18n";
 import { TopBar } from "@/components/TopBar";
 import { WorkChip } from "@/components/Work";
+import { NotesFold } from "@/components/WorkText";
 import { When } from "@/components/When";
 
 export const dynamic = "force-dynamic";
@@ -202,6 +203,7 @@ function ClassRow({ w, d, L, open, fresh, self, childId }: { w: CourseWork; d: D
                     <td>
                       {self ? <Link href={`/assignments/${it.id}`}><b>{it.title}</b></Link> : <b>{it.title}</b>}
                       <Note it={it} d={d} />
+                      <NotesFold notes={it.notes} d={d} />
                     </td>
                     <td className="muted nowrap">{it.dueAt ? <When iso={it.dueAt} lang={L} withTime={false} /> : d.noDue}</td>
                     <td className="num"><WorkChip item={it} d={d} /></td>

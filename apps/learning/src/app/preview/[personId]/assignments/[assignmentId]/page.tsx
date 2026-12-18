@@ -18,6 +18,8 @@ import { PreviewFrame, PreviewFailed } from "@/components/Preview";
 import { When } from "@/components/When";
 import { StandardsList } from "@/components/Work";
 import RubricView from "@/components/RubricView";
+import { CommentedWork } from "@/components/WorkText";
+import { releasedComments, textOf } from "@/lib/work-comments";
 import Instructions from "@/components/Instructions";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +54,8 @@ export default async function PreviewAssignment({ params }: { params: Promise<{ 
   ]);
   const mine = grades.find((g) => g.studentId === who.id) || null;
   const shown = a.gradesReleased ? mine : null;
+  const notes = a.kind === "online" ? (await releasedComments(c, course.id, who.id, a.id)).get(a.id) ?? [] : [];
+  const noted = notes.length ? (await textOf(c, a, who.id)).text : null;
   // A parts rubric not every part of which is scored yet: the card says so (there is no score until it is).
   const partial = !!shown?.parts && isParts(a.rubric) && (() => { const p = partsScore(a.rubric!, shown.parts); return p.score !== null && !p.complete; })();
   const penalty = shown && shown.score !== null ? (await assignmentPenalties(c, a, [shown])).byStudent.get(who.id)?.penalty ?? null : null;
@@ -142,10 +146,13 @@ export default async function PreviewAssignment({ params }: { params: Promise<{ 
           </ol>
         </section>
       ) : a.kind === "online" ? (
+        <>
+        {notes.length > 0 && <CommentedWork text={noted} notes={notes} d={d} />}
         <section className="card stack" style={{ gap: 8 }} aria-labelledby="work-title">
           <h2 id="work-title" className="label">{d.previewWork}{submission?.submittedAt ? <> · {d.handedIn} <When iso={submission.submittedAt} lang={L} /></> : null}</h2>
           {submission?.body ? <div className="body-text" style={{ whiteSpace: "pre-wrap" }}>{submission.body}</div> : <p className="empty" style={{ margin: 0 }}>{d.previewNothingYet}</p>}
         </section>
+        </>
       ) : toolLink ? (
         <p className="notice">{d.previewToolNote}</p>
       ) : (

@@ -20,6 +20,7 @@ import { listAnnouncements } from "./announcements";
 import { addDays } from "./planner";
 import { weekday, type Day } from "./calendar";
 import type { IdClass } from "./roster";
+import { releasedComments } from "./work-comments";
 
 type Ctx = { tenantId: string; userId: string };
 
@@ -43,6 +44,8 @@ export type WorkItem = {
   gradedAt: string | null;
   /** The teacher's comment on a released grade ("" when none). */
   comment?: string;
+  /** The teacher's comments on the writing, released with the grade: the words and the comment, never the work. */
+  notes?: { id: string; quote: string; body: string }[];
 };
 
 export type CourseWork = {
@@ -92,10 +95,11 @@ type GradePeriod = { id: string; name: string; startsOn: string; endsOn: string 
  * gradebook counts in it is listed (the same rule the gradebook uses).
  */
 export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, now = new Date(), period: GradePeriod | null = null): Promise<CourseWork> {
-  const [assignments, subs, grades] = await Promise.all([
+  const [assignments, subs, grades, notes] = await Promise.all([
     listAssignments(ctx, course.id, { publishedOnly: true }),
     courseSubmissions(ctx, course.id, studentId),
     courseGrades(ctx, course.id),
+    releasedComments(ctx, course.id, studentId),
   ]);
   const self = { id: studentId, name: "", sortKey: "", factsName: "" };
   const gb = await buildGradebook(ctx, course.id, [self], period, { releasedOnly: true });
@@ -122,6 +126,7 @@ export async function courseWork(ctx: Ctx, course: MyCourse, studentId: string, 
       lateTaken: p && p.points > 0 && g?.score != null ? { raw: g.score, percent: p.percent } : null,
       gradedAt: g ? g.gradedAt : null,
       comment: g?.comment || "",
+      notes: (g && notes.get(a.id) || []).map((n) => ({ id: n.id, quote: n.quote, body: n.body })),
     };
   });
   return {

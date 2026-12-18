@@ -1,6 +1,7 @@
 import type { Dict, Lang } from "@/lib/i18n";
 import type { CourseWork, WorkItem, WeekSummary } from "@/lib/family";
 import { When } from "./When";
+import { NotesFold } from "./WorkText";
 import { gpaText } from "@/lib/grade-scale";
 import type { StandardsView } from "@/lib/gradebook";
 import { levelLabel, levelWords, roundLevel } from "@/lib/standards-math";
@@ -65,6 +66,7 @@ export function WorkList({ items, d, L, showCourse, level = 3 }: { items: WorkIt
               {showCourse && <>{i.courseName} · </>}
               {i.dueAt ? <>{d.due} <When iso={i.dueAt} lang={L} /></> : d.noDue}
             </span>
+            {!showCourse && <NotesFold notes={i.notes} d={d} />}
           </div>
           <WorkChip item={i} d={d} />
         </li>

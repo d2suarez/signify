@@ -8,6 +8,9 @@ import { DeskStore, overrideOf, readScore, toGrade, type After, type DeskForm, t
 import { deskKey, levelKeys } from "@/lib/desk-keys";
 import DeskKeys from "./DeskKeys";
 import CommentBank from "./CommentBank";
+import WorkNotes, { type WorkNotesHandle } from "./WorkNotes";
+import { useWorkNotes } from "./useWorkNotes";
+import type { WorkComment } from "@/lib/work-comments";
 import type { Flag } from "@/lib/grades";
 import WritingReplay from "./WritingReplay";
 import RubricView from "./RubricView";
@@ -45,6 +48,8 @@ export type DeskStudent = {
   reviewedAt?: string | null;
   /** Story 01 A7: the files handed in (or so far), in order. */
   files?: WorkFile[] | null;
+  /** Whose work the comments on it belong to: "s:<student>", or "g:<group>" for a group's text. */
+  workOwner: string;
 };
 type History = { score: number | null; flag: Flag | null; comment: string; lateOverride: LateOverride | null; changedAt: string }[];
 
@@ -68,7 +73,9 @@ const errorOf = (out: Record<string, unknown>): SaveError =>
  * them too. Which student is open, what is typed and what is still being
  * saved live in DeskStore (src/lib/desk-store.ts).
  */
-export default function GradeDesk({ assignment, students: initial, startWith, schoology = false, standards, lateRule = null, concerns: initialConcerns = [], suggestions: initialSuggestions = [], closed = false, d }: {
+export default function GradeDesk({ assignment, students: initial, startWith, schoology = false, standards, lateRule = null, concerns: initialConcerns = [], suggestions: initialSuggestions = [], workComments, closed = false, d }: {
+  /** Every comment on the assignment's written work. */
+  workComments: WorkComment[];
   /** The work counts in a closed grading period: its grades can be read, not changed. */
   closed?: boolean;
   assignment: { id: string; courseId: string; points: number; kind: "online" | "offline" | "quiz"; gradesReleased: boolean; rubric: Rubric | null };
@@ -136,6 +143,11 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   const scoreRef = useRef<HTMLInputElement>(null);
   const commentRef = useRef<HTMLTextAreaElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  // Comments on part of the work: not part of the grade, so a closed period doesn't stop them.
+  const workNotes = useWorkNotes(assignment.id, workComments);
+  const notesNow = useRef(workNotes);
+  notesNow.current = workNotes;
+  const workRef = useRef<WorkNotesHandle>(null);
   const opened = useRef(false);
   const toScore = (preventScroll = false) => { scoreRef.current?.focus({ preventScroll }); scoreRef.current?.select(); };
   /** The rubric's rows on screen (levels to choose), and the button to stand on in one: the chosen level, else the first. */
@@ -162,6 +174,8 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   // With a rubric and the number keys on, the keys start on its first row instead.
   useLayoutEffect(() => {
     setOther("");
+    // A comment left half done on the last student's work is saved, like their grade.
+    void notesNow.current.leave(openId);
     setBankOpen(false);
     setHistory(null);
     setShowWriting(false);
@@ -185,16 +199,17 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
   const router = useRouter();
   const leaveWords = d.gdLeave;
   useEffect(() => {
-    const onUnload = (e: BeforeUnloadEvent) => { if (desk.unsaved()) e.preventDefault(); };
+    const unsaved = () => desk.unsaved() || notesNow.current.unsaved();
+    const onUnload = (e: BeforeUnloadEvent) => { if (unsaved()) e.preventDefault(); };
     const onLink = (e: MouseEvent) => {
       const a = e.target instanceof Element ? e.target.closest("a") : null;
       if (!a?.href || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       if (a.hasAttribute("download") || (a.target && a.target !== "_self")) return;
       const to = new URL(a.href);
-      if (to.origin !== location.origin || (to.pathname === location.pathname && to.search === location.search) || !desk.unsaved()) return;
+      if (to.origin !== location.origin || (to.pathname === location.pathname && to.search === location.search) || !unsaved()) return;
       e.preventDefault();
       e.stopPropagation();
-      void desk.leave().then((ok) => { if (ok || confirm(leaveWords)) router.push(to.pathname + to.search + to.hash); });
+      void Promise.all([desk.leave(), notesNow.current.leave()]).then((ok) => { if (ok.every(Boolean) || confirm(leaveWords)) router.push(to.pathname + to.search + to.hash); });
     };
     window.addEventListener("beforeunload", onUnload);
     document.addEventListener("click", onLink, true);
@@ -202,6 +217,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
       window.removeEventListener("beforeunload", onUnload);
       document.removeEventListener("click", onLink, true);
       void desk.leave();
+      void notesNow.current.leave();
     };
   }, [desk, router, leaveWords]);
 
@@ -285,6 +301,7 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
       case "score": flushSync(() => setTab("grade")); toScore(); break;
       case "comment": flushSync(() => setTab("feedback")); commentRef.current?.focus(); break;
       case "bank": if (!closed) { setTab("feedback"); setBankOpen(true); } break;
+      case "work": workRef.current?.open(); break;
       case "rubric": {
         flushSync(() => setTab("grade"));
         const rows = rubricRows();
@@ -440,8 +457,17 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
           ? <QuizReview key={s.id} assignmentId={assignment.id} studentId={s.id} points={assignment.points} onGrade={quizGrade} d={d} />
           : assignment.kind === "online"
           ? (s.body
-            ? (review ? <ReviewWork key={s.id} rubric={assignment.rubric!} body={s.body} marks={marks} current={zoom} onOpen={setZoom} d={d} />
-              : <div className="work-text">{s.body}</div>)
+            ? (
+              // Its own key: the writing record below already uses the id, and two the same keep the last student's on screen.
+              <WorkNotes key={`w-${s.id}`} ref={workRef} courseId={assignment.courseId} text={s.body} comments={workNotes.comments.filter((x) => x.owner === s.workOwner)}
+                draft={workNotes.drafts[s.id] ?? null} error={workNotes.errors[s.id] ?? null} busy={workNotes.busy.includes(s.id)}
+                onDraft={(n) => workNotes.setDraft(s.id, n)} onSave={() => workNotes.save(s.id)} onRemove={workNotes.remove}
+                onDone={() => formRef.current?.focus({ preventScroll: true })} d={d}>
+                {(mark) => (review
+                  ? <ReviewWork rubric={assignment.rubric!} body={s.body!} marks={marks} current={zoom} onOpen={setZoom} mark={mark} d={d} />
+                  : <div className="work-text">{mark(s.body!, 0)}</div>)}
+              </WorkNotes>
+            )
             : s.files?.length ? null : <p className="empty">{d.noWork}</p>)
           : <p className="muted">{d.kindOffline}</p>}
         {assignment.kind === "online" && atlasLinksIn(s.body).length > 0 && (
@@ -624,6 +650,12 @@ export default function GradeDesk({ assignment, students: initial, startWith, sc
           <div key={f.id} className="notice notice-bad stack" role="alert" style={{ marginTop: 10, gap: 6 }}>
             <span>{d.gdFailed.replace("{name}", f.name).replace("{why}", why(f.error))}</span>
             <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go(f.id)}>{d.gdBackTo.replace("{name}", f.name)}</button>
+          </div>
+        ))}
+        {students.filter((x) => x.id !== s.id && workNotes.errors[x.id]).map((x) => (
+          <div key={`n-${x.id}`} className="notice notice-bad stack" role="alert" style={{ marginTop: 10, gap: 6 }}>
+            <span>{d.wcNotSaved.replace("{name}", x.name)}</span>
+            <button type="button" className="btn btn-sm" style={{ alignSelf: "flex-start" }} onClick={() => go(x.id)}>{d.gdBackTo.replace("{name}", x.name)}</button>
           </div>
         ))}
         <p role="status" className="muted desk-said">

@@ -383,6 +383,26 @@ html[data-contrast="high"] .cal-item { border: 1px solid var(--ink); }
 .bank-use:hover { background: var(--desk); }
 .bank-list .icon-btn { flex: none; width: 44px; height: 44px; }
 .bank-said { font-size: 13px; margin: 4px 0 0; }
+/* Comments on part of the work (WorkNotes, WorkText) */
+.wc-mark { color: inherit; background: color-mix(in srgb, var(--p3) 24%, transparent); border-bottom: 2px solid var(--p3); }
+.wc-mark.is-current { background: color-mix(in srgb, var(--p3) 42%, transparent); }
+.wc-n { display: inline-grid; place-items: center; min-width: 24px; height: 24px; margin: 0 3px; padding: 0 5px; border: 0; border-radius: var(--r-pill); background: var(--p2); color: var(--p2-ink); font: 700 13px/1 var(--body); text-decoration: none; vertical-align: middle; user-select: none; -webkit-user-select: none; }
+button.wc-n { cursor: pointer; }
+.wc-bar { gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.wc-bar.is-on { position: sticky; bottom: 12px; z-index: 2; }
+.wc .btn { min-height: 44px; max-width: 100%; white-space: normal; }
+.wc-keys { margin-top: 12px; height: min(60vh, 560px); font-size: 16px; line-height: 1.65; }
+.wc-write { display: grid; gap: 8px; margin-top: 12px; padding: 12px; border: 2px solid var(--p2); border-radius: var(--r-md); }
+.wc-quote { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; color: var(--muted); font-style: italic; overflow-wrap: anywhere; }
+.wc-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.wc-list > li { display: flex; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); scroll-margin: 160px 0 90px; }
+.wc-list > li > .wc-n { flex: none; margin: 0; }
+.wc-list > li.is-current, .wc-list > li:target { box-shadow: inset 4px 0 0 var(--p3); padding-left: 10px; }
+.wc-in { flex: 1; min-width: 0; }
+.wc-do { flex-wrap: wrap; gap: 4px 14px; }
+.wc-do .link-btn { padding: 0; min-height: 44px; }
+.wc-body { margin: 4px 0 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wc-fold > summary { cursor: pointer; min-height: 44px; padding: 11px 0; font-weight: 700; font-size: 14px; } /* not flex: it would lose its arrow */
 .desk-after { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .desk-after .field { width: auto; max-width: 100%; min-height: 44px; }
 .desk-after .btn { min-height: 44px; }

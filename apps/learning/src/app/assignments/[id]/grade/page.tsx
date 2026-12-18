@@ -24,6 +24,8 @@ import { reviewedFor } from "@/lib/grade-review";
 import { listConcerns } from "@/lib/integrity";
 import { openSuggestions } from "@/lib/suggestions";
 import { filesForStudents } from "@/lib/work-files";
+import { groupOwner, studentOwner } from "@/lib/hand-in-files";
+import { listWorkComments } from "@/lib/work-comments";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +61,7 @@ export default async function GradePage({ params, searchParams }: {
       labels: Array.from({ length: top }, (_, i) => levelLabel(grading.settings, top - i, levelWords(d))),
     };
   }
-  const [late, closed] = await Promise.all([assignmentPenalties(c, a, grades), lockedBy(me.tenantId, a)]);
+  const [late, closed, workComments] = await Promise.all([assignmentPenalties(c, a, grades), lockedBy(me.tenantId, a), listWorkComments(c, a.id)]);
   const subBy = new Map(subs.map((s) => [s.studentId, s]));
   const gradeBy = new Map(grades.map((g) => [g.studentId, g]));
   // Story 01 A7: each student's files (what they handed in, else their list so far).
@@ -76,6 +78,7 @@ export default async function GradePage({ params, searchParams }: {
       id: s.id, name: s.name,
       body: groupOf.has(s.id) ? workFor(sub, work.get(groupOf.get(s.id)!.id) ?? null) : sub?.body ?? null,
       group: groupOf.has(s.id) ? { name: groupOf.get(s.id)!.name, ids: groupOf.get(s.id)!.members.map((m) => m.id) } : null,
+      workOwner: groupOf.has(s.id) ? groupOwner(groupOf.get(s.id)!.id) : studentOwner(s.id),
       submittedAt: sub?.submittedAt ?? null,
       late: isLate(a, sub),
       score: g?.score ?? null, flag: g?.flag ?? null, comment: g?.comment ?? "", rubric: g?.rubric ?? null, levels: g?.levels ?? null,
@@ -109,7 +112,7 @@ export default async function GradePage({ params, searchParams }: {
         {ok && desk.length > 0 && (
           <GradeDesk closed={!!closed} assignment={{ id: a.id, courseId: course.id, points: a.points, kind: a.kind, gradesReleased: a.gradesReleased, rubric: a.rubric }}
             students={desk} startWith={student} schoology={placed.length > 0} standards={standards} lateRule={late.rule}
-            concerns={concerns} suggestions={suggestions} d={d} />
+            workComments={workComments} concerns={concerns} suggestions={suggestions} d={d} />
         )}
       </main>
     </>

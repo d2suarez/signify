@@ -5,13 +5,13 @@
  */
 
 export type DeskKey =
-  | { do: "next" | "previous" | "todo" | "save" | "score" | "comment" | "bank" | "rubric" | "help" }
+  | { do: "next" | "previous" | "todo" | "save" | "score" | "comment" | "bank" | "work" | "rubric" | "help" }
   | { do: "flag"; flag: "missing" | "late" | "exempt" }
   | { do: "level"; key: string };
 
 const LETTERS: Record<string, DeskKey> = {
   n: { do: "next" }, p: { do: "previous" }, u: { do: "todo" }, s: { do: "save" },
-  g: { do: "score" }, c: { do: "comment" }, b: { do: "bank" }, r: { do: "rubric" }, "?": { do: "help" },
+  g: { do: "score" }, c: { do: "comment" }, b: { do: "bank" }, w: { do: "work" }, r: { do: "rubric" }, "?": { do: "help" },
   m: { do: "flag", flag: "missing" }, l: { do: "flag", flag: "late" }, x: { do: "flag", flag: "exempt" },
 };
 

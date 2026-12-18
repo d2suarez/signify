@@ -28,6 +28,8 @@ import AssignmentEditor from "@/components/AssignmentEditor";
 import { uploadsOn } from "@/lib/files";
 import SubmissionEditor from "@/components/SubmissionEditor";
 import { myFiles, takesFiles, takesText } from "@/lib/work-files";
+import { releasedComments, textOf } from "@/lib/work-comments";
+import { CommentedWork } from "@/components/WorkText";
 import ReadAloud from "@/components/ReadAloud";
 import RubricView from "@/components/RubricView";
 import Instructions from "@/components/Instructions";
@@ -144,6 +146,9 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
   const chromebook = gate && /\bCrOS\b/.test((await headers()).get("user-agent") || "");
   const mine = grades.find((g) => g.studentId === me.id) || null;
   const shown = a.gradesReleased ? mine : null;
+  // The teacher's comments on this student's writing: released with the grade (the query is the rule).
+  const notes = a.kind === "online" && !gate ? (await releasedComments(c, course.id, me.id, a.id)).get(a.id) ?? [] : [];
+  const noted = notes.length ? (await textOf(c, a, me.id)).text : null;
   // A parts rubric not every part of which is scored yet: the card says so (there is no score until it is).
   const partial = !!shown?.parts && isParts(a.rubric) && (() => { const p = partsScore(a.rubric!, shown.parts); return p.score !== null && !p.complete; })();
   // The late penalty the gradebook takes, shown as given score, penalty and the score that counts.
@@ -234,6 +239,8 @@ export default async function AssignmentPage({ params }: { params: Promise<{ id:
             )}
           </section>
         )}
+
+        {notes.length > 0 && <CommentedWork text={noted} notes={notes} d={d} />}
 
         <section className="hi-work stack" aria-label={d.hiYourWork}>
         {gate && <LockdownGate assignmentId={a.id} chromebook={chromebook} kioskReady={kioskReady()} d={d} />}
