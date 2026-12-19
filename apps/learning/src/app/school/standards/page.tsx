@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireMe, readMe } from "@/lib/auth";
-import { ctx, isSchoolAdmin, lang, standardsViewer } from "@/lib/access";
+import { ctx, isPolicyManager, isSchoolAdmin, lang, standardsViewer } from "@/lib/access";
 import {
   createFramework, ensureLibrary, followAll, followSet, jurisdictionName, jurisdictionsOf, librarySets, listFrameworks, saveSchoolStandards, schoolStandards, setSchoolSet,
 } from "@/lib/standards-library";
@@ -22,7 +22,7 @@ export const dynamic = "force-dynamic";
 async function act(formData: FormData) {
   "use server";
   const me = await readMe();
-  if (!me || !isSchoolAdmin(me)) return;
+  if (!me || !isPolicyManager(me)) return;
   const v = await standardsViewer(me);
   if (!v) return;
   const op = String(formData.get("op") || "");
@@ -66,11 +66,11 @@ export default async function SchoolStandardsPage({ searchParams }: { searchPara
   const d = dict(ln);
   const sp = await searchParams;
   const admin = isSchoolAdmin(me);
-  if (!admin) {
+  if (!isPolicyManager(me)) {
     return (
       <>
         <TopBar />
-        <main className="page stack" style={{ maxWidth: 760 }}><h1 style={{ fontSize: 34 }}>{d.schoolStandards}</h1><p className="notice">{d.onlyAdmins}</p></main>
+        <main className="page stack" style={{ maxWidth: 760 }}><h1 style={{ fontSize: 34 }}>{d.schoolStandards}</h1><p className="notice">{d.onlyAdminsGrading}</p></main>
       </>
     );
   }

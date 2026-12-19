@@ -10,8 +10,8 @@ export const SCHOOL_ADMIN_ROLES = new Set(["local_admin", "admin", "super_admin"
 /**
  * "Manage grading policy", the permission Learning declares to Signify ID
  * (server.js PERMISSIONS): a registrar or vice principal may set the school's
- * grading policy without being a school admin. Grading policy only: nothing
- * else in Learning may ask for it (closing periods, finals, every other
+ * grading policy and its standards (`/school/standards`, Desmond 2026-12-18)
+ * without being a school admin. Only those: nothing else in Learning may ask for it (closing periods, finals, every other
  * school setting stay with `isSchoolAdminRole`).
  */
 export const GRADING_POLICY_PERMISSION = "learning:manage_grading_policy";

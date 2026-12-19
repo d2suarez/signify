@@ -14,7 +14,8 @@ export default async function CatalogPage() {
   const me = await requireMe();
   const L = await lang();
   // Teachers (from live Signify ID classes) and school admins only.
-  if (!(await standardsViewer(me))) notFound();
+  // Setting the school's standards alone doesn't open the courses.
+  if (!isSchoolAdmin(me) && !(await standardsViewer(me))?.teaches.length) notFound();
   const d = dict(L);
   const c = { ...ctx(me), admin: isSchoolAdmin(me) };
   const [courses, toAnswer, granted] = await Promise.all([myCatalog(c), requestsToAnswer(c), grantedShares(c)]);
