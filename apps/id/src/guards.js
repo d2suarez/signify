@@ -6,6 +6,7 @@
 
 const db = require('./db');
 const rbac = require('./rbac');
+const catalog = require('./catalog');
 const audit = require('./audit');
 
 // ---------- refused requests ----------
@@ -132,7 +133,12 @@ async function canAssignRole(actor, roleId) {
     return { ok: false, reason: 'Only a super admin can assign an administrative role.' };
   }
   const grants = await db.many('SELECT permission, scope FROM role_permissions WHERE role_id = $1', [role.id]);
-  const check = rbac.canGrant(actor.perms, actor.isSuper, grants);
+  // The live catalogue, so a role may hold what an app declares for itself.
+  // The code's own keys stay known too: a built-in such as Teacher must remain
+  // assignable if an app retires a permission that role still holds.
+  const known = new Set([...rbac.ALL_PERMISSIONS, ...await catalog.knownKeys()]);
+  const labels = { ...rbac.PERMISSION_LABELS, ...await catalog.labels() };
+  const check = rbac.canGrant(actor.perms, actor.isSuper, grants, { known, labels });
   if (!check.ok) return { ok: false, reason: check.reason };
   return { ok: true, role };
 }

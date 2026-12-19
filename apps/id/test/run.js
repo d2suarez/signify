@@ -1325,6 +1325,103 @@ function section(title) { console.log(`\n${title}`); }
     eq('an unknown permission is refused even for a super admin', bogus.ok, false);
   }
 
+  section('A local admin handing out an app’s own permission');
+  {
+    const catalog = require('../src/catalog');
+    const POLICY = 'learning:manage_grading_policy';
+    const gApp = express();
+    gApp.use(express.json());
+    gApp.use(authMod.attachActor);
+    gApp.use('/api/admin', require('../src/admin'));
+    const gSrv = await new Promise((r) => { const x = gApp.listen(0, '127.0.0.1', () => r(x)); });
+    const gCall = (cookie, path, method = 'GET', body) => fetch(`http://127.0.0.1:${gSrv.address().port}/api/admin${path}`, {
+      method, headers: { cookie, 'x-csrf-token': 't0k3n', 'content-type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const gPerson = async (email, domain, roleKey) => {
+      const p = await identity.resolveUser({ provider: 'google', subject: 'sub-' + email, email, name: email, hostedDomain: domain });
+      await identity.ensureMembership(p.user.id, email, domain);
+      const role = await db.one('SELECT id FROM roles WHERE key = $1 AND tenant_id IS NULL', [roleKey]);
+      await db.query("UPDATE memberships SET role_id = $1, status = 'active' WHERE user_id = $2", [role.id, p.user.id]);
+      const s = await sessions.create(p.user.id, { ip: '10.0.0.40', userAgent: 'test', isStaff: true });
+      return { id: p.user.id, cookie: `${sessions.COOKIE}=${encodeURIComponent(s.raw)}; csrf=t0k3n` };
+    };
+    const admin = await gPerson('grant-admin@school.edu', 'school.edu', 'local_admin');
+    const registrar = await gPerson('grant-registrar@school.edu', 'school.edu', 'staff');
+    const awayAdmin = await gPerson('grant-admin@riverside.edu', 'riverside.edu', 'local_admin');
+    const awayStaff = await gPerson('grant-staff@riverside.edu', 'riverside.edu', 'staff');
+    const roleOf = async (userId) => (await db.one('SELECT role_id FROM memberships WHERE user_id = $1', [userId])).role_id;
+    const newRole = (cookie, label, permissions, extra) => gCall(cookie, '/roles', 'POST', { label, permissions, ...extra });
+
+    const learning = await db.one(
+      `INSERT INTO apps (client_id, name, client_secret_hash, redirect_uris, namespace, scopes)
+       VALUES ('grant-learning','Signify Learning','x', ARRAY['http://localhost:4001/auth/callback'], 'learning', ARRAY['openid'])
+       RETURNING *`);
+    // As apps/learning/server.js declares it, plus one no built-in role holds.
+    const declared = await catalog.declare(learning, [
+      { key: POLICY, label: 'Manage grading policy' },
+      { key: 'learning:not_held', label: 'Something a local admin lacks' },
+    ]);
+    ok('Learning declares its grading permission', declared.ok);
+
+    const made = await newRole(admin.cookie, 'Registrar', [
+      { permission: 'core:view_directory', scope: 'tenant' }, { permission: POLICY, scope: 'tenant' }]);
+    eq('a local admin puts it in a role', made.status, 200);
+    const role = (await made.json()).role;
+    eq('the role is their school’s own, and not administrative', [role.tenant_id, role.is_admin], [tenant.id, false]);
+    eq('and really holds it, school-wide',
+      (await db.one('SELECT scope FROM role_permissions WHERE role_id = $1 AND permission = $2', [role.id, POLICY])).scope, 'tenant');
+    eq('they give the role to someone at their school',
+      (await gCall(admin.cookie, `/users/${registrar.id}`, 'PATCH', { role_id: role.id })).status, 200);
+    eq('who now holds the permission', (await identity.accessFor(registrar.id)).perms[POLICY], 'tenant');
+    eq('and a new person can be added with it',
+      (await gCall(admin.cookie, '/users', 'POST', { email: 'grant-vp@school.edu', role_id: role.id })).status, 200);
+
+    // Another school.
+    const before = await roleOf(awayStaff.id);
+    eq('they cannot give it to someone at another school',
+      (await gCall(admin.cookie, `/users/${awayStaff.id}`, 'PATCH', { role_id: role.id })).status, 403);
+    eq('another school’s admin cannot give out this school’s role',
+      (await gCall(awayAdmin.cookie, `/users/${awayStaff.id}`, 'PATCH', { role_id: role.id })).status, 403);
+    eq('so that person’s role is unchanged', await roleOf(awayStaff.id), before);
+    eq('nor can that admin edit it',
+      (await gCall(awayAdmin.cookie, `/roles/${role.id}`, 'PATCH', { label: 'Taken', permissions: [] })).status, 403);
+    const aimed = await newRole(admin.cookie, 'Aimed elsewhere', [{ permission: POLICY, scope: 'tenant' }], { tenant_id: other.id });
+    eq('a role aimed at another school lands in the admin’s own', (await aimed.json()).role.tenant_id, tenant.id);
+
+    // What they do not hold.
+    eq('they cannot put in a permission they do not hold',
+      (await newRole(admin.cookie, 'Too much', [{ permission: 'learning:not_held', scope: 'tenant' }])).status, 403);
+    eq('nor this one at a wider reach than their own',
+      (await newRole(admin.cookie, 'Too wide', [{ permission: POLICY, scope: 'global' }])).status, 403);
+    const planted = await db.one(
+      `INSERT INTO roles (tenant_id, key, label, builtin, is_admin, sort_order)
+       VALUES ($1,'planted','Planted',false,false,60) RETURNING id`, [tenant.id]);
+    await db.query("INSERT INTO role_permissions (role_id, permission, scope) VALUES ($1,'learning:not_held','tenant')", [planted.id]);
+    const refused = await gCall(admin.cookie, `/users/${registrar.id}`, 'PATCH', { role_id: planted.id });
+    eq('nor assign an existing role that holds one', refused.status, 403);
+    ok('and the refusal names it in plain words',
+      /Something a local admin lacks/.test((await refused.json()).error));
+    const teacher = await gPerson('grant-teacher@school.edu', 'school.edu', 'teacher');
+    eq('a teacher cannot make such a role at all',
+      (await newRole(teacher.cookie, 'Mine', [{ permission: POLICY, scope: 'tenant' }])).status, 403);
+
+    // An app retiring a permission must not stop Teacher being assigned.
+    await catalog.declare(client, [{ key: 'atlas:teach', label: 'Create maps and assignments' }]);
+    const teacherRole = await db.one("SELECT id FROM roles WHERE key = 'teacher' AND tenant_id IS NULL");
+    eq('Teacher stays assignable when an app retires a permission it holds',
+      (await gCall(admin.cookie, `/users/${registrar.id}`, 'PATCH', { role_id: teacherRole.id })).status, 200);
+    await catalog.declare(client, [
+      { key: 'atlas:teach', label: 'Create maps and assignments' },
+      { key: 'atlas:grade', label: 'Grade and override scores' },
+      { key: 'atlas:moderate', label: 'Remove any map', admin: true },
+    ]);
+
+    await db.query('DELETE FROM apps WHERE id = $1', [learning.id]);
+    catalog.invalidate();
+    gSrv.close();
+  }
+
   section('Policy posture');
   {
     const policy = require('../src/policy');
