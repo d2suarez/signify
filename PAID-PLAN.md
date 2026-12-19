@@ -158,6 +158,7 @@ Full notes: `side-session-notes/.../bible-audio-video.md` (bible-av-research, 20
 - [ ] pdf.js (Apache-2.0), pdf-lib (MIT), qrcode (MIT; "QR Code" is a Denso Wave trademark, credit kept): fine. Sure?: inferred.
 
 ## Signify Learning (learn.signify.one; `apps/learning`)
+- [ ] **pdf.js** (`pdfjs-dist` 4.10.38, Mozilla; draws handed-in PDFs so teachers can comment on a page; brings `@napi-rs/canvas`, MIT, unused in the browser): Apache-2.0, "worldwide, non-exclusive, no-charge, royalty-free" <https://www.apache.org/licenses/LICENSE-2.0>. Change: nothing; keep the licence notice. Sure?: read 2026-12-18 (the LICENSE file in the package).
 - [ ] **Standards library** (`scripts/standards-seeds.mjs`; every source and licence is also in `signify-learning/PLAN.md`, "Standards"). Sets marked `distribution: "school"` already need a school to accept the publisher's terms.
   - **Common Core (CCSS)**: public licence, royalty-free with attribution. <https://www.thecorestandards.org/public-license/>. Change: nothing. Sure?: inferred from the stored licence text.
   - **NGSS**: free for "states, districts, schools, teachers and non-profit education entities"; commercial use needs permission. <https://www.nextgenscience.org/trademark-and-copyright-guidelines>. Change: ask (Achieve / National Academies Press). Sure?: inferred from the stored licence text.

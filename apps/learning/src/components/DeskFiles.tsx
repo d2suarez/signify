@@ -4,8 +4,9 @@ import { useImperativeHandle, useRef, useState, type KeyboardEvent, type MouseEv
 import type { WorkFile } from "@/lib/hand-in-files";
 import type { Dict } from "@/lib/i18n";
 import type { WorkComment } from "@/lib/work-comments";
-import { clampPin, pinWhere, placePins, type PlacedPin, type PinPlace } from "@/lib/work-pins";
+import { clampPin, pinWhere, placePins, takesPins, type PlacedPin, type PinPlace } from "@/lib/work-pins";
 import NoteBox, { noteWhy } from "./NoteBox";
+import PdfPages from "./PdfPages";
 import { NoteList, PinBoard, pinStyle } from "./WorkText";
 import type { NoteDraft, NoteError } from "./useWorkNotes";
 
@@ -24,10 +25,10 @@ type Notes = {
 
 /**
  * A student's handed-in files beside the grading panel (story 01 A7):
- * photos shown in order, PDFs shown in the browser's viewer, Word /
- * PowerPoint / Excel to download. "Photos as one PDF" when there are two
- * or more photos. A click on a photo puts a comment there (migration 055);
- * without a mouse, "Comment on this photo" (or W) and the arrow keys do.
+ * photos shown in order, PDFs page by page (PdfPages), Word / PowerPoint /
+ * Excel to download. "Photos as one PDF" when there are two or more photos.
+ * A click on a photo or page puts a comment there (migration 055); without
+ * a mouse, "Comment on this photo" (or W) and the arrow keys do.
  * What is typed belongs to the student and lives in useWorkNotes.
  */
 export default function DeskFiles({ ref, assignmentId, studentId, files, handed, notes, d }: {
@@ -70,7 +71,10 @@ export default function DeskFiles({ ref, assignmentId, studentId, files, handed,
     if (e.key === "Escape") { e.preventDefault(); setPlacing(null); back(); }
   };
   useImperativeHandle(ref, () => ({
-    open: () => { if (draft) words.current?.focus(); else if (photos[0]) place(photos[0].id, null); },
+    open: () => {
+      const f = files.find(takesPins);
+      if (draft) words.current?.focus(); else if (f) { document.getElementById("desk-files-title")?.scrollIntoView(); place(f.id, f.kind === "pdf" ? 1 : null); }
+    },
   }));
 
   const show = (id: string, where: "list" | "work") => {
@@ -139,7 +143,7 @@ export default function DeskFiles({ ref, assignmentId, studentId, files, handed,
           <a className="btn btn-sm" href={`/work-files/photos/${assignmentId}?student=${encodeURIComponent(studentId)}`} target="_blank" rel="noopener">📄 {d.wfOnePdf}</a>
         )}
       </div>
-      {photos.length > 0 && <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.wcPhotoHow} {d.wcShown}</p>}
+      {files.some(takesPins) && <p className="muted" style={{ margin: 0, fontSize: 13 }}>{d.wcPhotoHow} {d.wcShown}</p>}
       {why && <p className="notice notice-bad" role="alert" style={{ margin: 0 }}>{why}</p>}
       {files.map((f) => {
         const src = `/work-files/${f.id}`;
@@ -156,10 +160,23 @@ export default function DeskFiles({ ref, assignmentId, studentId, files, handed,
         if (f.kind === "pdf") {
           return (
             <div key={f.id} className="desk-pdf">
-              <iframe src={src} title={f.name} loading="lazy" />
-              <p className="muted" style={{ margin: "4px 0 0", fontSize: 13 }}>
+              <p className="muted" style={{ margin: "0 0 4px", fontSize: 13 }}>
                 {f.name} · {kb(f.size)} · <a href={src} target="_blank" rel="noopener">{d.wfOpen}</a> · <a href={`${src}?download=1`}>{d.wfDownload}</a>
               </p>
+              <PdfPages src={src} d={d} fallback={(
+                <>
+                  <iframe src={src} title={f.name} loading="lazy" />
+                  <NoteList placed={pins.filter((p) => p.pin.fileId === f.id).map((p) => ({ ...p, quote: "", here: false, where: pinWhere(p.pin, d) }))} current={current} actions={actions} d={d} />
+                  {draft?.pin?.fileId === f.id && box(f.name)}
+                </>
+              )}>
+                {(page, picture, label) => (
+                  <div>
+                    <p className="muted" style={{ margin: 0, fontSize: 13 }}>{label}</p>
+                    {board(f, page, `${f.name} · ${label}`, d.wcPageAdd, picture)}
+                  </div>
+                )}
+              </PdfPages>
             </div>
           );
         }
@@ -169,7 +186,7 @@ export default function DeskFiles({ ref, assignmentId, studentId, files, handed,
           </p>
         );
       })}
-      {draft?.id && gone.some((p) => p.id === draft.id) && box(pinWhere(draft.pin!, d, false))}
+      {draft?.id && gone.some((p) => p.id === draft.id) && box(draft.pin!.fileName)}
       {gone.length > 0 && <NoteList placed={gone.map((p) => ({ ...p, quote: "", where: pinWhere(p.pin, d, false) }))} current={current} actions={actions} d={d} />}
     </section>
   );

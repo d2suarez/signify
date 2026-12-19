@@ -3,6 +3,7 @@ import type { Dict } from "@/lib/i18n";
 import type { WorkFile } from "@/lib/hand-in-files";
 import { cutText, placeAll, type Anchor, type Placed } from "@/lib/work-anchor";
 import { pinWhere, placePins, type Pin } from "@/lib/work-pins";
+import { PinnedPdf } from "./PdfPages";
 
 /**
  * A student's writing with the teacher's comments on it (migration 053), drawn
@@ -109,6 +110,7 @@ export function CommentedWork({ text, files, notes, d }: { text: string | null; 
                 <figcaption className="muted">{f.name}</figcaption>
               </figure>
             )}
+            {f.kind === "pdf" && <PinnedPdf src={`/work-files/${f.id}`} pins={on.map(({ id, n, body, pin }) => ({ id, n, body, pin }))} d={d} />}
             <NoteList placed={on.map((p) => ({ ...p, quote: "", where: f.kind === "image" ? undefined : pinWhere(p.pin, d) }))} d={d} />
           </div>
         );
