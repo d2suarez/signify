@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { requireMe, readMe } from "@/lib/auth";
-import { ctx, lang, isSchoolAdmin, standardsViewer } from "@/lib/access";
+import { ctx, lang, isPolicyManager, isSchoolAdmin, standardsViewer } from "@/lib/access";
 import { getCatalog } from "@/lib/sections";
 import { ensureLibrary, listFrameworks, type Viewer } from "@/lib/standards-library";
 import { addCourseSet, listCourseSets, mayChooseCourseSets, removeCourseSet, setParts, COURSE_SET_LIMITS } from "@/lib/course-standards";
@@ -34,7 +34,7 @@ async function act(formData: FormData) {
 
 /**
  * A course's standards (Desmond, 2026-11-23): the sets every class of the
- * course gets. A school admin, or a teacher of the course when the school
+ * course gets. Whoever sets the school's standards (isPolicyManager), or a teacher of the course when the school
  * allows. Step 1 picks a set; step 2 (?set=) narrows it to a part and/or
  * grades. Anyone who teaches or taught a section may look.
  */
@@ -44,8 +44,10 @@ export default async function CourseStandardSets({ params, searchParams }: { par
   const sp = await searchParams;
   const d = dict(await lang());
   const course = await getCatalog(ctx(me), id);
-  const admin = isSchoolAdmin(me);
-  if (!course || (!admin && !course.sections.some((s) => s.mine))) notFound();
+  const mine = !!course?.sections.some((s) => s.mine);
+  if (!course || (!isPolicyManager(me) && !mine)) notFound();
+  // The course's own page is for its teachers and school admins; anyone else goes back to the school's standards.
+  const up = isSchoolAdmin(me) || mine ? { href: `/catalog/${course.id}`, word: course.name } : { href: "/school/standards", word: d.schoolStandards };
   const v = await viewerOf();
   await ensureLibrary();
   const may = !!v && await mayChooseCourseSets(v, course.id);
@@ -68,7 +70,7 @@ export default async function CourseStandardSets({ params, searchParams }: { par
 
   return (
     <>
-      <TopBar crumbs={<><Link href={`/catalog/${course.id}`}>{course.name}</Link></>} />
+      <TopBar crumbs={<><Link href={up.href}>{up.word}</Link></>} />
       <main className="page stack" style={{ maxWidth: 860 }}>
         <div>
           <p className="muted" style={{ margin: 0, fontSize: 14 }}>{d.csCourseWord}</p>

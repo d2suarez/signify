@@ -4,7 +4,7 @@ import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNo
 import type { Dict } from "@/lib/i18n";
 import type { WorkComment } from "@/lib/work-comments";
 import { makeAnchor, placeAll, trimSpan } from "@/lib/work-anchor";
-import CommentBank from "./CommentBank";
+import NoteBox, { noteWhy } from "./NoteBox";
 import { Marked, NoteList, type PlacedNote } from "./WorkText";
 import type { NoteDraft, NoteError } from "./useWorkNotes";
 
@@ -35,9 +35,11 @@ function chosen(box: HTMLElement | null): Span | null {
  * in a box where Shift and the arrow keys choose the words. What is typed
  * belongs to the student and lives in useWorkNotes, not here.
  */
-export default function WorkNotes({ ref, courseId, text, comments, draft, error, busy, onDraft, onSave, onRemove, onDone, children, d }: {
+export default function WorkNotes({ ref, courseId, text, comments, draft, error, busy, onDraft, onOpen, onSave, onRemove, onDone, children, d }: {
   ref?: Ref<WorkNotesHandle>; courseId: string; text: string; comments: WorkComment[];
   draft: NoteDraft | null; error: NoteError | null; busy: boolean;
+  /** A comment to write or change; one half typed on a photo is saved first. */
+  onOpen: (draft: NoteDraft) => void;
   onDraft: (draft: NoteDraft | null) => void; onSave: () => Promise<boolean>; onRemove: (id: string) => Promise<boolean>;
   /** The comment is done: the keys go back to the grade. */
   onDone: () => void;
@@ -78,21 +80,13 @@ export default function WorkNotes({ ref, courseId, text, comments, draft, error,
     return () => el.removeEventListener("beforeinput", no);
   }, [byKeys]);
 
-  // Only a comment opened just now takes the keys, never one waiting from an earlier visit to this student.
-  useEffect(() => {
-    if (!draft || !toWords.current) return;
-    toWords.current = false;
-    words.current?.focus();
-    words.current?.setSelectionRange(draft.body.length, draft.body.length);
-  }, [draft]);
-
   const write = (s: Span | null) => {
     setBad("");
     if (draft) { words.current?.focus(); return; }
     const at = s && makeAnchor(text, s.start, s.end);
     if (!at) { setBad(s && trimSpan(text, s.start, s.end) ? d.wcQuote : d.wcNone); return; }
     toWords.current = true;
-    onDraft({ start: at.start, end: at.end, quote: at.quote, body: "", was: "" });
+    onOpen({ start: at.start, end: at.end, quote: at.quote, body: "", was: "" });
   };
   const back = () => { if (byKeys) keysBox.current?.focus(); else onDone(); };
   const save = async () => { if (draft?.body.trim() && await onSave()) { setBank(false); back(); } };
@@ -116,7 +110,7 @@ export default function WorkNotes({ ref, courseId, text, comments, draft, error,
     if (draft?.id === p.id) onDraft(null);
     if (await onRemove(p.id)) onDone(); else setBad(d.wcFailed);
   };
-  const why = error && { changed: d.wcChanged, quote: d.wcQuote, long: d.wcLong, full: d.wcFull, failed: d.wcFailed }[error];
+  const why = noteWhy(error, d);
 
   return (
     <div className="wc">
@@ -145,29 +139,8 @@ export default function WorkNotes({ ref, courseId, text, comments, draft, error,
         </div>
       )}
       {draft && (
-        <div className="wc-write" role="group" aria-label={draft.id ? d.wcEdit : d.wcAdd}>
-          <label htmlFor="wc-words"><span className="label">{d.wcOn}</span> <q className="wc-quote">{draft.quote}</q></label>
-          <textarea ref={words} id="wc-words" className="field" rows={3} maxLength={2000} value={draft.body} readOnly={busy} aria-describedby="wc-hint"
-            onChange={(e) => onDraft({ ...draft, body: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.nativeEvent.isComposing) return;
-              if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (!e.repeat) void save(); }
-              if (e.key === "Escape" && (!draft.body.trim() || draft.body === draft.was)) { e.preventDefault(); cancel(); }
-            }} />
-          <p id="wc-hint" className="muted" style={{ margin: 0, fontSize: 13 }}>{d.wcHint}</p>
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary" disabled={busy || !draft.body.trim()} onClick={() => void save()}>{d.wcSave}</button>
-            <button type="button" className="btn" disabled={busy} onClick={cancel}>{d.cancel}</button>
-          </div>
-          <CommentBank courseId={courseId} open={bank} onOpen={setBank} text={draft.body} d={d}
-            onUse={(body) => {
-              const now = draft.body.trimEnd(), next = now ? `${now}\n${body}` : body;
-              if (next.length > 2000) return false;
-              onDraft({ ...draft, body: next });
-              return true;
-            }}
-            onDone={() => words.current?.focus()} />
-        </div>
+        <NoteBox courseId={courseId} draft={draft} about={<q className="wc-quote">{draft.quote}</q>} busy={busy} words={words} take={toWords}
+          bank={bank} onBank={setBank} onDraft={onDraft} onSave={() => void save()} onCancel={cancel} d={d} />
       )}
       {(why || bad) && <p className="notice notice-bad" role="alert" style={{ margin: "8px 0 0" }}>{why || bad}</p>}
       {placed.length > 0 && (
@@ -178,7 +151,7 @@ export default function WorkNotes({ ref, courseId, text, comments, draft, error,
             <div className="row wc-do">
               {p.at && <button type="button" className="link-btn" onClick={() => { setByKeys(false); requestAnimationFrame(() => show(p.id, "work")); }}>{d.wcFind}</button>}
               <button type="button" className="link-btn" disabled={!!draft} aria-label={`${d.wcEdit} ${p.n}`}
-                onClick={() => { toWords.current = true; onDraft({ id: p.id, start: p.start, end: p.end, quote: p.quote, body: p.body, was: p.body }); }}>{d.wcEdit}</button>
+                onClick={() => { toWords.current = true; onOpen({ id: p.id, start: p.start, end: p.end, quote: p.quote, body: p.body, was: p.body }); }}>{d.wcEdit}</button>
               <button type="button" className="link-btn" aria-label={`${d.wcDelete} ${p.n}`} onClick={() => void remove(p)}>{d.wcDelete}</button>
             </div>
           )} />

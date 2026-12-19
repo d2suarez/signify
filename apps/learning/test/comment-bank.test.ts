@@ -71,5 +71,5 @@ test("bank: only the grading screen and its own route know about it", () => {
     }
   };
   walk(src);
-  assert.deepEqual(found.sort(), ["app/api/courses/[id]/comments/route.ts", "components/CommentBank.tsx", "components/GradeDesk.tsx", "components/WorkNotes.tsx", "lib/comment-bank.ts"]);
+  assert.deepEqual(found.sort(), ["app/api/courses/[id]/comments/route.ts", "components/CommentBank.tsx", "components/GradeDesk.tsx", "components/NoteBox.tsx", "lib/comment-bank.ts"]);
 });

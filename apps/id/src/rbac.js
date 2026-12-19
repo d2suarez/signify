@@ -195,6 +195,10 @@ const BUILTIN_ROLES = [
       { permission: 'atlas:moderate',             scope: 'tenant' },
       { permission: 'timestables:teach',          scope: 'tenant' },
       { permission: 'timestables:manage_board',   scope: 'tenant' },
+      // Signify Learning declares this one itself. Held here so a local admin
+      // can pass it on, in a role of their school's own, to a registrar or
+      // vice principal (canGrant refuses what the actor does not hold).
+      { permission: 'learning:manage_grading_policy', scope: 'tenant' },
     ],
   },
 ];

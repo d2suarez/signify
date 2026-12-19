@@ -2,9 +2,10 @@
 
 import { useRef, useState } from "react";
 import type { WorkComment } from "@/lib/work-comments";
+import type { Pin } from "@/lib/work-pins";
 
-/** A comment being written or changed. `was` = its words as saved ("" for a new one). */
-export type NoteDraft = { id?: string; start: number; end: number; quote: string; body: string; was: string };
+/** A comment being written or changed, on some words or (pin) a point on a file. `was` = its words as saved ("" for a new one). */
+export type NoteDraft = { id?: string; start: number; end: number; quote: string; pin?: Pin | null; body: string; was: string };
 export type NoteError = "changed" | "quote" | "long" | "full" | "failed";
 
 const changed = (n: NoteDraft | undefined) => !!n?.body.trim() && n.body !== n.was;
@@ -48,7 +49,7 @@ export function useWorkNotes(assignmentId: string, initial: WorkComment[]) {
       setBusy((b) => [...b, studentId]);
       const { ok, comment, error } = n.id
         ? await send("PUT", { id: n.id, body: n.body })
-        : await send("POST", { studentId, start: n.start, end: n.end, quote: n.quote, body: n.body });
+        : await send("POST", n.pin ? { studentId, pin: n.pin, body: n.body } : { studentId, start: n.start, end: n.end, quote: n.quote, body: n.body });
       sending.current.delete(studentId);
       setBusy((b) => b.filter((x) => x !== studentId));
       if (!ok || !comment) { setErrors((e) => ({ ...e, [studentId]: error })); return false; }
@@ -59,13 +60,17 @@ export function useWorkNotes(assignmentId: string, initial: WorkComment[]) {
     sending.current.set(studentId, run);
     return run;
   };
+  /** Opens a comment. One still open on this student's work is saved first; if it can't be, it stays and nothing opens. */
+  const open = async (studentId: string, draft: NoteDraft) => {
+    if (!changed(typed.current[studentId]) || await save(studentId)) setDraft(studentId, draft);
+  };
   const remove = async (id: string): Promise<boolean> => {
     const { ok } = await send("PUT", { id, remove: true });
     if (ok) setComments((all) => all.filter((c) => c.id !== id));
     return ok;
   };
   return {
-    comments, drafts, errors, busy, setDraft, save, remove,
+    comments, drafts, errors, busy, setDraft, open, save, remove,
     unsaved: () => Object.values(typed.current).some(changed),
     /** Saves everyone's (but the open student's, when given). */
     leave: async (except?: string) => (await Promise.all(Object.keys(typed.current).filter((id) => id !== except).map(save))).every(Boolean),

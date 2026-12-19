@@ -1,6 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 import type { Dict } from "@/lib/i18n";
+import type { WorkFile } from "@/lib/hand-in-files";
 import { cutText, placeAll, type Anchor, type Placed } from "@/lib/work-anchor";
+import { pinWhere, placePins, type Pin } from "@/lib/work-pins";
+import { PinnedPdf } from "./PdfPages";
 
 /**
  * A student's writing with the teacher's comments on it (migration 053), drawn
@@ -39,9 +42,11 @@ export function Marked({ text, from = 0, placed, current, onOpen, d }: {
   });
 }
 
-/** The comments in the order they come in the work: the words, then what the teacher wrote. */
-export function NoteList({ placed, current, actions, d }: {
-  placed: PlacedNote[]; current?: string | null; actions?: (p: PlacedNote) => ReactNode; d: Dict;
+type Listed = { id: string; n: number; body: string; quote?: string; at?: unknown; where?: string };
+
+/** The comments in the order they come in the work: the words (or `where`, the file it is on), then what the teacher wrote. */
+export function NoteList<T extends Listed>({ placed, current, actions, d }: {
+  placed: T[]; current?: string | null; actions?: (p: T) => ReactNode; d: Dict;
 }) {
   return (
     <ol className="wc-list">
@@ -49,8 +54,9 @@ export function NoteList({ placed, current, actions, d }: {
         <li key={p.id} id={`wc-${p.id}`} tabIndex={-1} className={p.id === current ? "is-current" : undefined}>
           <span className="wc-n" aria-hidden="true">{p.n}</span>
           <div className="wc-in">
-            <q className="wc-quote">{p.quote}</q>
-            {!p.at && <span className="chip">{d.wcEarlier}</span>}
+            {p.quote && <q className="wc-quote">{p.quote}</q>}
+            {p.quote && !p.at && <span className="chip">{d.wcEarlier}</span>}
+            {p.where && <span className="wc-where">{p.where}</span>}
             <p className="wc-body">{p.body}</p>
             {actions?.(p)}
           </div>
@@ -60,26 +66,68 @@ export function NoteList({ placed, current, actions, d }: {
   );
 }
 
+/** Comment numbers on a photo or a PDF page (`children`), each where the teacher put it. */
+export function PinBoard({ pins, current, onOpen, children, d }: {
+  pins: { id: string; n: number; body: string; pin: Pin }[]; current?: string | null;
+  /** As in Marked: the grading screen's button, else a link to the comment. */
+  onOpen?: (id: string) => void; children: ReactNode; d: Dict;
+}) {
+  return (
+    <>
+      {children}
+      {pins.map((p) => {
+        const all = {
+          id: `wc-at-${p.id}`, className: `wc-n wc-pin${p.id === current ? " is-current" : ""}`, style: pinStyle(p.pin),
+          "aria-label": d.wcNumber.replace("{n}", String(p.n)).replace("{body}", () => p.body.slice(0, 80)),
+        };
+        return onOpen
+          ? <button key={p.id} type="button" {...all} onClick={(e) => { e.stopPropagation(); onOpen(p.id); }}>{p.n}</button>
+          : <a key={p.id} {...all} href={`#wc-${p.id}`}>{p.n}</a>;
+      })}
+    </>
+  );
+}
+export const pinStyle = (p: { x: number; y: number }) => ({ left: `${p.x * 100}%`, top: `${p.y * 100}%` });
+
 /** A student's own page (and its preview): their work with the comments on it, then the comments. */
-export function CommentedWork({ text, notes, d }: { text: string | null; notes: Note[]; d: Dict }) {
-  const placed = placeAll(text ?? "", notes);
+export function CommentedWork({ text, files, notes, d }: { text: string | null; files: WorkFile[]; notes: (Note & { pin: Pin | null })[]; d: Dict }) {
+  const placed = placeAll(text ?? "", notes.filter((n) => !n.pin));
+  const pins = placePins(files, notes, placed.length + 1);
+  const gone = pins.filter((p) => !p.here);
   return (
     <section className="card stack" style={{ gap: 10 }} aria-labelledby="wc-title">
       <h2 id="wc-title" className="label" style={{ margin: 0 }}>{d.wcYours} ({notes.length})</h2>
       {text && placed.some((p) => p.at) && <div className="work-text" style={{ margin: 0 }} tabIndex={0} role="region" aria-labelledby="wc-title"><Marked text={text} placed={placed} d={d} /></div>}
-      <NoteList placed={placed} d={d} />
+      {placed.length > 0 && <NoteList placed={placed} d={d} />}
+      {files.map((f) => {
+        const on = pins.filter((p) => p.pin.fileId === f.id);
+        if (!on.length) return null;
+        return (
+          <div key={f.id}>
+            {f.kind === "image" && (
+              <figure className="desk-photo">
+                <div className="pin-board"><PinBoard pins={on} d={d}><img src={`/work-files/${f.id}`} alt={f.name} loading="lazy" /></PinBoard></div>
+                <figcaption className="muted">{f.name}</figcaption>
+              </figure>
+            )}
+            {f.kind === "pdf" && <PinnedPdf src={`/work-files/${f.id}`} pins={on.map(({ id, n, body, pin }) => ({ id, n, body, pin }))} d={d} />}
+            <NoteList placed={on.map((p) => ({ ...p, quote: "", where: f.kind === "image" ? undefined : pinWhere(p.pin, d) }))} d={d} />
+          </div>
+        );
+      })}
+      {gone.length > 0 && <NoteList placed={gone.map((p) => ({ ...p, quote: "", where: pinWhere(p.pin, d, false) }))} d={d} />}
     </section>
   );
 }
 
-/** A parent's (or the student's) list of grades: the words and the comments, never the work itself. */
-export function NotesFold({ notes, d }: { notes: { id: string; quote: string; body: string }[] | undefined; d: Dict }) {
+/** A parent's (or the student's) list of grades: the words (or the file's name) and the comments, never the work itself. */
+export function NotesFold({ notes, d }: { notes: { id: string; quote: string; on: { fileName: string; page: number | null } | null; body: string }[] | undefined; d: Dict }) {
   if (!notes?.length) return null;
   return (
     <details className="wc-fold">
       <summary>{d.wcTitle} ({notes.length})</summary>
       <ul className="wc-list">
-        {notes.map((n) => <li key={n.id}><div className="wc-in"><q className="wc-quote">{n.quote}</q><p className="wc-body">{n.body}</p></div></li>)}
+        {notes.map((n) => <li key={n.id}><div className="wc-in">{n.on ? <span className="wc-where">{pinWhere(n.on, d)}</span> : <q className="wc-quote">{n.quote}</q>}<p className="wc-body">{n.body}</p></div></li>)}
       </ul>
     </details>
   );

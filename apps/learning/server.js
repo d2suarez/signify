@@ -52,7 +52,7 @@ const PERMISSIONS = [
   {
     key: 'learning:manage_grading_policy',
     label: 'Manage grading policy',
-    description: 'Signify Learning: set the school\'s grading policy, such as its letter scales and late-work rules. Needs whole-school reach. Does not close grading periods, change finals or open any other school setting.',
+    description: 'Signify Learning: set the school\'s grading policy, such as its grading plans, letter scales, late-work rules and standards. Needs whole-school reach. Does not close grading periods, change finals or open any other school setting.',
   },
 ];
 

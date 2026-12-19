@@ -6,7 +6,7 @@ import { GRADING_POLICY_PERMISSION as KEY, isSchoolAdminRole, managesGradingPoli
 import { navFor, schoolSettingsFor, SCHOOL_SETTINGS } from "../src/lib/nav";
 import { idLinks } from "../src/lib/id-links";
 
-/** "Manage grading policy" (gradebook plan step 3): grading policy and nothing else. */
+/** "Manage grading policy" (gradebook plan step 3): grading policy, the school's standards (Desmond, 2026-12-18) and nothing else. */
 
 const src = path.join(__dirname, "..", "src");
 const read = (f: string) => fs.readFileSync(path.join(src, f), "utf8");
@@ -29,28 +29,28 @@ test("manage grading policy: declared to Signify ID by the name Learning checks,
   assert.match(declared, /label: 'Manage grading policy'/);
 });
 
-test("manage grading policy: only grading policy pages and saves ask for it", () => {
+test("manage grading policy: only the grading and standards pages and saves ask for it", () => {
   const files = (dir: string): string[] => fs.readdirSync(path.join(src, dir), { withFileTypes: true })
     .flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`) : [`${dir}/${e.name}`]));
   const asks = [...files("app"), ...files("components"), ...files("lib")]
     .filter((f) => /isPolicyManager|managesGradingPolicy|GRADING_POLICY_PERMISSION/.test(read(f)))
     .filter((f) => !/^app\/(api\/)?school\/grading\//.test(f));
-  assert.deepEqual(asks.sort(), ["components/TopBar.tsx", "lib/access.ts", "lib/roles.ts"]);
-  // Closing, finals, the activity log and standards still ask for a school admin.
-  for (const f of ["app/school/periods/closing-actions.ts", "app/school/periods/page.tsx", "app/school/periods/[pid]/page.tsx", "app/school/activity/page.tsx", "app/school/standards/page.tsx"]) {
+  assert.deepEqual(asks.sort(), ["app/catalog/[id]/standards/page.tsx", "app/school/standards/page.tsx", "components/TopBar.tsx", "lib/access.ts", "lib/roles.ts"]);
+  // Closing, finals, the activity log and the courses still ask for a school admin.
+  for (const f of ["app/school/periods/closing-actions.ts", "app/school/periods/page.tsx", "app/school/periods/[pid]/page.tsx", "app/school/activity/page.tsx", "app/catalog/page.tsx", "app/catalog/[id]/page.tsx"]) {
     assert.match(read(f), /isSchoolAdmin\(me\)/, f);
   }
+  assert.match(read("app/school/standards/page.tsx"), /if \(!me \|\| !isPolicyManager\(me\)\) return;/, "the save itself is checked");
   assert.match(read("app/api/school/grading/route.ts"), /if \(!isPolicyManager\(me\)\) return NextResponse\.json\([^\n]*403/);
 });
 
-test("manage grading policy: the School settings menu shows that person the grading pages only", () => {
+test("manage grading policy: the School settings menu shows that person the grading and standards pages only", () => {
   const p = { teaches: false, learns: false, parent: false, admin: false };
   assert.equal(navFor({ ...p, policy: true }).settings, true);
   assert.equal(navFor(p).settings, false);
   assert.deepEqual(navFor({ ...p, policy: true }).tabs, navFor(p).tabs, "no admin tabs");
   const menu = schoolSettingsFor({ admin: false, policy: true }).map((s) => s.href);
-  assert.ok(menu.includes("/school/grading"));
-  assert.ok(menu.every((h) => h.startsWith("/school/grading")), menu.join(" "));
+  assert.deepEqual(menu, ["/school/grading/plans", "/school/grading", "/school/standards"]);
   assert.deepEqual(schoolSettingsFor({ admin: true, policy: true }), SCHOOL_SETTINGS);
   assert.deepEqual(schoolSettingsFor({ admin: false }), []);
 });

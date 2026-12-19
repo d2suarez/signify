@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { assignmentAccess, ctx, studentsOf } from "@/lib/access";
-import { addWorkComment, changeWorkComment } from "@/lib/work-comments";
+import { addFileComment, addWorkComment, changeWorkComment } from "@/lib/work-comments";
 
 export const dynamic = "force-dynamic";
 type Params = { params: Promise<{ id: string }> };
@@ -19,7 +19,10 @@ async function open(req: Request, params: Params["params"]) {
   return { no: NextResponse.json({ error: "bad" }, { status: 400 }) };
 }
 
-/** Body: { studentId, start, end, quote, body }. 409 "changed" when the page showed other words there. */
+/**
+ * Body: { studentId, start, end, quote, body }, or { studentId, pin: { fileId, page, x, y }, body } on a file.
+ * 409 "changed" when the page showed other words there, or a file that isn't the student's any more.
+ */
 export async function POST(req: Request, { params }: Params) {
   const o = await open(req, params);
   if (o.no) return o.no;
@@ -27,7 +30,10 @@ export async function POST(req: Request, { params }: Params) {
   const { ok, students } = await studentsOf(o.access);
   if (!ok) return NextResponse.json({ error: "roster" }, { status: 503 });
   if (!students.some((s) => s.id === studentId)) return NextResponse.json({ error: "Not found." }, { status: 404 });
-  const r = await addWorkComment(ctx(o.access.me), o.access.assignment, studentId, { start: o.body.start, end: o.body.end, quote: o.body.quote, body: o.body.body });
+  const c = ctx(o.access.me), a = o.access.assignment;
+  const r = o.body.pin
+    ? await addFileComment(c, a, studentId, { pin: o.body.pin, body: o.body.body })
+    : await addWorkComment(c, a, studentId, { start: o.body.start, end: o.body.end, quote: o.body.quote, body: o.body.body });
   return r.ok ? NextResponse.json({ comment: r.comment }, { status: 201 }) : NextResponse.json({ error: r.reason }, { status: r.reason === "changed" ? 409 : 400 });
 }
 
