@@ -1,4 +1,4 @@
-import { getDb, type Row } from "./db";
+import { getDb, type Queryable, type Row } from "./db";
 
 /**
  * The comment bank (migration 052): comments a teacher keeps to use again
@@ -12,6 +12,15 @@ export const BANK_LIMITS = { body: 1000, perTeacher: 300 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const toComment = (r: Row): SavedComment => ({ id: String(r.id), body: String(r.body) });
+
+/** The time of a new use ($1 tenant, $2 owner): always later than the owner's
+ *  latest, so two uses in one clock tick keep their order. Run it under `lockBank`. */
+const NEXT_USE = `greatest(clock_timestamp(), (SELECT max(last_used_at) + interval '1 microsecond'
+  FROM saved_comments WHERE tenant_id = $1 AND owner_id = $2))`;
+
+/** Two uses at once by one teacher wait for each other. */
+const lockBank = (q: Queryable, ctx: Ctx) =>
+  q.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`comments:${ctx.tenantId}:${ctx.userId}`]);
 
 /** This teacher's own, the last used first. */
 export async function listComments(ctx: Ctx): Promise<SavedComment[]> {
@@ -28,17 +37,16 @@ export async function saveComment(ctx: Ctx, input: unknown): Promise<{ ok: true;
   if (body.length > BANK_LIMITS.body) return { ok: false, reason: "long" };
   const db = await getDb();
   return db.tx(async (q) => {
-    // Two saves at once by one teacher wait for each other.
-    await q.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`comments:${ctx.tenantId}:${ctx.userId}`]);
+    await lockBank(q, ctx);
     const [same] = await q.query(
-      `UPDATE saved_comments SET last_used_at = clock_timestamp()
+      `UPDATE saved_comments SET last_used_at = ${NEXT_USE}
         WHERE tenant_id = $1 AND owner_id = $2 AND archived = false AND lower(body) = lower($3) RETURNING id, body`,
       [ctx.tenantId, ctx.userId, body]);
     if (same) return { ok: true as const, saved: toComment(same) };
     const [{ n }] = await q.query("SELECT count(*)::int AS n FROM saved_comments WHERE tenant_id = $1 AND owner_id = $2 AND archived = false", [ctx.tenantId, ctx.userId]);
     if (Number(n) >= BANK_LIMITS.perTeacher) return { ok: false as const, reason: "full" as const };
     const [r] = await q.query(
-      "INSERT INTO saved_comments (tenant_id, owner_id, body, last_used_at) VALUES ($1, $2, $3, clock_timestamp()) RETURNING id, body", [ctx.tenantId, ctx.userId, body]);
+      `INSERT INTO saved_comments (tenant_id, owner_id, body, last_used_at) VALUES ($1, $2, $3, ${NEXT_USE}) RETURNING id, body`, [ctx.tenantId, ctx.userId, body]);
     return { ok: true as const, saved: toComment(r) };
   });
 }
@@ -47,9 +55,12 @@ export async function saveComment(ctx: Ctx, input: unknown): Promise<{ ok: true;
 export async function touchComment(ctx: Ctx, id: string, action: "used" | "delete"): Promise<boolean> {
   if (!UUID.test(id)) return false;
   const db = await getDb();
-  const rows = await db.query(
-    `UPDATE saved_comments SET ${action === "used" ? "last_used_at = clock_timestamp()" : "archived = true"}
-      WHERE tenant_id = $1 AND owner_id = $2 AND id = $3 AND archived = false RETURNING id`,
-    [ctx.tenantId, ctx.userId, id]);
-  return rows.length > 0;
+  return db.tx(async (q) => {
+    if (action === "used") await lockBank(q, ctx);
+    const rows = await q.query(
+      `UPDATE saved_comments SET ${action === "used" ? `last_used_at = ${NEXT_USE}` : "archived = true"}
+        WHERE tenant_id = $1 AND owner_id = $2 AND id = $3 AND archived = false RETURNING id`,
+      [ctx.tenantId, ctx.userId, id]);
+    return rows.length > 0;
+  });
 }

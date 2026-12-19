@@ -228,12 +228,17 @@ test("pacing: students look back only in review, move freely in self; answers on
   await next(teacher, "live:teacher", (m: { positions: Record<string, number> }) => m.positions?.sp === 0);
   student.emit("live:answer", { blockId: "p3", choiceId: "X" }); // ahead: ignored
   student.emit("live:answer", { blockId: "p0", choiceId: "A" }); // behind: kept
+  // The teacher moves on another socket: first see that the answers got there
+  // (one socket keeps its order, so a move sent after them arrives after them).
+  student.emit("live:at", { index: 1 });
+  await next(teacher, "live:teacher", (m: { positions: Record<string, number> }) => m.positions?.sp === 1);
   teacher.emit("live:goto", { index: 0, blockId: "p0" });
   ts = await next<TS>(teacher, "live:teacher", (m: { index: number; answers: Record<string, string> }) => m.index === 0);
   assert.equal(ts.answers.sp, "A");
 
   // Own pace: anywhere in the lesson.
   teacher.emit("live:pace", { pace: "self" });
+  await next(student, "live:state", (m: { pace: string }) => m.pace === "self");
   student.emit("live:at", { index: 3 });
   await next(teacher, "live:teacher", (m: { positions: Record<string, number> }) => m.positions?.sp === 3);
   student.emit("live:answer", { blockId: "p3", choiceId: "C" });
