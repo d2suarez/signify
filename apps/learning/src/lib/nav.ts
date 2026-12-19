@@ -13,7 +13,7 @@ import type { Key } from "./i18n";
  */
 export type NavTab = { href: string; word: Key; match: string[] };
 export type NavPerson = { teaches: boolean; learns: boolean; parent: boolean; admin: boolean;
-  /** Holds "Manage grading policy" without being an admin: School settings shows the grading page only. */
+  /** Holds "Manage grading policy" without being an admin: School settings shows the grading and standards pages only. */
   policy?: boolean };
 export type Nav = { tabs: NavTab[]; now: boolean; tools: boolean; settings: boolean };
 
@@ -40,9 +40,9 @@ export function navFor(p: NavPerson): Nav {
   return { tabs, now: !onlyParent, tools: !onlyParent, settings: p.admin || !!p.policy };
 }
 
-/** The School settings menu for one person: all of it for an admin, the grading pages for someone who manages grading policy. */
+/** The School settings menu for one person: all of it for an admin, the grading and standards pages for someone who manages grading policy. */
 export function schoolSettingsFor(p: Pick<NavPerson, "admin" | "policy">): typeof SCHOOL_SETTINGS {
-  return p.admin ? SCHOOL_SETTINGS : p.policy ? SCHOOL_SETTINGS.filter((s) => s.href.startsWith("/school/grading")) : [];
+  return p.admin ? SCHOOL_SETTINGS : p.policy ? SCHOOL_SETTINGS.filter((s) => s.href.startsWith("/school/grading") || s.href === "/school/standards") : [];
 }
 
 /** Whether `path` is this tab's page (or one under it). `*` matches one path part. */

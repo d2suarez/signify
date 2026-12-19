@@ -78,7 +78,7 @@ export function isSchoolAdmin(me: Me): boolean {
   return isSchoolAdminRole(me.role);
 }
 
-/** Sets the school's grading policy: its admins, and whoever the school gives "Manage grading policy" in Signify ID. Nothing else. */
+/** Sets the school's grading policy and its standards: its admins, and whoever the school gives "Manage grading policy" in Signify ID. Nothing else. */
 export function isPolicyManager(me: Me): boolean {
   return !me.lockdown && managesGradingPolicy(me);
 }
@@ -102,13 +102,14 @@ export async function finalsAccess(courseId: string): Promise<(CourseAccess & { 
 
 /**
  * Who is using the standards library: the courses they teach now (from
- * Signify ID) and whether they run the school. Null for anyone who neither
- * teaches nor administers: students and parents don't browse the library.
+ * Signify ID) and whether they set the school's standards (`admin`: school
+ * admins and "Manage grading policy", Desmond 2026-12-18). Null for anyone
+ * who does neither: students and parents don't browse the library.
  */
 export async function standardsViewer(me: Me): Promise<Viewer | null> {
   const { classes } = await myClasses();
   const teaches = (await myCourses(me.tenantId, classes, me.id)).filter((c) => c.role === "teacher").map((c) => c.id);
-  const admin = isSchoolAdmin(me);
+  const admin = isPolicyManager(me);
   return teaches.length || admin ? { ...ctx(me), admin, teaches } : null;
 }
 
